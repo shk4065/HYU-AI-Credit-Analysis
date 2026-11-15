@@ -1,17 +1,24 @@
 
 import streamlit as st
+from supabase_client import get_supabase_client
 
 st.title("② 기업분석 결과")
 st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
 
-# 업로드 화면에서 저장한 기업정보 불러오기
+# Supabase 연결
+supabase = get_supabase_client()
+
+# 업로드 화면에서 저장한 정보
 company_data = st.session_state.get("company_data", {})
 financial_data = st.session_state.get("financial_data", {})
-
 company_info = company_data.get("company_info", {})
 
-# B와 C의 분석 결과를 저장할 위치
-# 현재는 팀원들의 개발이 완료되지 않아 비어 있습니다.
+company_id = st.session_state.get(
+    "company_id",
+    company_data.get("company_id")
+)
+
+# B와 C의 분석 결과
 financial_result = st.session_state.get(
     "financial_analysis_result", {}
 )
@@ -19,6 +26,44 @@ financial_result = st.session_state.get(
 company_result = st.session_state.get(
     "company_analysis_result", {}
 )
+
+
+# Supabase에서 최신 분석 결과 불러오기
+if company_id:
+
+    try:
+        if not financial_result:
+            response = (
+                supabase.table("financial_analyses")
+                .select("analysis_data")
+                .eq("company_id", company_id)
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+
+            if response.data:
+                financial_result = response.data[0]["analysis_data"]
+                st.session_state["financial_analysis_result"] = financial_result
+
+        if not company_result:
+            response = (
+                supabase.table("company_analyses")
+                .select("analysis_data")
+                .eq("company_id", company_id)
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+
+            if response.data:
+                company_result = response.data[0]["analysis_data"]
+                st.session_state["company_analysis_result"] = company_result
+
+    except Exception as e:
+        st.error("저장된 분석 결과를 불러오지 못했습니다.")
+        st.exception(e)
+
 
 # 기업 기본정보
 st.subheader("① 기업 기본정보")
@@ -39,16 +84,19 @@ if company_info:
 
         st.write("**직원 수**")
         st.write(company_info.get("employee_count") or "미입력")
+
 else:
     st.info("기업자료 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
 
 st.divider()
+
 
 # 재무 분석 결과 (B 담당)
 st.subheader("② 재무 분석 결과")
 st.caption("B 담당자의 재무 분석 결과가 표시되는 영역입니다.")
 
 if financial_result:
+
     indicators = financial_result.get("indicators", {})
 
     col1, col2 = st.columns(2)
@@ -91,16 +139,35 @@ if financial_result:
     for item in financial_result.get("additional_checks", []):
         st.write(f"- {item}")
 
+    if st.button("재무분석 결과 Supabase에 저장"):
+
+        if not company_id:
+            st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
+        else:
+            try:
+                supabase.table("financial_analyses").insert({
+                    "company_id": company_id,
+                    "analysis_data": financial_result
+                }).execute()
+
+                st.success("재무분석 결과가 저장되었습니다.")
+
+            except Exception as e:
+                st.error("재무분석 결과 저장에 실패했습니다.")
+                st.exception(e)
+
 else:
     st.info("B 담당자의 재무 분석 기능 개발 및 연결을 기다리고 있습니다.")
 
 st.divider()
 
-# 기업 분석 결과 (C 담당)
+
+# 기업 사업 분석 결과 (C 담당)
 st.subheader("③ 기업 사업 분석 결과")
 st.caption("C 담당자의 생성형 AI 기업 분석 결과가 표시되는 영역입니다.")
 
 if company_result:
+
     business_analysis = company_result.get("business_analysis", {})
 
     analysis_labels = {
@@ -123,13 +190,32 @@ if company_result:
     for item in company_result.get("field_inspection_questions", []):
         st.write(f"- {item}")
 
+    if st.button("기업분석 결과 Supabase에 저장"):
+
+        if not company_id:
+            st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
+        else:
+            try:
+                supabase.table("company_analyses").insert({
+                    "company_id": company_id,
+                    "analysis_data": company_result
+                }).execute()
+
+                st.success("기업분석 결과가 저장되었습니다.")
+
+            except Exception as e:
+                st.error("기업분석 결과 저장에 실패했습니다.")
+                st.exception(e)
+
 else:
     st.info("C 담당자의 기업 분석 기능 개발 및 연결을 기다리고 있습니다.")
 
 st.divider()
 
+
 # 원본 자료 확인
 with st.expander("업로드한 기업자료 확인"):
+
     documents = company_data.get("documents", [])
 
     if documents:

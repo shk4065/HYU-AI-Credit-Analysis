@@ -3,8 +3,11 @@ import streamlit as st
 import fitz
 import re
 
+from supabase_client import get_supabase_client
+
 st.title("① 기업자료 업로드")
 st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
+
 
 # 문서 종류 자동 분류
 def classify_document(file_name):
@@ -70,6 +73,7 @@ if uploaded_files:
                 value=all_text,
                 height=250
             )
+
 
 st.divider()
 
@@ -153,38 +157,90 @@ employee_count = st.text_input(
 )
 
 
-# B와 C에게 전달할 데이터 저장
+# 기업정보 및 자료 저장
 if st.button("기업정보 및 자료 저장"):
 
     if not company_name.strip():
         st.warning("기업명을 입력해 주세요.")
 
     else:
-        company_data = {
-            "company_info": {
+        try:
+            # 1. Supabase 연결
+            supabase = get_supabase_client()
+
+            # 2. 기업 기본정보 저장
+            company_payload = {
+                "company_name": company_name.strip(),
+                "industry": business_type.strip() or None,
+                "establishment_date": established_date.strip() or None,
+                "employee_count": (
+                    int(employee_count)
+                    if employee_count.strip().isdigit()
+                    else None
+                )
+            }
+
+            company_response = (
+                supabase.table("companies")
+                .insert(company_payload)
+                .select("id")
+                .execute()
+            )
+
+            company_id = company_response.data[0]["id"]
+
+            # 3. 업로드 문서 정보 저장
+            saved_documents = []
+
+            for document in documents:
+                document_payload = {
+                    "company_id": company_id,
+                    "file_name": document["file_name"],
+                    "document_type": document["document_type"],
+                    "extracted_text": document["text"]
+                }
+
+                supabase.table("documents").insert(
+                    document_payload
+                ).execute()
+
+                saved_documents.append(document["file_name"])
+
+            # 4. 다음 페이지에서 사용할 데이터 저장
+            company_data = {
+                "company_id": company_id,
+                "company_info": {
+                    "company_name": company_name,
+                    "industry": business_type,
+                    "establishment_date": established_date,
+                    "employee_count": employee_count
+                },
+                "documents": documents,
+                "financial_analysis": None
+            }
+
+            financial_data = {
+                "company_id": company_id,
                 "company_name": company_name,
-                "industry": business_type,
-                "establishment_date": established_date,
-                "employee_count": employee_count
-            },
-            "documents": documents,
-            "financial_analysis": None
-        }
+                "currency": "KRW",
+                "unit": "원",
+                "financials": []
+            }
 
-        financial_data = {
-            "company_name": company_name,
-            "currency": "KRW",
-            "unit": "원",
-            "financials": []
-        }
+            st.session_state["company_data"] = company_data
+            st.session_state["financial_data"] = financial_data
+            st.session_state["company_id"] = company_id
 
-        st.session_state["company_data"] = company_data
-        st.session_state["financial_data"] = financial_data
+            st.success("기업정보와 문서가 Supabase에 저장되었습니다!")
+            st.write("기업 고유 ID:", company_id)
+            st.write("저장된 문서 수:", len(saved_documents))
 
-        st.success("기업정보와 자료가 저장되었습니다.")
+            with st.expander("C 담당자 전달 데이터"):
+                st.json(company_data)
 
-        with st.expander("C 담당자 전달 데이터"):
-            st.json(company_data)
+            with st.expander("B 담당자 전달 데이터"):
+                st.json(financial_data)
 
-        with st.expander("B 담당자 전달 데이터"):
-            st.json(financial_data)
+        except Exception as e:
+            st.error("Supabase 저장 중 오류가 발생했습니다.")
+            st.exception(e)
