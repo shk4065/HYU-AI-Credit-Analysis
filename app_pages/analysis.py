@@ -1,4 +1,144 @@
+
 import streamlit as st
 
 st.title("② 기업분석 결과")
-st.write("재무 분석 및 기업 분석 결과가 표시되는 화면입니다.")
+st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
+
+# 업로드 화면에서 저장한 기업정보 불러오기
+company_data = st.session_state.get("company_data", {})
+financial_data = st.session_state.get("financial_data", {})
+
+company_info = company_data.get("company_info", {})
+
+# B와 C의 분석 결과를 저장할 위치
+# 현재는 팀원들의 개발이 완료되지 않아 비어 있습니다.
+financial_result = st.session_state.get(
+    "financial_analysis_result", {}
+)
+
+company_result = st.session_state.get(
+    "company_analysis_result", {}
+)
+
+# 기업 기본정보
+st.subheader("① 기업 기본정보")
+
+if company_info:
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.write("**기업명**")
+        st.write(company_info.get("company_name") or "미입력")
+
+        st.write("**업종**")
+        st.write(company_info.get("industry") or "미입력")
+
+    with col2:
+        st.write("**설립일**")
+        st.write(company_info.get("establishment_date") or "미입력")
+
+        st.write("**직원 수**")
+        st.write(company_info.get("employee_count") or "미입력")
+else:
+    st.info("기업자료 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
+
+st.divider()
+
+# 재무 분석 결과 (B 담당)
+st.subheader("② 재무 분석 결과")
+st.caption("B 담당자의 재무 분석 결과가 표시되는 영역입니다.")
+
+if financial_result:
+    indicators = financial_result.get("indicators", {})
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.metric(
+            "매출액 증가율",
+            f"{indicators.get('revenue_growth_rate')}%"
+            if indicators.get("revenue_growth_rate") is not None
+            else "분석 자료 없음"
+        )
+
+        st.metric(
+            "영업이익률",
+            f"{indicators.get('operating_margin')}%"
+            if indicators.get("operating_margin") is not None
+            else "분석 자료 없음"
+        )
+
+    with col2:
+        st.metric(
+            "부채비율",
+            f"{indicators.get('debt_ratio')}%"
+            if indicators.get("debt_ratio") is not None
+            else "분석 자료 없음"
+        )
+
+        st.metric(
+            "유동비율",
+            f"{indicators.get('current_ratio')}%"
+            if indicators.get("current_ratio") is not None
+            else "분석 자료 없음"
+        )
+
+    st.write("**재무 위험요인**")
+    for item in financial_result.get("risk_factors", []):
+        st.write(f"- {item}")
+
+    st.write("**추가 확인사항**")
+    for item in financial_result.get("additional_checks", []):
+        st.write(f"- {item}")
+
+else:
+    st.info("B 담당자의 재무 분석 기능 개발 및 연결을 기다리고 있습니다.")
+
+st.divider()
+
+# 기업 분석 결과 (C 담당)
+st.subheader("③ 기업 사업 분석 결과")
+st.caption("C 담당자의 생성형 AI 기업 분석 결과가 표시되는 영역입니다.")
+
+if company_result:
+    business_analysis = company_result.get("business_analysis", {})
+
+    analysis_labels = {
+        "products_services": "제품 및 서비스",
+        "business_model": "사업모델",
+        "technology": "기술 경쟁력",
+        "market": "시장 및 경쟁환경",
+        "growth_prospects": "성장 가능성"
+    }
+
+    for key, label in analysis_labels.items():
+        st.write(f"**{label}**")
+        st.write(business_analysis.get(key) or "분석 자료 없음")
+
+    st.write("**주요 위험요인**")
+    for item in company_result.get("risk_factors", []):
+        st.write(f"- {item}")
+
+    st.write("**현장실사 확인 질문**")
+    for item in company_result.get("field_inspection_questions", []):
+        st.write(f"- {item}")
+
+else:
+    st.info("C 담당자의 기업 분석 기능 개발 및 연결을 기다리고 있습니다.")
+
+st.divider()
+
+# 원본 자료 확인
+with st.expander("업로드한 기업자료 확인"):
+    documents = company_data.get("documents", [])
+
+    if documents:
+        for document in documents:
+            st.write(
+                f"**파일명:** {document.get('file_name', '이름 없음')}"
+            )
+            st.write(
+                f"**문서 종류:** {document.get('document_type', 'unknown')}"
+            )
+    else:
+        st.write("저장된 문서가 없습니다.")

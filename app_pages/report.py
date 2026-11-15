@@ -1,4 +1,114 @@
+
 import streamlit as st
+from datetime import datetime
 
 st.title("④ 보고서 출력")
-st.write("기업진단 보고서를 확인하고 수정하는 화면입니다.")
+st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
+
+# 저장된 데이터 불러오기
+company_data = st.session_state.get("company_data", {})
+company_info = company_data.get("company_info", {})
+
+financial_result = st.session_state.get(
+    "financial_analysis_result", {}
+)
+company_result = st.session_state.get(
+    "company_analysis_result", {}
+)
+inspection_result = st.session_state.get(
+    "inspection_results", {}
+)
+
+company_name = company_info.get("company_name", "기업명 미입력")
+
+st.subheader("① 보고서 기본정보")
+st.write("기업명:", company_name)
+st.write("업종:", company_info.get("industry", "미입력"))
+st.write("설립일:", company_info.get("establishment_date", "미입력"))
+
+st.divider()
+
+# 보고서 내용 구성
+indicators = financial_result.get("indicators", {})
+business = company_result.get("business_analysis", {})
+
+def list_text(items):
+    if not items:
+        return "- 분석 결과 없음"
+    return "\n".join(f"- {item}" for item in items)
+
+report_text = f"""
+AI 기업진단 지원 서비스
+기업 검토보고서 초안
+
+작성일: {datetime.now().strftime("%Y-%m-%d")}
+기업명: {company_name}
+
+1. 기업 기본정보
+업종: {company_info.get("industry", "미입력")}
+설립일: {company_info.get("establishment_date", "미입력")}
+직원 수: {company_info.get("employee_count", "미입력")}
+
+2. 재무 분석 결과
+매출액 증가율: {indicators.get("revenue_growth_rate", "분석 자료 없음")}
+영업이익률: {indicators.get("operating_margin", "분석 자료 없음")}
+부채비율: {indicators.get("debt_ratio", "분석 자료 없음")}
+유동비율: {indicators.get("current_ratio", "분석 자료 없음")}
+
+재무 위험요인
+{list_text(financial_result.get("risk_factors", []))}
+
+추가 확인사항
+{list_text(financial_result.get("additional_checks", []))}
+
+3. 기업 사업 분석
+제품 및 서비스: {business.get("products_services", "분석 자료 없음")}
+사업모델: {business.get("business_model", "분석 자료 없음")}
+기술 경쟁력: {business.get("technology", "분석 자료 없음")}
+시장 및 경쟁환경: {business.get("market", "분석 자료 없음")}
+성장 가능성: {business.get("growth_prospects", "분석 자료 없음")}
+
+사업 위험요인
+{list_text(company_result.get("risk_factors", []))}
+
+4. 현장실사 결과
+질문 및 답변
+"""
+
+for item in inspection_result.get("answers", []):
+    report_text += (
+        f"\n질문: {item.get('question', '')}\n"
+        f"답변: {item.get('answer', '')}\n"
+    )
+
+report_text += f"""
+
+추가 메모
+{inspection_result.get("additional_notes", "입력 내용 없음")}
+
+추가 요청 자료
+{inspection_result.get("missing_documents", "입력 내용 없음")}
+
+5. 종합 검토 의견
+담당자가 기업자료, 재무 분석, 사업 분석 및 현장실사 결과를
+종합적으로 검토하여 최종 의견을 작성해야 합니다.
+
+※ 본 문서는 검토 지원용 초안이며 최종 보증 여부나 신용등급을
+자동으로 결정하지 않습니다. 담당자의 확인과 수정이 필요합니다.
+"""
+
+st.subheader("② 보고서 초안 확인")
+
+edited_report = st.text_area(
+    "보고서 내용 수정",
+    value=report_text,
+    height=600
+)
+
+st.download_button(
+    label="보고서 초안 다운로드",
+    data=edited_report,
+    file_name=f"{company_name}_기업검토보고서.txt",
+    mime="text/plain",
+    type="primary"
+)
