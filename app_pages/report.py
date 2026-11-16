@@ -4,6 +4,8 @@ from datetime import datetime
 import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
+from supabase_client import get_supabase_client
+import uuid
 
 st.title("④ 보고서 출력")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
@@ -33,22 +35,72 @@ st.divider()
 
 st.subheader("② AI 종합 검토의견 초안")
 st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 자료를 바탕으로 Gemini가 검토의견을 작성합니다. 최종 판단은 담당자가 수행합니다.")
-company_scope = company_data.get("company_id") or st.session_state.get("company_id") or company_name
+company_id = st.session_state.get("company_id") or company_data.get("company_id")
+if not company_id:
+    st.info("DB 저장·복원에는 기업 고유 ID가 필요합니다. 현장실사 페이지에서 기존 기업을 불러오거나 아래에 UUID를 입력하세요.")
+    restore_id = st.text_input("기업 고유 ID (UUID)", key="report_restore_id")
+    if st.button("기업 및 저장된 분석 불러오기"):
+        try:
+            valid_id = str(uuid.UUID(restore_id.strip()))
+            db = get_supabase_client()
+            response = db.table("companies").select("id,company_name,industry,establishment_date,employee_count").eq("id", valid_id).limit(1).execute()
+            if not response.data:
+                st.error("기업을 찾지 못했습니다.")
+            else:
+                rec = response.data[0]
+                st.session_state["company_id"] = valid_id
+                st.session_state["company_data"] = {"company_id":valid_id,"company_info":{
+                    "company_name":rec.get("company_name"),"industry":rec.get("industry"),
+                    "establishment_date":rec.get("establishment_date"),"employee_count":rec.get("employee_count")},"documents":[]}
+                for table, target, column in [
+                    ("company_analyses","company_analysis_result","analysis_data"),
+                    ("financial_analyses","financial_analysis_result","analysis_data"),
+                    ("inspection_results","inspection_results","inspection_data")]:
+                    result = db.table(table).select(column).eq("company_id",valid_id).order("created_at",desc=True).limit(1).execute()
+                    st.session_state[target] = (result.data[0].get(column) or {}) if result.data else {}
+                st.rerun()
+        except ValueError:
+            st.error("올바른 UUID를 입력해 주세요.")
+        except Exception as exc:
+            st.error(f"기업 복원 실패: {type(exc).__name__}. 데이터베이스 설정을 확인해 주세요.")
+
+company_scope = company_id or company_name
 opinion_key = f"review_opinion_{company_scope}"
 editor_key = f"review_opinion_editor_{company_scope}"
-# 같은 입력에 대한 기존 초안은 세션에서 재사용합니다.
+hash_key = f"review_opinion_hash_{company_scope}"
+loaded_key = f"review_opinion_loaded_{company_scope}"
 input_payload = [company_info, financial_result, company_result, inspection_result]
 input_hash = hashlib.sha256(
     json.dumps(input_payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
 ).hexdigest()
-hash_key = f"review_opinion_hash_{company_scope}"
-cached_opinion = bool(st.session_state.get(opinion_key)) and st.session_state.get(hash_key) == input_hash
-if cached_opinion:
-    st.success("현재 입력자료에 대한 기존 AI 검토의견이 있습니다. 다시 생성하지 않아도 됩니다.")
-force_opinion = st.checkbox("AI 검토의견 강제로 다시 생성 (Gemini 토큰 사용)", value=False)
+
+# 세션당 한 번만 조회합니다. 조회는 Gemini 토큰을 사용하지 않습니다.
+if company_id and not st.session_state.get(loaded_key):
+    try:
+        result = (get_supabase_client().table("review_opinions")
+                  .select("opinion_data").eq("company_id",company_id)
+                  .order("created_at",desc=True).limit(1).execute())
+        if result.data:
+            record = result.data[0]["opinion_data"] or {}
+            if not st.session_state.get(opinion_key):
+                st.session_state[opinion_key] = record.get("text", "")
+                st.session_state[editor_key] = record.get("text", "")
+                st.session_state[hash_key] = record.get("input_hash", "")
+            st.success("Supabase에 저장된 종합 검토의견을 불러왔습니다.")
+        st.session_state[loaded_key] = True
+    except Exception:
+        st.warning("종합 검토의견 DB 조회가 불가능합니다. 테이블과 권한 설정을 확인해 주세요. 기존 세션 내용은 유지됩니다.")
+
+has_opinion = bool(st.session_state.get(opinion_key))
+cached_opinion = has_opinion and st.session_state.get(hash_key) == input_hash
+if has_opinion:
+    st.success("기존 종합 검토의견이 있습니다. Gemini를 다시 호출하지 않고 재사용할 수 있습니다.")
+    if not cached_opinion:
+        st.warning("현재 입력자료와 저장된 의견 생성 당시 자료가 다릅니다. 내용을 확인한 뒤 필요할 때만 다시 생성하세요.")
+force_opinion = st.checkbox("기존 의견을 무시하고 Gemini로 다시 생성 (토큰 사용)", value=False)
 if st.button("AI 종합 검토의견 생성", type="primary"):
-    if cached_opinion and not force_opinion:
-        st.info("기존 검토의견을 재사용했습니다. Gemini API를 호출하지 않았습니다.")
+    if has_opinion and not force_opinion:
+        st.info("기존 의견을 재사용했습니다. Gemini API 호출 없음.")
     elif not company_result.get("business_analysis"):
         st.warning("기업분석 결과가 없습니다. 기업분석을 먼저 실행하거나 불러와 주세요.")
     else:
@@ -57,15 +109,13 @@ if st.button("AI 종합 검토의견 생성", type="primary"):
             if "GEMINI_API_KEY" in st.secrets:
                 os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
             with st.spinner("종합 검토의견을 작성하고 있습니다..."):
-                new_opinion = generate_review_opinion(
-                    company_info, financial_result, company_result, inspection_result
-                )
+                new_opinion = generate_review_opinion(company_info, financial_result, company_result, inspection_result)
                 st.session_state[opinion_key] = new_opinion
                 st.session_state[editor_key] = new_opinion
                 st.session_state[hash_key] = input_hash
-            st.success("AI 종합 검토의견 초안이 생성되었습니다.")
+            st.success("AI 종합 검토의견 초안이 생성되었습니다. 영구 보관하려면 아래 저장 버튼을 누르세요.")
         except Exception as exc:
-            st.error(f"AI 검토의견 생성 실패: {type(exc).__name__}. Streamlit 배포 로그를 확인해 주세요.")
+            st.error(f"AI 검토의견 생성 실패: {type(exc).__name__}. 배포 로그를 확인해 주세요.")
 
 opinion = st.text_area(
     "종합 검토의견 수정",
@@ -73,6 +123,25 @@ opinion = st.text_area(
     height=210,
     key=editor_key,
 )
+if st.button("종합 검토의견 Supabase에 저장"):
+    if not company_id:
+        st.warning("기업 고유 ID를 먼저 선택해 주세요.")
+    elif not opinion.strip():
+        st.warning("저장할 검토의견을 입력해 주세요.")
+    else:
+        try:
+            get_supabase_client().table("review_opinions").insert({
+                "company_id":company_id,
+                "opinion_data":{"text":opinion,"input_hash":st.session_state.get(hash_key,input_hash),"edited":True}
+            }).execute()
+            st.session_state[opinion_key] = opinion
+            st.session_state[editor_key] = opinion
+            st.session_state[loaded_key] = True
+            st.success("종합 검토의견을 Supabase에 저장했습니다. 재접속 시 복원할 수 있습니다.")
+        except Exception as exc:
+            st.error(f"DB 저장 실패: {type(exc).__name__}. review_opinions 테이블 및 권한을 확인해 주세요.")
+            st.caption("저장에 실패해도 현재 화면의 내용은 유지됩니다.")
+
 st.divider()
 
 # 보고서 내용 구성
