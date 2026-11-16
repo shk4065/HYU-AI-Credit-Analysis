@@ -42,7 +42,7 @@ SYSTEM_PROMPT = """당신은 기업 신용분석 및 현장실사 담당자를 �
 자료에 없는 시장 규모, 성장률, 경쟁사, 특허·인증, 고객사, 매출 전망 등은 만들지 말고
 '자료에서 확인되지 않음'이라고 쓴다. 직접 확인된 사실과 해석·추론을 명확히 구분한다.
 추론에는 근거가 된 입력자료 문구를 연결한다. 제공된 재무분석 수치는 별도 근거로 사용하되, 자료에 없는 숫자를 추정하지 않는다. 재무분석 결과가 비어 있으면 없는 것으로 명시한다. 사업계획상 목표와 과거 실적을 구별하고, 각 위험요인에 대응하는 구체적인 현장실사 질문을 작성한다. 확인되지 않은 사실은 추가 확인사항으로 제시한다.
-위험요인은 단정하지 말고 근거와 확인 필요성을 쓴다. 현장실사 질문은 구체적이어야 한다.
+위험요인은 단정하지 말고 근거와 확인 필요성을 쓴다. 현장실사 질문은 구체적이어야 한다.\n가상기업·허구 수치·테스트용 문서라는 표시 자체는 기업의 사업 위험요인이 아니다. 이는 분석자료의 테스트 속성으로만 취급하고 위험요인과 추가 요청자료에 넣지 않는다. 동일한 확인 목적의 현장실사 질문을 반복하지 않는다.
 최종 신용등급, 보증 승인/거절 또는 보증한도를 판단하지 않는다.
 반드시 JSON 객체만 반환한다.
 """
@@ -302,32 +302,70 @@ def _merge_ai(base: dict, ai: dict) -> dict:
     base["analysis_mode"] = "gemini"
     return base
 
+def _is_test_metadata_risk(risk: dict) -> bool:
+    """테스트 문서라는 사실 자체를 기업의 사업 위험으로 분류하지 않는다."""
+    item = _clean(risk.get("item", ""))
+    reason = _clean(risk.get("reason", ""))
+    # '가상 데이터' 등의 제목에 한정하여 사업 위험으로 오분류된 항목을 제외한다.
+    return bool(re.search(r"(가상|허구|테스트|샘플|실제 기업 여부|자료 신뢰성)", item, re.I)
+                and re.search(r"(자료|데이터|문서|기업|수치|테스트)", item + " " + reason, re.I))
+
+
+def _separate_test_metadata(result: dict, company_data: dict) -> None:
+    source = _clean(company_data.get("raw_text", ""))
+    if not source:
+        source = " ".join(_clean(row.get("확인 내용", "")) for row in company_data.get("rows", []))
+    is_test = bool(re.search(r"(허구의 기업|가상기업|테스트용|테스트 자료|가상 데이터|실제 기업.개인.금융정보가 아닙니다)", source, re.I))
+    if is_test:
+        result["test_data_notice"] = "입력자료에 가상·테스트용 데이터라는 표시가 있습니다. 실제 심사에 사용하지 마세요."
+    result["risk_factors"] = [
+        risk for risk in result.get("risk_factors", [])
+        if not (isinstance(risk, dict) and _is_test_metadata_risk(risk))
+    ]
+    # 실제 회계자료를 검증해야 한다는 일반적 요구는 남기되 테스트 문서 자체에 관한 항목은 분리
+    result["additional_documents"] = [
+        doc for doc in result.get("additional_documents", [])
+        if not (isinstance(doc, str) and re.search(r"(허구|테스트용|가상 수치|본 자료는 테스트)", doc, re.I))
+    ]
+
+
 def _finalize_questions(result: dict, company_data: dict, existing_questions: list[dict] | None = None) -> None:
     details = []
+    seen = set()
+
+    def add(q: dict) -> None:
+        question = _clean(q.get("question"))
+        if not question:
+            return
+        normalized = re.sub(r"[^가-힣a-z0-9]", "", question.lower())
+        if normalized in seen:
+            return
+        seen.add(normalized)
+        details.append(q)
+
     for q in existing_questions or []:
         question = _clean(q.get("질문"))
         if question:
-            details.append({
-                "type": "엑셀 원본 질문", "category": _clean(q.get("분야")),
-                "question": question, "purpose": "원본 현장실사 시트에 기재된 질문",
-                "related_risk": _clean(q.get("요청 자료 / 확인 근거"))
-            })
-    # AI 질문이 있으면 추가로 포함하되 원본 질문과 접두어로 구분
-    for q in result.get("field_inspection_questions", []):
-        if isinstance(q, dict) and q.get("question"):
-            details.append({"type": "AI 생성 질문", **q})
-        elif isinstance(q, str):
-            details.append({"type": "AI 생성 질문", "question": q, "category": "", "purpose": "", "related_risk": ""})
-    details.extend(_additional_questions(company_data, result.get("risk_factors", [])))
-    # 중복 질문 제거
-    unique, seen = [], set()
-    for item in details:
-        key = _clean(item.get("question"))
-        if key and key not in seen:
-            unique.append(item); seen.add(key)
-    result["question_details"] = unique
+            add({"type": "엑셀 원본 질문", "category": _clean(q.get("분야")),
+                 "question": question, "purpose": "원본 현장실사 시트에 기재된 질문",
+                 "related_risk": _clean(q.get("요청 자료 / 확인 근거"))})
+
+    ai_questions = result.get("field_inspection_questions", [])
+    if result.get("analysis_mode") == "gemini" and ai_questions:
+        # AI 질문이 있으면 일반 질문 6개를 기계적으로 덧붙이지 않는다.
+        for q in ai_questions:
+            if isinstance(q, dict):
+                add({"type": "AI 생성 질문", **q})
+            elif isinstance(q, str):
+                add({"type": "AI 생성 질문", "question": q, "category": "",
+                     "purpose": "", "related_risk": ""})
+    else:
+        for q in _additional_questions(company_data, result.get("risk_factors", [])):
+            add(q)
+
+    result["question_details"] = details
     result["field_inspection_questions"] = [
-        f"[{q['type']}] {q['question']}" for q in unique
+        f"[{q['type']}] {q['question']}" for q in details
     ]
 
 def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None = None, financial_context: dict | None = None) -> dict:
@@ -342,6 +380,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
             result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
     if not os.getenv("GEMINI_API_KEY"):
         result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
+    _separate_test_metadata(result, company_data)
     _finalize_questions(result, company_data, inspection_rows)
     return result
 
