@@ -33,9 +33,28 @@ indicators = financial_result.get("indicators", {})
 business = company_result.get("business_analysis", {})
 
 def list_text(items):
+    """분석 결과의 문자열·구조화된 위험요인을 보고서 문장으로 변환합니다."""
     if not items:
         return "- 분석 결과 없음"
-    return "\n".join(f"- {item}" for item in items)
+    if isinstance(items, (str, dict)):
+        items = [items]
+
+    lines = []
+    for item in items:
+        if isinstance(item, dict):
+            title = item.get("item") or item.get("title") or item.get("risk") or "확인 필요 사항"
+            reason = item.get("reason") or item.get("description") or ""
+            evidence = item.get("evidence") or ""
+            lines.append(f"- {title}")
+            if reason:
+                lines.append(f"  위험 내용: {reason}")
+            if evidence:
+                lines.append(f"  확인 근거 및 필요사항: {evidence}")
+            if item.get("verification_needed"):
+                lines.append("  검증 상태: 추가 확인 필요")
+        elif str(item).strip():
+            lines.append(f"- {item}")
+    return "\n".join(lines) if lines else "- 분석 결과 없음"
 
 report_text = f"""
 AI 기업진단 지원 서비스
