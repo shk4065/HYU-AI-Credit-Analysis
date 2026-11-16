@@ -1,6 +1,7 @@
 
 import streamlit as st
 from datetime import datetime
+from analysis_modules.review_opinion import generate_review_opinion
 
 st.title("④ 보고서 출력")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
@@ -26,6 +27,35 @@ st.write("기업명:", company_name)
 st.write("업종:", company_info.get("industry", "미입력"))
 st.write("설립일:", company_info.get("establishment_date", "미입력"))
 
+st.divider()
+
+st.subheader("② AI 종합 검토의견 초안")
+st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 자료를 바탕으로 Gemini가 검토의견을 작성합니다. 최종 판단은 담당자가 수행합니다.")
+company_scope = company_data.get("company_id") or st.session_state.get("company_id") or company_name
+opinion_key = f"review_opinion_{company_scope}"
+if st.button("AI 종합 검토의견 생성", type="primary"):
+    if not company_result.get("business_analysis"):
+        st.warning("기업분석 결과가 없습니다. 기업분석을 먼저 실행하거나 불러와 주세요.")
+    else:
+        try:
+            import os
+            # 기존 분석 화면과 동일하게 Streamlit Secrets를 환경변수로 전달
+            if "GEMINI_API_KEY" in st.secrets:
+                os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+            with st.spinner("종합 검토의견을 작성하고 있습니다..."):
+                st.session_state[opinion_key] = generate_review_opinion(
+                    company_info, financial_result, company_result, inspection_result
+                )
+            st.success("AI 종합 검토의견 초안이 생성되었습니다.")
+        except Exception as exc:
+            st.error(f"AI 검토의견 생성 실패: {type(exc).__name__}. Streamlit 배포 로그를 확인해 주세요.")
+
+opinion = st.text_area(
+    "종합 검토의견 수정",
+    value=st.session_state.get(opinion_key, "담당자가 기업자료, 재무 분석, 사업 분석 및 현장실사 결과를 종합적으로 검토하여 최종 의견을 작성해야 합니다."),
+    height=210,
+    key=f"review_opinion_editor_{company_scope}",
+)
 st.divider()
 
 # 보고서 내용 구성
@@ -109,14 +139,13 @@ report_text += f"""
 {inspection_result.get("missing_documents", "입력 내용 없음")}
 
 5. 종합 검토 의견
-담당자가 기업자료, 재무 분석, 사업 분석 및 현장실사 결과를
-종합적으로 검토하여 최종 의견을 작성해야 합니다.
+{opinion}
 
 ※ 본 문서는 검토 지원용 초안이며 최종 보증 여부나 신용등급을
 자동으로 결정하지 않습니다. 담당자의 확인과 수정이 필요합니다.
 """
 
-st.subheader("② 보고서 초안 확인")
+st.subheader("③ 보고서 초안 확인")
 
 edited_report = st.text_area(
     "보고서 내용 수정",
