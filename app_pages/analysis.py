@@ -113,27 +113,32 @@ if api_key_configured:
 else:
     st.warning("Gemini API 키가 등록되지 않아 규칙 기반(fallback) 분석으로 실행됩니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
 
-if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip())):
-    try:
-        # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
-        if "GEMINI_API_KEY" in st.secrets:
-            os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
-        result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
-        if result.get("status") == "success":
-            st.session_state["company_analysis_result"] = result
-            company_result = result
-            if result.get("analysis_mode") == "gemini":
-                st.success("생성형 AI 기업분석이 완료되었습니다.")
+st.caption("저장된 기업분석 결과가 있으면 기본적으로 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
+force_analysis = st.checkbox("기존 결과 무시하고 다시 분석 (Gemini 토큰 사용 가능)", value=False)
+if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip()) and (not company_result or force_analysis)):
+    if company_result and not force_analysis:
+        st.info("기존 기업분석 결과를 재사용했습니다. Gemini API를 호출하지 않았습니다.")
+    else:
+        try:
+            # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
+            if "GEMINI_API_KEY" in st.secrets:
+                os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+            result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
+            if result.get("status") == "success":
+                st.session_state["company_analysis_result"] = result
+                company_result = result
+                if result.get("analysis_mode") == "gemini":
+                    st.success("생성형 AI 기업분석이 완료되었습니다.")
+                else:
+                    st.warning("규칙 기반 분석이 완료되었습니다. 생성형 AI 분석은 실행되지 않았습니다.")
             else:
-                st.warning("규칙 기반 분석이 완료되었습니다. 생성형 AI 분석은 실행되지 않았습니다.")
-        else:
-            st.session_state["company_analysis_result"] = result
-            company_result = result
-            st.warning("분석 결과를 확인해 주세요. 입력자료가 부족할 수 있습니다.")
-    except Exception as e:
-        st.error("기업분석 실행 중 오류가 발생했습니다.")
-        st.exception(e)
-
+                st.session_state["company_analysis_result"] = result
+                company_result = result
+                st.warning("분석 결과를 확인해 주세요. 입력자료가 부족할 수 있습니다.")
+        except Exception as e:
+            st.error("기업분석 실행 중 오류가 발생했습니다.")
+            st.exception(e)
+    
 if not source_text.strip():
     st.info("분석하려면 먼저 업로드 화면에서 PDF를 업로드하고 '기업정보 및 자료 저장'을 눌러 주세요.")
 
