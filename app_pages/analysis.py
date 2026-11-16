@@ -141,13 +141,16 @@ if not source_text.strip():
 company_result = st.session_state.get("company_analysis_result", company_result)
 if company_result:
     st.caption(f"분석 방식: {company_result.get('analysis_mode', '확인 불가')}")
-    if company_result.get("analysis_mode") == "openai":
+    if company_result.get("analysis_mode") == "gemini":
         st.success("생성형 AI 분석 결과입니다.")
     else:
         st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
     if company_result.get("errors"):
         for error in company_result["errors"]:
             st.warning(error)
+
+    if company_result.get("test_data_notice"):
+        st.info(company_result["test_data_notice"])
 
     business_analysis = company_result.get("business_analysis", {})
     analysis_labels = {
