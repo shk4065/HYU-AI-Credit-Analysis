@@ -156,6 +156,12 @@ employee_count = st.text_input(
     key="employee_count"
 )
 
+business_registration_number = st.text_input(
+    "사업자등록번호 (선택, 숫자 10자리)",
+    key="business_registration_number",
+    placeholder="예: 0000000000"
+)
+
 
 # 기업정보 및 자료 저장
 if st.button("기업정보 및 자료 저장"):
@@ -168,9 +174,19 @@ if st.button("기업정보 및 자료 저장"):
             # 1. Supabase 연결
             supabase = get_supabase_client()
 
-            # 2. 기업 기본정보 저장
+            # 2. 사업자등록번호 형식 확인
+            registration_number = re.sub(
+                r"[^0-9]", "", business_registration_number
+            )
+
+            if registration_number and len(registration_number) != 10:
+                st.error("사업자등록번호는 숫자 10자리로 입력해 주세요.")
+                st.stop()
+
+            # 3. 기업 기본정보 payload 구성
             company_payload = {
                 "company_name": company_name.strip(),
+                "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
                 "establishment_date": established_date.strip() or None,
                 "employee_count": (
@@ -180,19 +196,69 @@ if st.button("기업정보 및 자료 저장"):
                 )
             }
 
-            company_response = (
-                supabase.table("companies")
-                .insert(company_payload)
-                .select("id")
-                .execute()
-            )
+            # 4. 기존 기업 조회
+            # 등록번호가 있으면 등록번호로, 없으면 기업명으로 중복 여부를 확인합니다.
+            if registration_number:
+                existing_response = (
+                    supabase.table("companies")
+                    .select("id")
+                    .eq("business_registration_number", registration_number)
+                    .limit(2)
+                    .execute()
+                )
+            else:
+                existing_response = (
+                    supabase.table("companies")
+                    .select("id")
+                    .eq("company_name", company_name.strip())
+                    .limit(2)
+                    .execute()
+                )
 
-            company_id = company_response.data[0]["id"]
+            existing_companies = existing_response.data or []
 
-            # 3. 업로드 문서 정보 저장
+            if len(existing_companies) > 1:
+                st.error(
+                    "동일한 기업 식별정보를 가진 기업이 여러 건 있습니다. "
+                    "기존 중복 데이터를 먼저 확인·정리한 후 다시 저장해 주세요."
+                )
+                st.stop()
+
+            if len(existing_companies) == 1:
+                # 기존 기업이면 같은 ID를 유지하고 기본정보만 갱신합니다.
+                company_id = existing_companies[0]["id"]
+                (
+                    supabase.table("companies")
+                    .update(company_payload)
+                    .eq("id", company_id)
+                    .execute()
+                )
+                company_save_message = "기존 기업정보를 갱신했습니다."
+            else:
+                # 조회 결과가 없을 때만 신규 기업을 생성합니다.
+                company_response = (
+                    supabase.table("companies")
+                    .insert(company_payload)
+                    .select("id")
+                    .execute()
+                )
+                company_id = company_response.data[0]["id"]
+                company_save_message = "신규 기업정보를 등록했습니다."
+
+            # 5. 업로드 문서 저장
+            # 같은 기업에 같은 파일명이 이미 있으면 새 행을 만들지 않고 내용을 갱신합니다.
             saved_documents = []
 
             for document in documents:
+                existing_document = (
+                    supabase.table("documents")
+                    .select("id")
+                    .eq("company_id", company_id)
+                    .eq("file_name", document["file_name"])
+                    .limit(1)
+                    .execute()
+                )
+
                 document_payload = {
                     "company_id": company_id,
                     "file_name": document["file_name"],
@@ -200,17 +266,28 @@ if st.button("기업정보 및 자료 저장"):
                     "extracted_text": document["text"]
                 }
 
-                supabase.table("documents").insert(
-                    document_payload
-                ).execute()
+                if existing_document.data:
+                    (
+                        supabase.table("documents")
+                        .update(document_payload)
+                        .eq("id", existing_document.data[0]["id"])
+                        .execute()
+                    )
+                else:
+                    (
+                        supabase.table("documents")
+                        .insert(document_payload)
+                        .execute()
+                    )
 
                 saved_documents.append(document["file_name"])
 
-            # 4. 다음 페이지에서 사용할 데이터 저장
+            # 6. 다음 페이지에서 사용할 데이터 저장
             company_data = {
                 "company_id": company_id,
                 "company_info": {
                     "company_name": company_name,
+                    "business_registration_number": registration_number or None,
                     "industry": business_type,
                     "establishment_date": established_date,
                     "employee_count": employee_count
@@ -231,9 +308,16 @@ if st.button("기업정보 및 자료 저장"):
             st.session_state["financial_data"] = financial_data
             st.session_state["company_id"] = company_id
 
-            st.success("기업정보와 문서가 Supabase에 저장되었습니다!")
+            st.success(company_save_message)
             st.write("기업 고유 ID:", company_id)
-            st.write("저장된 문서 수:", len(saved_documents))
+            st.write("저장 또는 갱신된 문서 수:", len(saved_documents))
+
+            if not registration_number:
+                st.info(
+                    "사업자등록번호가 없어 기업명으로 기존 기업을 조회했습니다. "
+                    "기업명이 같은 별도 법인이 있을 수 있으므로 실제 기업 자료에서는 "
+                    "사업자등록번호 입력을 권장합니다."
+                )
 
             with st.expander("C 담당자 전달 데이터"):
                 st.json(company_data)
