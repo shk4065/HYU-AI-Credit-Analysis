@@ -102,148 +102,162 @@ def _safe_json_object(raw: str) -> dict:
     return obj
 
 def _text_to_records(text: str) -> dict:
-    """텍스트 입력의 원문을 보존하며, 섹션 제목/문장 단위로 제한적으로 구조화."""
-    lines = [x.strip(" \t-•") for x in text.splitlines() if x.strip()]
+    """PDF 추출 텍스트를 정리하고 문단 단위로 보존한다."""
+    text = text.replace("\\x00", " ")
+    raw_lines = [re.sub(r"\\s+", " ", x).strip(" \\t-•") for x in text.splitlines()]
+    lines = []
+    seen = set()
+    for line in raw_lines:
+        if not line or len(line) < 2:
+            continue
+        # 반복되는 문서 제목/머리말/꼬리말 및 중복 줄 제거
+        normalized = re.sub(r"\\s+", "", line)
+        if normalized in seen:
+            continue
+        if re.match(r"^(페이지\\s*)?\\d+(\\s*/\\s*\\d+)?$", line):
+            continue
+        seen.add(normalized)
+        lines.append(line)
+
     company = None
-    for line in lines[:12]:
-        m = re.search(r"(?:회사명|기업명|법인명)\s*[:：]\s*(.+)", line)
+    for line in lines[:30]:
+        m = re.search(r"(?:회사명|기업명|법인명)\\s*[:：]\\s*(.+)", line)
         if m:
             company = m.group(1).strip()
             break
     if company is None:
-        m = re.search(r"([가-힣A-Za-z0-9㈜().·\- ]{2,30}(?:주식회사|㈜))", text)
+        m = re.search(r"(주식회사\\s*[가-힣A-Za-z0-9㈜().·\\- ]{2,30}|[가-힣A-Za-z0-9㈜().·\\- ]{2,30}\\s*주식회사)", text)
         company = m.group(1).strip() if m else None
+
+    # 짧은 제목 줄과 다음 본문을 결합해 문맥을 보존한다.
+    paragraphs = []
+    for line in lines:
+        if paragraphs and len(line) < 35 and not re.search(r"[.!?。]$", line):
+            if len(paragraphs[-1]) < 100:
+                paragraphs[-1] += " " + line
+                continue
+        paragraphs.append(line)
+
     return {
         "company_name": company,
-        "raw_text": text,
+        "raw_text": "\\n".join(paragraphs),
         "rows": [{"항목": "원문", "확인 내용": line, "추가 확인사항": ""}
-                 for line in lines],
-        "source_sheet": "text_input"
+                 for line in paragraphs],
+        "source_sheet": "PDF 추출 텍스트"
     }
 
 def _format_items(items: list[str]) -> str:
     return "\n".join(f"- {x}" for x in items) if items else "자료에서 확인되지 않음"
 
 def _fallback_analysis(company_data: dict) -> dict:
-    """원문 문구를 사실로 유지하는 규칙 기반 분석. 외부 사실을 추가하지 않는다."""
+    """자료의 사실·정보 공백·확인 필요사항을 구분하는 규칙 기반 분석."""
     name = company_data.get("company_name")
     rows = company_data.get("rows", [])
-    facts, directions = [], []
+    facts = []
     for row in rows:
         item = _clean(row.get("분석 항목") or row.get("항목"))
         fact = _clean(row.get("공개자료에서 확인되는 내용") or row.get("확인 내용"))
-        direction = _clean(row.get("분석 방향 / 추가 확인사항") or row.get("추가 확인사항"))
         if fact:
-            facts.append({"claim": f"{item}: {fact}" if item else fact,
-                          "evidence": fact, "source": company_data.get("source_sheet", "입력 텍스트")})
-        if direction:
-            directions.append({"item": item or "추가 확인사항", "opinion": "추론/확인 필요: " + direction,
-                               "basis": fact or "해당 항목의 원문 자료 공백"})
-    def select(terms):
+            facts.append({"claim": fact, "evidence": fact,
+                          "source": company_data.get("source_sheet", "입력자료")})
+
+    def matches(terms):
         return [f["claim"] for f in facts if any(t.lower() in f["claim"].lower() for t in terms)]
-    # 분석 항목을 먼저 확인해 인접 항목의 단어가 잘못 섞이지 않도록 제한한다.
-    product_facts = [f["claim"] for f in facts
-                     if any(t in f["claim"] for t in ["주요 제품", "주요 사업", "제품", "솔루션", "서비스"])]
-    business_facts = [f["claim"] for f in facts
-                      if any(t in f["claim"] for t in ["사업 구조", "주요 사업", "매출 구성", "사업모델", "기업 분류"])]
-    tech_facts = [f["claim"] for f in facts
-                  if any(t in f["claim"] for t in ["기술", "연구개발", "자동화", "MES", "SCM", "AMR"])]
-    market_terms = ["목표 시장", "시장 규모", "시장 성장", "시장 성장률", "경쟁사", "시장점유율", "시장 진입장벽"]
-    market_facts = [f["claim"] for f in facts if any(t in f["claim"] for t in market_terms)]
-    growth_terms = ["신규 사업", "확장 사업", "성장 계획", "매출 성장", "수주 계획", "투자 계획"]
-    growth_facts = [f["claim"] for f in facts if any(t in f["claim"] for t in growth_terms)]
-    # 모호한 단어(예: '연결해 확인')는 위험으로 분류하지 않고 명시적 표현만 사용한다.
-    risk_terms = {
-        "영업손실/적자": ["영업손실", "적자"],
-        "프로젝트형 매출 및 수행 위험": ["프로젝트형 매출", "프로젝트 원가", "원가 초과", "프로젝트 수행 부담"],
-        "고객 집중 위험": ["고객 집중", "상위 5개 고객", "고객별 매출 비중"],
-        "자회사 관련 위험": ["자회사", "종속회사"],
-        "설비투자 및 현금흐름 위험": ["설비투자", "CAPEX"],
-        "시장·공급망·규제 위험": ["공급망", "규제", "경기 변동", "지정학"]
-    }
+
+    product_facts = matches(["제품", "솔루션", "서비스", "주요 사업", "검사", "시스템"])
+    business_facts = matches(["사업모델", "사용료", "유지관리", "매출", "판매", "납품", "계약", "수익"])
+    tech_facts = matches(["기술", "AI", "인공지능", "알고리즘", "데이터", "센서", "자동화", "연구개발", "특허", "인증"])
+    market_facts = matches(["시장", "목표 고객", "목표시장", "경쟁", "제조기업", "산업"])
+    growth_facts = matches(["성장", "확장", "신규 자금", "자금 조달", "투자", "채용", "개발", "사업계획"])
+
+    # 사실과 추론을 분리하고, 단순 자료 공백은 위험 확정이 아닌 검증 과제로 제시
+    gaps = []
+    gap_specs = [
+        ("제품·서비스 상용화", ["매출", "납품", "검수", "고객"]),
+        ("사업모델 및 수익성", ["매출", "사용료", "유지관리", "원가"]),
+        ("기술 검증", ["성능", "정확도", "오탐", "특허", "인증"]),
+        ("시장 및 경쟁", ["시장 규모", "경쟁사", "시장점유율", "시장 성장"]),
+        ("성장계획 및 자금사용", ["투자", "자금", "집행", "현금흐름", "수주"])
+    ]
+    all_text = " ".join(f["claim"] for f in facts)
+    for label, terms in gap_specs:
+        if not any(t in all_text for t in terms):
+            gaps.append(label)
+
     risks = []
-    for row in rows:
-        item = _clean(row.get("분석 항목") or row.get("항목"))
-        fact = _clean(row.get("공개자료에서 확인되는 내용") or row.get("확인 내용"))
-        direction = _clean(row.get("분석 방향 / 추가 확인사항") or row.get("추가 확인사항"))
-        combined = f"{item} {fact} {direction}"
-        for label, terms in risk_terms.items():
-            matched = [t for t in terms if t.lower() in combined.lower()]
-            if matched:
-                evidence = fact or direction
-                risks.append({
-                    "item": label,
-                    "reason": direction or f"원문에 '{', '.join(matched)}' 관련 내용이 있어 영향 확인이 필요합니다.",
-                    "evidence": evidence,
-                    "source": company_data.get("source_sheet", "입력자료"),
-                    "verification_needed": True
-                })
-    # 중복 위험 제거
-    unique_risks, seen = [], set()
-    for r in risks:
-        key = (r["item"], r["evidence"])
-        if key not in seen:
-            unique_risks.append(r); seen.add(key)
-    if not unique_risks and directions:
-        for d in directions:
-            unique_risks.append({"item": d["item"], "reason": d["opinion"],
-                                 "evidence": d["basis"], "source": company_data.get("source_sheet", "입력자료"),
-                                 "verification_needed": True})
+    risk_specs = [
+        ("매출 실현 및 고객 확보", ["계획", "예정", "목표", "도입 검토"]),
+        ("기술 성능 검증", ["예측", "탐지", "분석", "AI"]),
+        ("자금조달 및 집행", ["자금 조달", "신규 자금", "투자", "장비 구입"]),
+        ("인력·유지관리 부담", ["인력", "유지관리", "설치"])
+    ]
+    for label, terms in risk_specs:
+        evidence = [f["claim"] for f in facts if any(t.lower() in f["claim"].lower() for t in terms)]
+        if evidence:
+            risks.append({
+                "item": label,
+                "reason": "자료에 관련 계획 또는 사업 활동이 기재되어 있어 실제 이행 수준과 비용·성과를 확인할 필요가 있습니다.",
+                "evidence": " / ".join(evidence[:3]),
+                "source": company_data.get("source_sheet", "입력자료"),
+                "verification_needed": True
+            })
+
+    def section(title, items, inference):
+        return "[자료에서 확인되는 사실]\\n" + _format_items(items) + "\\n\\n[분석/추론]\\n" + inference
+
     analyses = {
-        "products_services": "[자료에서 확인되는 사실]\n" + _format_items(product_facts) +
-          "\n\n[분석/추론]\n제품별 기능, 고객 제공가치, 실제 판매·납품 및 검수 실적은 자료에서 충분히 확인되지 않습니다. 제품별 매출과 계약·납품·검수 증빙을 확인해야 합니다.",
-        "business_model": "[자료에서 확인되는 사실]\n" + _format_items(business_facts) +
-          "\n\n[분석/추론]\n수익원별 매출 인식 기준, 반복 매출 여부, 주요 고객별 매출 비중 및 거래 지속성은 자료만으로 확인되지 않습니다.",
-        "technology": "[자료에서 확인되는 사실]\n" + _format_items(tech_facts) +
-          "\n\n[분석/추론]\n기술의 실제 적용·상용화 수준, 특허·인증 보유 여부, 경쟁기술 대비 성능은 별도 증빙으로 확인해야 합니다.",
-        "market": "[자료에서 확인되는 사실]\n" + _format_items(market_facts) +
-          "\n\n[분석/추론]\n시장 규모·성장률·구체적 경쟁사·시장점유율은 제공 자료에서 확인되지 않습니다.",
-        "growth_prospects": "[자료에서 확인되는 사실]\n" + _format_items(growth_facts) +
-          "\n\n[분석/추론]\n성장 가능성은 제시된 사업 확장·매출 관련 내용을 바탕으로 추가 검토할 수 있으나, 구체적인 매출 전망은 수주잔고, 계약, 투자계획 및 현금흐름 자료로 검증해야 합니다."
+        "products_services": section("제품 및 서비스", product_facts,
+            "제품별 기능과 목표 고객은 일부 확인되더라도 실제 유료 고객, 매출액, 납품·검수 실적은 별도 증빙으로 검증해야 합니다."),
+        "business_model": section("사업모델", business_facts,
+            "수익원별 가격·매출 인식 기준, 반복 매출 비중, 고객별 매출 집중도 및 원가 구조를 확인해야 합니다."),
+        "technology": section("기술 경쟁력", tech_facts,
+            "기술 설명만으로 성능과 상용화 수준을 확정할 수 없습니다. 시험성적서, 정확도·오탐률, 현장 적용 결과, 특허·인증 증빙이 필요합니다."),
+        "market": section("시장 및 경쟁환경", market_facts,
+            "시장 규모·성장률·경쟁사·시장점유율이 구체적으로 제시되지 않았다면 외부 근거 또는 내부 시장조사 자료를 통해 별도 검증해야 합니다."),
+        "growth_prospects": section("성장 가능성", growth_facts,
+            "성장 가능성은 계획 자체보다 실제 계약·수주, 매출 전환 가능성, 자금 집행 일정 및 현금흐름을 함께 확인해야 합니다.")
     }
     company_info = {
         "company_name": name,
         "business_fields": business_facts,
         "history": [],
         "products_services": product_facts,
-        "customers_partners": select(["고객", "거래처", "파트너"]),
-        "sites_facilities": select(["사업장", "생산시설", "공장", "시설"])
+        "customers_partners": matches(["고객", "거래처", "파트너"]),
+        "sites_facilities": matches(["사업장", "생산시설", "공장", "시설"])
     }
     return {
         "status": "success", "company_name": name, "company_info": company_info,
         "business_analysis": analyses, "confirmed_facts": facts,
-        "analysis_opinions": directions, "risk_factors": unique_risks,
-        "additional_documents": [],
+        "analysis_opinions": [{"item": x, "opinion": "자료에서 구체적인 근거를 확인하기 어려워 추가 검증이 필요합니다.", "basis": ""} for x in gaps],
+        "risk_factors": risks, "additional_documents": [
+            "제품별 계약서·세금계산서·납품확인서·검수확인서",
+            "제품 성능시험 결과 및 실제 도입 고객의 운영 자료",
+            "고객별 매출 내역과 매출채권 회수 현황",
+            "사업계획·자금사용계획 및 항목별 견적서"
+        ],
         "field_inspection_questions": [], "question_details": [],
         "analysis_mode": "fallback", "errors": []
     }
 
 def _additional_questions(company_data: dict, risks: list[dict]) -> list[dict]:
-    """시트에 적힌 추가 확인 방향/위험을 현장 질문으로 변환. 숫자·사실은 창작하지 않음."""
-    name = company_data.get("company_name") or ""
+    """기업자료의 내용과 정보 공백을 바탕으로 일반화된 현장실사 질문 생성."""
     joined = " ".join(_clean(v) for row in company_data.get("rows", []) for v in row.values())
     qs = []
     def add(category, question, purpose, risk):
-        qs.append({"type": "추가 생성 질문", "category": category, "question": question,
+        qs.append({"type": "규칙 기반 확인 질문", "category": category, "question": question,
                    "purpose": purpose, "related_risk": risk})
-    if "LS티라유텍" in name or any(k in joined for k in ["스마트팩토리", "수주잔고", "프로젝트"]):
-        add("매출·수주", "최근 수주잔고를 프로젝트별 계약금액, 잔여 수행액, 예상 매출 인식 시점으로 구분한 자료를 제시해 주시겠습니까?",
-            "수주가 실제 매출로 전환되는 시점과 매출 가시성 확인", "수주잔고 및 매출 인식 불확실성")
-        add("수익성", "최근 완료·진행 프로젝트별 예정원가와 실제원가의 차이, 원가 초과 또는 일정 지연의 원인을 설명해 주시겠습니까?",
-            "프로젝트별 수익성과 영업손실 원인 확인", "프로젝트 원가 및 수행 위험")
-        add("고객 집중", "최근 3개 사업연도 상위 고객별 매출액·비중·거래기간과 향후 발주 또는 계약 갱신 계획을 확인할 수 있습니까?",
-            "고객 집중도와 거래 지속성 확인", "주요 고객 의존도")
-        add("기술·제품", "MES·SCM·AMR 등 주요 솔루션별 실제 납품처, 검수 완료 여부, 현재 운영 현황과 고객 성과를 입증할 자료를 제시해 주시겠습니까?",
-            "기술의 실제 상용화 및 사업화 실적 확인", "기술 상용화 및 사업화 실적")
-        add("자회사", "연결 대상 자회사별 최근 사업연도 매출·영업손익과 모회사 대여금·지급보증·내부거래 내역을 제공해 주시겠습니까?",
-            "연결 범위 내 손익 및 재무지원 부담 확인", "자회사 손익 및 재무지원 부담")
-        add("운전자금", "프로젝트별 선투입 원가, 계약금·중도금·잔금 조건, 매출채권 회수기간을 확인할 수 있는 자료를 제시해 주시겠습니까?",
-            "프로젝트 수행에 따른 운전자금 소요와 회수 시차 확인", "운전자금 및 현금흐름 위험")
-    if "삼성전자" in name or any(k in joined for k in ["DX", "DS", "반도체", "설비투자"]):
-        add("기술 경쟁력", "핵심 기술별 연구개발 성과와 특허·인증 현황, 주요 제품 적용 사례 및 경쟁 제품 대비 차별성을 입증할 자료를 제시해 주시겠습니까?",
-            "기술 경쟁력의 객관적 증빙 확인", "기술 경쟁력의 객관적 입증")
-        add("설비투자", "향후 설비투자 계획의 연도별 금액과 조달재원, 투자 이후 예상 현금흐름 및 가동률 산정 근거를 제시해 주시겠습니까?",
-            "투자 부담과 현금흐름 영향 확인", "설비투자 및 현금흐름 위험")
+    add("제품·서비스", "주요 제품별 최근 3개년 매출액, 유료 고객 수, 계약·납품·검수 실적을 확인할 수 있는 자료를 제시해 주시겠습니까?",
+        "제품의 실제 사업화 및 매출 발생 여부 확인", "제품 상용화 및 매출 실현")
+    add("고객·거래처", "현재 주요 고객사별 거래기간, 매출 비중, 재계약 또는 추가 발주 현황을 확인할 수 있습니까?",
+        "고객 확보 수준과 거래 지속성 확인", "고객 확보 및 매출 집중")
+    add("기술 경쟁력", "핵심 기술의 성능을 측정한 시험성적서, 정확도·오탐률 자료 및 실제 현장 적용 결과를 제시해 주시겠습니까?",
+        "기술 성능과 현장 적용 가능성 검증", "기술 성능 및 상용화 검증")
+    add("시장·경쟁", "목표시장 규모와 산정 근거, 주요 경쟁 제품 및 자사 제품의 가격·성능 차이를 비교한 자료가 있습니까?",
+        "시장성 및 경쟁우위 근거 확인", "시장성 및 경쟁력")
+    add("자금사용", "신규 조달자금의 항목별 사용계획, 견적서, 집행 일정 및 집행 후 기대성과를 제시해 주시겠습니까?",
+        "자금 사용의 타당성과 실행 가능성 확인", "자금조달 및 집행 위험")
+    add("운영·유지관리", "제품 설치 이후 유지관리 인력, 고객 대응 체계, 유지관리 비용 및 장애 발생 시 처리 절차는 어떻게 운영됩니까?",
+        "지속적인 서비스 제공 능력 확인", "운영 및 유지관리 부담")
     return qs
 
 def _run_ai(company_data: dict) -> dict:
