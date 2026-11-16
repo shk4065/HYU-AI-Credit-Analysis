@@ -150,3 +150,13 @@
 - [A 담당 상세 개발 일지](personal-work/A_김서현/2026-11-16.md) · [오류 및 해결 기록](ERRORS.md)
 
 - 정정: 종합 검토의견에 포함된 토큰 관련 문장은 사용자 직접 입력으로 확인되어 AI 생성 오류 목록에서 제외함.
+
+
+## 2026-11-17 A 담당 — 종합 검토의견 영구 저장 구현
+- `app_pages/report.py`: 기업 UUID로 `review_opinions` 최신 기록 조회, 세션 편집란 복원, 수정 의견 저장, 기존 의견 재사용 및 명시적 강제 Gemini 재생성 구현.
+- 저장은 명시적인 '종합 검토의견 Supabase에 저장' 버튼으로 수행하며, 기존 기업/실사/분석 테이블의 자료를 수정하거나 삭제하지 않음.
+- DB 테이블 생성용 SQL 추가: [create_review_opinions.sql](sql/create_review_opinions.sql). 기존 테이블을 건드리지 않는 `CREATE TABLE IF NOT EXISTS` 방식.
+- **배포 전 필수 작업**: Supabase SQL Editor에서 해당 SQL 실행. 앱에 사용 중인 DB 키의 권한/RLS 확인. 민감정보 보호를 위해 공개 익명 사용자에게 전체 기업자료 조회 권한을 부여하지 말 것.
+- **검증 상태**: GitHub 코드 및 SQL 커밋 완료. Supabase SQL 실행과 Streamlit 실제 저장·새로고침 복원 테스트는 사용자 확인 대기.
+- **토큰 정책**: 기존 의견 조회/저장 및 동일 의견 재사용은 Gemini 호출 없음. 기존 의견이 없거나 '강제로 다시 생성'을 선택했을 때만 생성 호출.
+- 관련 커밋: `dfafe444`, `08d89f0`.
