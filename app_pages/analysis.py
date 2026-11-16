@@ -107,22 +107,22 @@ source_text = "\n\n".join(
     for doc in documents if doc.get("text", "").strip()
 )
 
-api_key_configured = bool(st.secrets.get("OPENAI_API_KEY", "") or os.getenv("OPENAI_API_KEY", ""))
+api_key_configured = bool(st.secrets.get("GEMINI_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""))
 if api_key_configured:
     st.info("생성형 AI 분석 설정이 감지되었습니다. API 호출 실패 시 규칙 기반 분석으로 전환됩니다.")
 else:
-    st.warning("OpenAI API 키가 등록되지 않아 규칙 기반(fallback) 분석으로 실행됩니다. Streamlit 앱 설정의 Secrets에 OPENAI_API_KEY를 등록해 주세요.")
+    st.warning("Gemini API 키가 등록되지 않아 규칙 기반(fallback) 분석으로 실행됩니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
 
 if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip())):
     try:
         # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
-        if "OPENAI_API_KEY" in st.secrets:
-            os.environ["OPENAI_API_KEY"] = st.secrets["OPENAI_API_KEY"]
+        if "GEMINI_API_KEY" in st.secrets:
+            os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
         result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
         if result.get("status") == "success":
             st.session_state["company_analysis_result"] = result
             company_result = result
-            if result.get("analysis_mode") == "openai":
+            if result.get("analysis_mode") == "gemini":
                 st.success("생성형 AI 기업분석이 완료되었습니다.")
             else:
                 st.warning("규칙 기반 분석이 완료되었습니다. 생성형 AI 분석은 실행되지 않았습니다.")
