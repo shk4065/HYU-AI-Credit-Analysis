@@ -111,7 +111,9 @@ if submitted:
             }).execute()
             st.success("현장실사 결과를 Supabase에 저장했습니다.")
         except Exception as exc:
-            st.warning(f"현재 세션에만 저장했습니다. DB 저장 실패: {type(exc).__name__}. 테이블 설정을 확인해 주세요.")
+            st.warning(f"현재 세션에만 저장했습니다. DB 저장 실패: {type(exc).__name__}")
+            st.error(f"Supabase 오류 상세: {str(exc)}")
+            st.caption("오류 코드와 메시지만 공유해 주세요. API 키, 토큰, 개인정보는 공유하지 마세요.")
 
 current = st.session_state.get("inspection_results", {})
 if current.get("company_scope") == scope:
