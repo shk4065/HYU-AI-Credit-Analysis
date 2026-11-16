@@ -1,175 +1,142 @@
-
+import os
 import streamlit as st
 from supabase_client import get_supabase_client
+from analysis_modules.company_analysis import run_company_analysis
 
 st.title("② 기업분석 결과")
 st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
 
-# Supabase 연결
 supabase = get_supabase_client()
-
-# 업로드 화면에서 저장한 정보
 company_data = st.session_state.get("company_data", {})
 financial_data = st.session_state.get("financial_data", {})
 company_info = company_data.get("company_info", {})
+company_id = st.session_state.get("company_id", company_data.get("company_id"))
 
-company_id = st.session_state.get(
-    "company_id",
-    company_data.get("company_id")
-)
-
-# B와 C의 분석 결과
-financial_result = st.session_state.get(
-    "financial_analysis_result", {}
-)
-
-company_result = st.session_state.get(
-    "company_analysis_result", {}
-)
-
+financial_result = st.session_state.get("financial_analysis_result", {})
+company_result = st.session_state.get("company_analysis_result", {})
 
 # Supabase에서 최신 분석 결과 불러오기
 if company_id:
-
     try:
         if not financial_result:
-            response = (
-                supabase.table("financial_analyses")
-                .select("analysis_data")
-                .eq("company_id", company_id)
-                .order("created_at", desc=True)
-                .limit(1)
-                .execute()
-            )
-
+            response = (supabase.table("financial_analyses")
+                .select("analysis_data").eq("company_id", company_id)
+                .order("created_at", desc=True).limit(1).execute())
             if response.data:
                 financial_result = response.data[0]["analysis_data"]
                 st.session_state["financial_analysis_result"] = financial_result
 
         if not company_result:
-            response = (
-                supabase.table("company_analyses")
-                .select("analysis_data")
-                .eq("company_id", company_id)
-                .order("created_at", desc=True)
-                .limit(1)
-                .execute()
-            )
-
+            response = (supabase.table("company_analyses")
+                .select("analysis_data").eq("company_id", company_id)
+                .order("created_at", desc=True).limit(1).execute())
             if response.data:
                 company_result = response.data[0]["analysis_data"]
                 st.session_state["company_analysis_result"] = company_result
-
     except Exception as e:
         st.error("저장된 분석 결과를 불러오지 못했습니다.")
         st.exception(e)
 
-
 # 기업 기본정보
 st.subheader("① 기업 기본정보")
-
 if company_info:
     col1, col2 = st.columns(2)
-
     with col1:
         st.write("**기업명**")
         st.write(company_info.get("company_name") or "미입력")
-
         st.write("**업종**")
         st.write(company_info.get("industry") or "미입력")
-
     with col2:
         st.write("**설립일**")
         st.write(company_info.get("establishment_date") or "미입력")
-
         st.write("**직원 수**")
         st.write(company_info.get("employee_count") or "미입력")
-
 else:
     st.info("기업자료 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
 
 st.divider()
 
-
 # 재무 분석 결과 (B 담당)
 st.subheader("② 재무 분석 결과")
 st.caption("B 담당자의 재무 분석 결과가 표시되는 영역입니다.")
-
 if financial_result:
-
     indicators = financial_result.get("indicators", {})
-
     col1, col2 = st.columns(2)
-
     with col1:
-        st.metric(
-            "매출액 증가율",
-            f"{indicators.get('revenue_growth_rate')}%"
-            if indicators.get("revenue_growth_rate") is not None
-            else "분석 자료 없음"
-        )
-
-        st.metric(
-            "영업이익률",
-            f"{indicators.get('operating_margin')}%"
-            if indicators.get("operating_margin") is not None
-            else "분석 자료 없음"
-        )
-
+        st.metric("매출액 증가율",
+            f"{indicators.get('revenue_growth_rate')}%" if indicators.get("revenue_growth_rate") is not None else "분석 자료 없음")
+        st.metric("영업이익률",
+            f"{indicators.get('operating_margin')}%" if indicators.get("operating_margin") is not None else "분석 자료 없음")
     with col2:
-        st.metric(
-            "부채비율",
-            f"{indicators.get('debt_ratio')}%"
-            if indicators.get("debt_ratio") is not None
-            else "분석 자료 없음"
-        )
-
-        st.metric(
-            "유동비율",
-            f"{indicators.get('current_ratio')}%"
-            if indicators.get("current_ratio") is not None
-            else "분석 자료 없음"
-        )
+        st.metric("부채비율",
+            f"{indicators.get('debt_ratio')}%" if indicators.get("debt_ratio") is not None else "분석 자료 없음")
+        st.metric("유동비율",
+            f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
 
     st.write("**재무 위험요인**")
     for item in financial_result.get("risk_factors", []):
         st.write(f"- {item}")
-
     st.write("**추가 확인사항**")
     for item in financial_result.get("additional_checks", []):
         st.write(f"- {item}")
 
     if st.button("재무분석 결과 Supabase에 저장"):
-
         if not company_id:
             st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
         else:
             try:
                 supabase.table("financial_analyses").insert({
-                    "company_id": company_id,
-                    "analysis_data": financial_result
+                    "company_id": company_id, "analysis_data": financial_result
                 }).execute()
-
                 st.success("재무분석 결과가 저장되었습니다.")
-
             except Exception as e:
                 st.error("재무분석 결과 저장에 실패했습니다.")
                 st.exception(e)
-
 else:
-    st.info("B 담당자의 재무 분석 기능 개발 및 연결을 기다리고 있습니다.")
+    st.info("B 담당자의 재무 분석 결과가 아직 없습니다.")
 
 st.divider()
 
-
-# 기업 사업 분석 결과 (C 담당)
+# C 담당자의 기업분석 실행
 st.subheader("③ 기업 사업 분석 결과")
-st.caption("C 담당자의 생성형 AI 기업 분석 결과가 표시되는 영역입니다.")
+st.caption("업로드한 PDF에서 추출한 텍스트를 C 담당자의 기업분석 모듈로 분석합니다.")
 
+documents = company_data.get("documents", [])
+source_text = "\n\n".join(
+    f"자료명: {doc.get('file_name', '이름 없음')}\n{doc.get('text', '')}"
+    for doc in documents if doc.get("text", "").strip()
+)
+
+if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip())):
+    try:
+        # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
+        if "OPENAI_API_KEY" in st.secrets:
+            os.environ["OPENAI_API_KEY"] = st.secrets["OPENAI_API_KEY"]
+        result = run_company_analysis(source_text)
+        if result.get("status") == "success":
+            st.session_state["company_analysis_result"] = result
+            company_result = result
+            st.success("기업분석이 완료되었습니다.")
+        else:
+            st.session_state["company_analysis_result"] = result
+            company_result = result
+            st.warning("분석 결과를 확인해 주세요. 입력자료가 부족할 수 있습니다.")
+    except Exception as e:
+        st.error("기업분석 실행 중 오류가 발생했습니다.")
+        st.exception(e)
+
+if not source_text.strip():
+    st.info("분석하려면 먼저 업로드 화면에서 PDF를 업로드하고 '기업정보 및 자료 저장'을 눌러 주세요.")
+
+# 결과 출력
+company_result = st.session_state.get("company_analysis_result", company_result)
 if company_result:
+    st.caption(f"분석 방식: {company_result.get('analysis_mode', '확인 불가')}")
+    if company_result.get("errors"):
+        for error in company_result["errors"]:
+            st.warning(error)
 
     business_analysis = company_result.get("business_analysis", {})
-
     analysis_labels = {
         "products_services": "제품 및 서비스",
         "business_model": "사업모델",
@@ -177,54 +144,51 @@ if company_result:
         "market": "시장 및 경쟁환경",
         "growth_prospects": "성장 가능성"
     }
-
     for key, label in analysis_labels.items():
         st.write(f"**{label}**")
         st.write(business_analysis.get(key) or "분석 자료 없음")
 
     st.write("**주요 위험요인**")
-    for item in company_result.get("risk_factors", []):
-        st.write(f"- {item}")
+    risks = company_result.get("risk_factors", [])
+    if risks:
+        for item in risks:
+            if isinstance(item, dict):
+                st.write(f"- {item.get('item', '위험요인')}: {item.get('reason', '')}")
+                if item.get("evidence"):
+                    st.caption(f"근거: {item['evidence']}")
+            else:
+                st.write(f"- {item}")
+    else:
+        st.write("확인된 위험요인이 없습니다. 자료가 충분하다는 의미는 아닙니다.")
 
     st.write("**현장실사 확인 질문**")
     for item in company_result.get("field_inspection_questions", []):
-        st.write(f"- {item}")
+        if isinstance(item, dict):
+            st.write(f"- {item.get('question', '')}")
+        else:
+            st.write(f"- {item}")
 
     if st.button("기업분석 결과 Supabase에 저장"):
-
         if not company_id:
             st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
         else:
             try:
                 supabase.table("company_analyses").insert({
-                    "company_id": company_id,
-                    "analysis_data": company_result
+                    "company_id": company_id, "analysis_data": company_result
                 }).execute()
-
                 st.success("기업분석 결과가 저장되었습니다.")
-
             except Exception as e:
                 st.error("기업분석 결과 저장에 실패했습니다.")
                 st.exception(e)
-
 else:
-    st.info("C 담당자의 기업 분석 기능 개발 및 연결을 기다리고 있습니다.")
+    st.info("아직 기업분석 결과가 없습니다. 위의 '기업분석 실행' 버튼을 눌러 주세요.")
 
 st.divider()
 
-
-# 원본 자료 확인
 with st.expander("업로드한 기업자료 확인"):
-
-    documents = company_data.get("documents", [])
-
     if documents:
         for document in documents:
-            st.write(
-                f"**파일명:** {document.get('file_name', '이름 없음')}"
-            )
-            st.write(
-                f"**문서 종류:** {document.get('document_type', 'unknown')}"
-            )
+            st.write(f"**파일명:** {document.get('file_name', '이름 없음')}")
+            st.write(f"**문서 종류:** {document.get('document_type', 'unknown')}")
     else:
         st.write("저장된 문서가 없습니다.")
