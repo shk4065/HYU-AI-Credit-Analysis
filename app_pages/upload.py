@@ -44,7 +44,7 @@ if uploaded_files:
             document_text = ""
 
             for page_number, page in enumerate(pdf_document):
-                page_text = page.get_text()
+                page_text = page.get_text("text", sort=True)
                 document_text += (
                     f"\n\n--- {uploaded_file.name} "
                     f"{page_number + 1}페이지 ---\n"
