@@ -2,7 +2,7 @@
 
 Python 3.12+
 필수(엑셀 입력): pandas, openpyxl
-선택(생성형 AI): openai
+선택(생성형 AI): openai SDK (Gemini OpenAI 호환 API 사용)
 
 공개 함수:
     run_company_analysis(text: str) -> dict
@@ -263,11 +263,11 @@ def _additional_questions(company_data: dict, risks: list[dict]) -> list[dict]:
 def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError("OPENAI_API_KEY 환경변수가 설정되지 않았습니다.")
-    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-    client = OpenAI(api_key=api_key)
+        raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    client = OpenAI(api_key=api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
     payload = {
         "company_name": company_data.get("company_name"),
         "source_sheet": company_data.get("source_sheet"),
@@ -299,7 +299,7 @@ def _merge_ai(base: dict, ai: dict) -> dict:
                 "field_inspection_questions", "additional_documents"):
         if key in ai and isinstance(ai[key], (dict, list)):
             base[key] = ai[key]
-    base["analysis_mode"] = "openai"
+    base["analysis_mode"] = "gemini"
     return base
 
 def _finalize_questions(result: dict, company_data: dict, existing_questions: list[dict] | None = None) -> None:
@@ -335,13 +335,13 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
         return _empty_result(company_data.get("company_name") if company_data else None,
                              "분석할 기업자료가 비어 있습니다.")
     result = _fallback_analysis(company_data)
-    if os.getenv("OPENAI_API_KEY"):
+    if os.getenv("GEMINI_API_KEY"):
         try:
             result = _merge_ai(result, _run_ai(company_data, financial_context))
         except Exception as exc:  # AI 장애가 Streamlit 앱으로 전파되지 않도록 fallback 유지
-            result["errors"].append(f"AI 호출 실패({type(exc).__name__}). API 키, 모델 접근 권한, 결제 및 배포 로그를 확인해 주세요. 규칙 기반 분석으로 대체했습니다.")
-    if not os.getenv("OPENAI_API_KEY"):
-        result["errors"].append("OPENAI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
+            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}). 무료 사용량, 모델 접근 권한 및 배포 로그를 확인해 주세요. 규칙 기반 분석으로 대체했습니다.")
+    if not os.getenv("GEMINI_API_KEY"):
+        result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
     _finalize_questions(result, company_data, inspection_rows)
     return result
 
