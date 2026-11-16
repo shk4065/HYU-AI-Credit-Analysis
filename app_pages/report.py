@@ -130,14 +130,23 @@ if st.button("종합 검토의견 Supabase에 저장"):
         st.warning("저장할 검토의견을 입력해 주세요.")
     else:
         try:
-            get_supabase_client().table("review_opinions").insert({
-                "company_id":company_id,
-                "opinion_data":{"text":opinion,"input_hash":st.session_state.get(hash_key,input_hash),"edited":True}
-            }).execute()
+            db = get_supabase_client()
+            # 이전 실행에서 DB 저장은 성공했지만 화면 상태 갱신이 실패했을 수 있으므로 중복 저장 방지
+            latest = (db.table("review_opinions").select("opinion_data")
+                      .eq("company_id", company_id)
+                      .order("created_at", desc=True).limit(1).execute())
+            previous = (latest.data[0].get("opinion_data") or {}) if latest.data else {}
+            if previous.get("text") == opinion:
+                st.info("동일한 검토의견이 이미 Supabase에 저장되어 있습니다. 중복 저장하지 않았습니다.")
+            else:
+                db.table("review_opinions").insert({
+                    "company_id": company_id,
+                    "opinion_data": {"text": opinion, "input_hash": st.session_state.get(hash_key, input_hash), "edited": True}
+                }).execute()
+                st.success("종합 검토의견을 Supabase에 저장했습니다. 재접속 시 복원할 수 있습니다.")
             st.session_state[opinion_key] = opinion
-            st.session_state[editor_key] = opinion
+            # editor_key는 이미 생성된 st.text_area에 연결되어 있으므로 여기서 수정하면 Streamlit 오류 발생
             st.session_state[loaded_key] = True
-            st.success("종합 검토의견을 Supabase에 저장했습니다. 재접속 시 복원할 수 있습니다.")
         except Exception as exc:
             st.error(f"DB 저장 실패: {type(exc).__name__}. review_opinions 테이블 및 권한을 확인해 주세요.")
             st.caption("저장에 실패해도 현재 화면의 내용은 유지됩니다.")
