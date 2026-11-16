@@ -107,16 +107,25 @@ source_text = "\n\n".join(
     for doc in documents if doc.get("text", "").strip()
 )
 
+api_key_configured = bool(st.secrets.get("OPENAI_API_KEY", "") or os.getenv("OPENAI_API_KEY", ""))
+if api_key_configured:
+    st.info("생성형 AI 분석 설정이 감지되었습니다. API 호출 실패 시 규칙 기반 분석으로 전환됩니다.")
+else:
+    st.warning("OpenAI API 키가 등록되지 않아 규칙 기반(fallback) 분석으로 실행됩니다. Streamlit 앱 설정의 Secrets에 OPENAI_API_KEY를 등록해 주세요.")
+
 if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip())):
     try:
         # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
         if "OPENAI_API_KEY" in st.secrets:
             os.environ["OPENAI_API_KEY"] = st.secrets["OPENAI_API_KEY"]
-        result = run_company_analysis(source_text)
+        result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
         if result.get("status") == "success":
             st.session_state["company_analysis_result"] = result
             company_result = result
-            st.success("기업분석이 완료되었습니다.")
+            if result.get("analysis_mode") == "openai":
+                st.success("생성형 AI 기업분석이 완료되었습니다.")
+            else:
+                st.warning("규칙 기반 분석이 완료되었습니다. 생성형 AI 분석은 실행되지 않았습니다.")
         else:
             st.session_state["company_analysis_result"] = result
             company_result = result
@@ -132,6 +141,10 @@ if not source_text.strip():
 company_result = st.session_state.get("company_analysis_result", company_result)
 if company_result:
     st.caption(f"분석 방식: {company_result.get('analysis_mode', '확인 불가')}")
+    if company_result.get("analysis_mode") == "openai":
+        st.success("생성형 AI 분석 결과입니다.")
+    else:
+        st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
     if company_result.get("errors"):
         for error in company_result["errors"]:
             st.warning(error)
@@ -161,6 +174,10 @@ if company_result:
     else:
         st.write("확인된 위험요인이 없습니다. 자료가 충분하다는 의미는 아닙니다.")
 
+    if company_result.get("additional_documents"):
+        st.write("**추가 요청자료**")
+        for item in company_result["additional_documents"]:
+            st.write(f"- {item}")
     st.write("**현장실사 확인 질문**")
     for item in company_result.get("field_inspection_questions", []):
         if isinstance(item, dict):
