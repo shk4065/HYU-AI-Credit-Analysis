@@ -1,3 +1,6 @@
 streamlit
 PyMuPDF
 supabase
+pandas
+openpyxl
+openai
