@@ -33,6 +33,7 @@ st.subheader("② AI 종합 검토의견 초안")
 st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 자료를 바탕으로 Gemini가 검토의견을 작성합니다. 최종 판단은 담당자가 수행합니다.")
 company_scope = company_data.get("company_id") or st.session_state.get("company_id") or company_name
 opinion_key = f"review_opinion_{company_scope}"
+editor_key = f"review_opinion_editor_{company_scope}"
 if st.button("AI 종합 검토의견 생성", type="primary"):
     if not company_result.get("business_analysis"):
         st.warning("기업분석 결과가 없습니다. 기업분석을 먼저 실행하거나 불러와 주세요.")
@@ -46,6 +47,7 @@ if st.button("AI 종합 검토의견 생성", type="primary"):
                 st.session_state[opinion_key] = generate_review_opinion(
                     company_info, financial_result, company_result, inspection_result
                 )
+                st.session_state[editor_key] = st.session_state[opinion_key]
             st.success("AI 종합 검토의견 초안이 생성되었습니다.")
         except Exception as exc:
             st.error(f"AI 검토의견 생성 실패: {type(exc).__name__}. Streamlit 배포 로그를 확인해 주세요.")
@@ -54,7 +56,7 @@ opinion = st.text_area(
     "종합 검토의견 수정",
     value=st.session_state.get(opinion_key, "담당자가 기업자료, 재무 분석, 사업 분석 및 현장실사 결과를 종합적으로 검토하여 최종 의견을 작성해야 합니다."),
     height=210,
-    key=f"review_opinion_editor_{company_scope}",
+    key=editor_key,
 )
 st.divider()
 
