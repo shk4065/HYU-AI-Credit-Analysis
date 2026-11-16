@@ -103,30 +103,30 @@ def _safe_json_object(raw: str) -> dict:
 
 def _text_to_records(text: str) -> dict:
     """PDF 추출 텍스트를 정리하고 문단 단위로 보존한다."""
-    text = text.replace("\\x00", " ")
-    raw_lines = [re.sub(r"\\s+", " ", x).strip(" \\t-•") for x in text.splitlines()]
+    text = text.replace("\x00", " ")
+    raw_lines = [re.sub(r"\s+", " ", x).strip(" \t-•") for x in text.splitlines()]
     lines = []
     seen = set()
     for line in raw_lines:
         if not line or len(line) < 2:
             continue
         # 반복되는 문서 제목/머리말/꼬리말 및 중복 줄 제거
-        normalized = re.sub(r"\\s+", "", line)
+        normalized = re.sub(r"\s+", "", line)
         if normalized in seen:
             continue
-        if re.match(r"^(페이지\\s*)?\\d+(\\s*/\\s*\\d+)?$", line):
+        if re.match(r"^(페이지\s*)?\d+(\s*/\s*\d+)?$", line):
             continue
         seen.add(normalized)
         lines.append(line)
 
     company = None
     for line in lines[:30]:
-        m = re.search(r"(?:회사명|기업명|법인명)\\s*[:：]\\s*(.+)", line)
+        m = re.search(r"(?:회사명|기업명|법인명)\s*[:：]\s*(.+)", line)
         if m:
             company = m.group(1).strip()
             break
     if company is None:
-        m = re.search(r"(주식회사\\s*[가-힣A-Za-z0-9㈜().·\\- ]{2,30}|[가-힣A-Za-z0-9㈜().·\\- ]{2,30}\\s*주식회사)", text)
+        m = re.search(r"(주식회사\s*[가-힣A-Za-z0-9㈜().· -]{2,30}|[가-힣A-Za-z0-9㈜().· -]{2,30}\s*주식회사)", text)
         company = m.group(1).strip() if m else None
 
     # 짧은 제목 줄과 다음 본문을 결합해 문맥을 보존한다.
@@ -140,7 +140,7 @@ def _text_to_records(text: str) -> dict:
 
     return {
         "company_name": company,
-        "raw_text": "\\n".join(paragraphs),
+        "raw_text": "\n".join(paragraphs),
         "rows": [{"항목": "원문", "확인 내용": line, "추가 확인사항": ""}
                  for line in paragraphs],
         "source_sheet": "PDF 추출 텍스트"
@@ -203,7 +203,7 @@ def _fallback_analysis(company_data: dict) -> dict:
             })
 
     def section(title, items, inference):
-        return "[자료에서 확인되는 사실]\\n" + _format_items(items) + "\\n\\n[분석/추론]\\n" + inference
+        return "[자료에서 확인되는 사실]\n" + _format_items(items) + "\n\n[분석/추론]\n" + inference
 
     analyses = {
         "products_services": section("제품 및 서비스", product_facts,
