@@ -41,7 +41,7 @@ SYSTEM_PROMPT = """당신은 기업 신용분석 및 현장실사 담당자를 �
 반드시 제공된 입력자료만 근거로 분석하고, 외부 지식이나 상식으로 빈칸을 채우지 않는다.
 자료에 없는 시장 규모, 성장률, 경쟁사, 특허·인증, 고객사, 매출 전망 등은 만들지 말고
 '자료에서 확인되지 않음'이라고 쓴다. 직접 확인된 사실과 해석·추론을 명확히 구분한다.
-추론에는 근거가 된 입력자료 문구를 연결한다. 확인되지 않은 사실은 추가 확인사항으로 제시한다.
+추론에는 근거가 된 입력자료 문구를 연결한다. 제공된 재무분석 수치는 별도 근거로 사용하되, 자료에 없는 숫자를 추정하지 않는다. 재무분석 결과가 비어 있으면 없는 것으로 명시한다. 사업계획상 목표와 과거 실적을 구별하고, 각 위험요인에 대응하는 구체적인 현장실사 질문을 작성한다. 확인되지 않은 사실은 추가 확인사항으로 제시한다.
 위험요인은 단정하지 말고 근거와 확인 필요성을 쓴다. 현장실사 질문은 구체적이어야 한다.
 최종 신용등급, 보증 승인/거절 또는 보증한도를 판단하지 않는다.
 반드시 JSON 객체만 반환한다.
@@ -260,7 +260,7 @@ def _additional_questions(company_data: dict, risks: list[dict]) -> list[dict]:
         "지속적인 서비스 제공 능력 확인", "운영 및 유지관리 부담")
     return qs
 
-def _run_ai(company_data: dict) -> dict:
+def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
     api_key = os.getenv("OPENAI_API_KEY")
@@ -272,7 +272,8 @@ def _run_ai(company_data: dict) -> dict:
         "company_name": company_data.get("company_name"),
         "source_sheet": company_data.get("source_sheet"),
         "rows": company_data.get("rows", []),
-        "raw_text": company_data.get("raw_text", "")
+        "raw_text": company_data.get("raw_text", ""),
+        "financial_analysis": financial_context or {}
     }
     response = client.chat.completions.create(
         model=model,
@@ -329,24 +330,26 @@ def _finalize_questions(result: dict, company_data: dict, existing_questions: li
         f"[{q['type']}] {q['question']}" for q in unique
     ]
 
-def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None = None) -> dict:
+def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None = None, financial_context: dict | None = None) -> dict:
     if not company_data or (not company_data.get("rows") and not company_data.get("raw_text")):
         return _empty_result(company_data.get("company_name") if company_data else None,
                              "분석할 기업자료가 비어 있습니다.")
     result = _fallback_analysis(company_data)
     if os.getenv("OPENAI_API_KEY"):
         try:
-            result = _merge_ai(result, _run_ai(company_data))
+            result = _merge_ai(result, _run_ai(company_data, financial_context))
         except Exception as exc:  # AI 장애가 Streamlit 앱으로 전파되지 않도록 fallback 유지
-            result["errors"].append(f"AI 호출 실패, 규칙 기반 결과로 대체: {type(exc).__name__}: {exc}")
+            result["errors"].append(f"AI 호출 실패({type(exc).__name__}). API 키, 모델 접근 권한, 결제 및 배포 로그를 확인해 주세요. 규칙 기반 분석으로 대체했습니다.")
+    if not os.getenv("OPENAI_API_KEY"):
+        result["errors"].append("OPENAI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
     _finalize_questions(result, company_data, inspection_rows)
     return result
 
-def run_company_analysis(text: str) -> dict:
+def run_company_analysis(text: str, financial_context: dict | None = None) -> dict:
     """PDF 등에서 추출한 텍스트를 분석하는 기존 진입점."""
     if not isinstance(text, str) or not text.strip():
         return _empty_result(error="입력 텍스트가 비어 있거나 문자열이 아닙니다.")
-    return _analyze_company_data(_text_to_records(text))
+    return _analyze_company_data(_text_to_records(text), financial_context=financial_context)
 
 def load_company_data_from_excel(file_path: str, sheet_name: str) -> dict:
     """지정 시트를 읽어 기업별 구조화 자료로 반환. 실제 열 이름만 사용한다."""
