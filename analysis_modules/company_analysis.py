@@ -339,7 +339,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
         try:
             result = _merge_ai(result, _run_ai(company_data, financial_context))
         except Exception as exc:  # AI 장애가 Streamlit 앱으로 전파되지 않도록 fallback 유지
-            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}). 무료 사용량, 모델 접근 권한 및 배포 로그를 확인해 주세요. 규칙 기반 분석으로 대체했습니다.")
+            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
     if not os.getenv("GEMINI_API_KEY"):
         result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
     _finalize_questions(result, company_data, inspection_rows)
