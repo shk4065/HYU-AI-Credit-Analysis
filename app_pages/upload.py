@@ -88,7 +88,7 @@ def find_information(text, patterns):
 
 
 def extract_company_profile(text):
-    # 3개년 문서 중 앞쪽에 있는 보고서 표지와 회사개요를 우선 확인합니다.
+    # 공시 문서의 표지와 회사개요에서 후보를 추출합니다.
     header = text[:120000]
     name = find_information(header, [
         r"회\s*사\s*명\s*[:：]\s*([^\n]+)",
@@ -103,7 +103,7 @@ def extract_company_profile(text):
     ])
     if not industry and re.search(r"병원.{0,5}약국.{0,12}자동화", header):
         industry = "병원·약국 자동화 시스템 및 관련 소프트웨어 제조·판매"
-    # 법인 설립일과 최초 창업일은 다를 수 있으므로 법인전환일은 별도로 표시합니다.
+    # 최초 창업일과 법인 설립일은 다를 수 있습니다.
     established = find_information(header, [
         r"설립(?:일|연월일)\s*[:：]\s*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
         r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)\s*(?:주식회사\s*[^\n]{0,20})?법인전환",
@@ -121,7 +121,6 @@ def extract_company_profile(text):
         "employee_count": employee.replace(",", ""),
         "business_registration_number": re.sub(r"\D", "", registration),
     }
-
 
 st.subheader("② 기업 기본정보")
 
