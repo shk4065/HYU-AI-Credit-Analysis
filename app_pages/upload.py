@@ -397,9 +397,6 @@ if st.button("기업정보 및 자료 저장"):
                 "company_name": company_name.strip(),
                 "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
-                # Supabase companies 테이블에 아래 두 컬럼이 생성된 후 저장합니다.
-                "industry_code": st.session_state.get("industry_code") or None,
-                "industry_name": st.session_state.get("industry_name") or None,
                 "establishment_date": established_date.strip() or None,
                 "employee_count": (
                     int(employee_count)
