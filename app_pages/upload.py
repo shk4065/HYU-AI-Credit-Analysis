@@ -281,7 +281,7 @@ def load_ksic_reference():
         entries = [
             (row["코드"].strip(), row["분류명"].strip())
             for row in reader
-            if re.fullmatch(r"\\d{5}", row.get("코드", "").strip())
+            if re.fullmatch(r"\d{5}", row.get("코드", "").strip())
             and row.get("분류명", "").strip()
         ]
     return sorted(set(entries))
