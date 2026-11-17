@@ -397,6 +397,8 @@ if st.button("기업정보 및 자료 저장"):
                 "company_name": company_name.strip(),
                 "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
+                "industry_code": st.session_state.get("industry_code") or None,
+                "industry_name": st.session_state.get("industry_name") or None,
                 "establishment_date": established_date.strip() or None,
                 "employee_count": (
                     int(employee_count)
