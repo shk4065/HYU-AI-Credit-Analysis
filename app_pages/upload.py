@@ -128,6 +128,18 @@ def extract_company_profile(text):
                 industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", primary.group(1).strip()).strip() + " 개발 및 공급업"
 
     industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", industry).strip()
+
+    # 업종 필드에 서술형 회사 소개가 들어가는 것을 방지합니다.
+    # 병원·약국 자동화 사업은 사업내용을 근거로 짧은 업종명으로 정리합니다.
+    if industry and re.search(r"병원\s*/\s*약국|병원\s*및\s*약국|병원[·ㆍ]약국", industry):
+        if re.search(r"자동화\s*시스템", industry) and re.search(r"소프트웨", industry):
+            industry = "병원·약국 자동화 시스템 및 관련 소프트웨어 개발·제조업"
+    # '전문기업으로 ...' 등 서술형 문장은 업종으로 저장하지 않습니다.
+    if industry and re.search(r"전문기업|회사로서|기업으로서|당사는|당사는\s", industry):
+        industry = ""
+    if industry and (len(industry) > 65 or industry.endswith(("소프트웨", "개발,", "생산하는"))):
+        industry = ""
+
     established = find_information(text, [
         r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
         r"당사는[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
