@@ -205,6 +205,25 @@ if st.button("PDF에서 기업정보 자동 추출"):
                 st.write("직원 수 후보:", extract_company_profile(doc["text"]).get("employee_count") or "없음")
                 staff_headings = list(re.finditer(r"직원\s*현황", doc["text"]))
                 st.write("직원 현황 제목 발견 수:", len(staff_headings))
+                staff_terms = [
+                    "직원", "종업원", "인력", "근로자", "근속연수",
+                    "직 원", "직원수", "직원 수", "인원 현황",
+                ]
+                st.write("직원 관련 표현 검색 결과:", {
+                    term: len(list(re.finditer(re.escape(term), doc["text"])))
+                    for term in staff_terms
+                })
+                staff_candidates = []
+                for term in ("근속연수", "종업원", "직원수", "직원 수", "인력 현황"):
+                    for m in list(re.finditer(re.escape(term), doc["text"]))[:3]:
+                        excerpt = doc["text"][max(0, m.start()-250):m.end()+850]
+                        staff_candidates.append((term, excerpt))
+                if staff_candidates:
+                    st.caption("직원 수 관련 원문 발췌 (최대 15개)")
+                    for term, excerpt in staff_candidates[:15]:
+                        st.write("검색어:", term)
+                        st.code(excerpt, language="text")
+
                 if staff_headings:
                     staff_text = doc["text"][staff_headings[-1].end():staff_headings[-1].end() + 6000]
                     total_rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+[^\n]+", staff_text)
