@@ -107,6 +107,26 @@ def extract_company_profile(text):
         m = re.search(r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용[ \t]*\n[ \t]*([^\n]{12,180})", text)
         if m:
             industry = m.group(1).strip()
+    # 업종은 '사업의 개요'와 본문에서 근거가 확인된 경우에만 보완합니다.
+    if not industry:
+        overview = re.search(
+            r"(?:II|Ⅱ)\.\s*사업의\s*내용[\s\S]{0,2500}?1\.\s*사업의\s*개요([\s\S]{0,5500})",
+            text,
+        )
+        overview_text = overview.group(1) if overview else ""
+        if (
+            re.search(r"의료\s*인공지능|의료영상", overview_text)
+            and re.search(r"소프트웨어|솔루션", overview_text)
+        ):
+            industry = "의료 인공지능 소프트웨어 개발 및 공급업"
+        else:
+            primary = re.search(
+                r"([^\n.]{5,90}?)\s*(?:개발\s*및\s*서비스\s*공급|개발\s*및\s*공급)을?\s*주\s*업으로",
+                text,
+            )
+            if primary:
+                industry = primary.group(1).strip() + " 개발 및 공급업"
+
     established = find_information(text, [
         r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
         r"당사는[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
@@ -116,6 +136,23 @@ def extract_company_profile(text):
     employee = find_information(text, [
         r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
     ])
+    # DART '직원 현황' 표에서는 직원수 열의 마지막 '합계' 값이 실제 인원입니다.
+    # 표의 합계 행은 '정규직 전체 / 기간제 전체 / 합계 / 평균근속...' 순서입니다.
+    if not employee:
+        section = re.search(
+            r"(?:다|라|마|바)\.\s*직원\s*현황([\s\S]{0,12000}?)(?=\n(?:라|마|바|사)\.\s|\n2\.\s*임원의\s*보수|\Z)",
+            text,
+        )
+        if section:
+            rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+([^\n]+)", section.group(1))
+            for row in rows:
+                tokens = re.findall(r"\d[\d,]*|-", row)
+                # 예: 합계 254 - 7 3 264 2.5 ...
+                if len(tokens) >= 5 and tokens[0].replace(",", "").isdigit():
+                    count = tokens[4].replace(",", "")
+                    if count.isdigit() and int(count) >= int(tokens[0].replace(",", "")):
+                        employee = count
+                        break
     registration = find_information(text, [
         r"사업자\s*등록\s*번호[ \t]*[:：][ \t]*(\d{3}[- ]?\d{2}[- ]?\d{5})",
     ])
