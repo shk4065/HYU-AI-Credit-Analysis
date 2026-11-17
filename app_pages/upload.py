@@ -78,15 +78,49 @@ if uploaded_files:
 st.divider()
 
 
-# 기업정보 자동 추출 함수
+# DART 사업보고서의 표지/회사개요에서 기본정보 후보 추출
 def find_information(text, patterns):
     for pattern in patterns:
-        match = re.search(pattern, text, re.IGNORECASE)
-
+        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if match:
             return match.group(1).strip()
-
     return ""
+
+
+def extract_company_profile(text):
+    # 3개년 문서 중 앞쪽에 있는 보고서 표지와 회사개요를 우선 확인합니다.
+    header = text[:120000]
+    name = find_information(header, [
+        r"회\s*사\s*명\s*[:：]\s*([^\n]+)",
+        r"기업명\s*[:：]\s*([^\n]+)",
+        r"회사명\s*[:：]\s*([^\n]+)",
+        r"당사의\s*명칭은\s*([^\n,]+?)(?:이라|라고)\s*표기",
+    ])
+    industry = find_information(header, [
+        r"업종\s*[:：]\s*([^\n]+)",
+        r"사업분야\s*[:：]\s*([^\n]+)",
+        r"주요\s*사업의\s*내용\s*[:：]\s*([^\n]+)",
+    ])
+    if not industry and re.search(r"병원.{0,5}약국.{0,12}자동화", header):
+        industry = "병원·약국 자동화 시스템 및 관련 소프트웨어 제조·판매"
+    # 법인 설립일과 최초 창업일은 다를 수 있으므로 법인전환일은 별도로 표시합니다.
+    established = find_information(header, [
+        r"설립(?:일|연월일)\s*[:：]\s*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
+        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)\s*(?:주식회사\s*[^\n]{0,20})?법인전환",
+    ])
+    employee = find_information(text, [
+        r"(?:직원|종업원)\s*수\s*[:：]\s*([\d,]+)\s*명?",
+    ])
+    registration = find_information(header, [
+        r"사업자\s*등록\s*번호\s*[:：]\s*(\d{3}[- ]?\d{2}[- ]?\d{5})",
+    ])
+    return {
+        "company_name": name,
+        "business_type": industry,
+        "established_date": established,
+        "employee_count": employee.replace(",", ""),
+        "business_registration_number": re.sub(r"\D", "", registration),
+    }
 
 
 st.subheader("② 기업 기본정보")
@@ -95,41 +129,16 @@ if st.button("PDF에서 기업정보 자동 추출"):
     if not all_text.strip():
         st.warning("먼저 PDF 파일을 업로드해 주세요.")
     else:
-        st.session_state["company_name"] = find_information(
-            all_text,
-            [
-                r"기업명\s*[:：]\s*([^\n]+)",
-                r"회사명\s*[:：]\s*([^\n]+)",
-                r"상호\s*[:：]\s*([^\n]+)"
-            ]
-        )
-
-        st.session_state["business_type"] = find_information(
-            all_text,
-            [
-                r"업종\s*[:：]\s*([^\n]+)",
-                r"사업분야\s*[:：]\s*([^\n]+)"
-            ]
-        )
-
-        st.session_state["established_date"] = find_information(
-            all_text,
-            [
-                r"설립일\s*[:：]\s*([^\n]+)",
-                r"설립연월일\s*[:：]\s*([^\n]+)"
-            ]
-        )
-
-        st.session_state["employee_count"] = find_information(
-            all_text,
-            [
-                r"직원\s*수\s*[:：]\s*(\d+)\s*명?",
-                r"종업원\s*수\s*[:：]\s*(\d+)\s*명?"
-            ]
-        )
-
-        st.success("기업정보 후보 추출이 완료되었습니다.")
-
+        profile = extract_company_profile(all_text)
+        for key, value in profile.items():
+            if value:
+                st.session_state[key] = value
+        found = [key for key, value in profile.items() if value]
+        if found:
+            st.success(f"기업정보 {len(found)}개 항목의 후보를 추출했습니다. 원문과 대조해 주세요.")
+        else:
+            st.warning("기본정보를 찾지 못했습니다. '추출된 PDF 내용 확인하기'에서 텍스트 추출 여부를 확인해 주세요.")
+        st.caption("직원 수·사업자등록번호 등 문서에서 확인되지 않은 항목은 자동으로 채우지 않습니다.")
 
 st.divider()
 
