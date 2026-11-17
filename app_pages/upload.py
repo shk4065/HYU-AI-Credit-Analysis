@@ -144,6 +144,15 @@ if st.button("PDF에서 기업정보 자동 추출"):
         else:
             st.warning("기본정보를 찾지 못했습니다. '추출된 PDF 내용 확인하기'에서 텍스트 추출 여부를 확인해 주세요.")
         st.caption("직원 수·사업자등록번호 등 문서에서 확인되지 않은 항목은 자동으로 채우지 않습니다.")
+        with st.expander("자동 추출 진단 정보"):
+            st.write("업로드된 문서 수:", len(documents))
+            for doc in ordered:
+                sample = doc["text"][:2500]
+                st.write("파일:", doc["file_name"])
+                st.write("추출 글자 수:", len(doc["text"]))
+                st.write("기업명 후보:", extract_company_profile(doc["text"]).get("company_name") or "없음")
+                st.code(sample, language="text")
+            st.caption("문서 미리보기에는 기업정보가 포함될 수 있으므로 외부에 공유하지 마세요.")
 
 st.divider()
 
