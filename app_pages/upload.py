@@ -89,7 +89,7 @@ def find_information(text, patterns):
 
 def extract_company_profile(text):
     # 공시 문서의 표지와 회사개요에서 후보를 추출합니다.
-    header = text[:120000]
+    header = text
     name = find_information(header, [
         r"회\s*사\s*명\s*[:：]\s*([^\n]+)",
         r"기업명\s*[:：]\s*([^\n]+)",
@@ -128,7 +128,13 @@ if st.button("PDF에서 기업정보 자동 추출"):
     if not all_text.strip():
         st.warning("먼저 PDF 파일을 업로드해 주세요.")
     else:
-        profile = extract_company_profile(all_text)
+        ordered = sorted(documents, key=lambda d: (0 if "사업보고서" in d["file_name"] else 1, d["file_name"]))
+        profile = {key: "" for key in ("company_name", "business_type", "established_date", "employee_count", "business_registration_number")}
+        for doc in ordered:
+            candidates = extract_company_profile(doc["text"])
+            for key, value in candidates.items():
+                if value and not profile[key]:
+                    profile[key] = value
         for key, value in profile.items():
             if value:
                 st.session_state[key] = value
