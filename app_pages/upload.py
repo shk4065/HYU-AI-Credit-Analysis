@@ -2,6 +2,8 @@
 import streamlit as st
 import fitz
 import re
+import csv
+import io
 
 from supabase_client import get_supabase_client
 
@@ -264,6 +266,69 @@ business_type = st.text_input(
     key="business_type"
 )
 
+st.markdown("#### 한국표준산업분류(KSIC) 확인")
+st.caption("위 업종은 사업내용에서 추출한 설명입니다. 공식 KSIC 코드와 동일하지 않습니다.")
+ksic_file = st.file_uploader(
+    "공식 KSIC 제11차 세세분류표 CSV 업로드 (선택)",
+    type=["csv"], key="ksic_reference_csv",
+    help="CSV에 '코드'와 '분류명' 열이 필요합니다. 공식 분류표를 검증한 후 사용하세요."
+)
+if ksic_file is not None:
+    try:
+        raw = ksic_file.getvalue()
+        decoded = None
+        for encoding in ("utf-8-sig", "cp949", "euc-kr"):
+            try:
+                decoded = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if decoded is None:
+            raise ValueError("CSV 문자 인코딩을 확인해 주세요.")
+        reader = csv.DictReader(io.StringIO(decoded))
+        columns = reader.fieldnames or []
+        code_column = next((x for x in columns if x.strip() in ("코드", "산업분류코드", "분류코드", "KSIC코드")), None)
+        name_column = next((x for x in columns if x.strip() in ("분류명", "산업분류명", "업종명")), None)
+        if not code_column or not name_column:
+            raise ValueError("CSV에 '코드' 및 '분류명' 열이 필요합니다.")
+        entries = []
+        for row in reader:
+            code = str(row.get(code_column, "")).strip()
+            name = str(row.get(name_column, "")).strip()
+            if re.fullmatch(r"\d{5}", code) and name:
+                entries.append((code, name))
+        if not entries:
+            raise ValueError("5자리 세세분류 코드가 없습니다.")
+        st.session_state["ksic_entries"] = sorted(set(entries))
+        st.success(f"5자리 분류 항목 {len(st.session_state['ksic_entries']):,}개를 불러왔습니다.")
+    except Exception as exc:
+        st.error(f"분류표 읽기 실패: {exc}")
+
+ksic_entries = st.session_state.get("ksic_entries", [])
+if ksic_entries:
+    ksic_query = st.text_input("KSIC 코드 또는 분류명 검색", key="ksic_search")
+    matches = [(code, name) for code, name in ksic_entries
+               if not ksic_query or ksic_query.lower() in (code + " " + name).lower()]
+    if len(matches) > 200 and not ksic_query:
+        st.info("검색어를 입력하면 해당하는 공식 분류 항목을 선택할 수 있습니다.")
+    elif matches:
+        options = ["선택하지 않음"] + [f"{code} | {name}" for code, name in matches[:200]]
+        current = st.session_state.get("ksic_selection", "")
+        chosen = st.selectbox("담당자 확인 후 공식 업종 선택", options,
+                              index=options.index(current) if current in options else 0)
+        if chosen != "선택하지 않음":
+            st.session_state["ksic_selection"] = chosen
+            st.session_state["industry_code"] = chosen.split(" | ", 1)[0]
+            st.session_state["industry_name"] = chosen.split(" | ", 1)[1]
+        else:
+            st.session_state.pop("industry_code", None)
+            st.session_state.pop("industry_name", None)
+    else:
+        st.warning("일치하는 산업분류 항목이 없습니다.")
+else:
+    st.info("공식 분류표가 등록되지 않아 KSIC 코드를 자동 확정하지 않습니다. 기존 업종 설명은 계속 저장할 수 있습니다.")
+st.caption("공식 코드가 확인되지 않으면 임의의 코드를 생성하지 않습니다.")
+
 established_date = st.text_input(
     "설립일",
     key="established_date"
@@ -407,6 +472,8 @@ if st.button("기업정보 및 자료 저장"):
                     "company_name": company_name,
                     "business_registration_number": registration_number or None,
                     "industry": business_type,
+                    "industry_code": st.session_state.get("industry_code"),
+                    "industry_name": st.session_state.get("industry_name"),
                     "establishment_date": established_date,
                     "employee_count": employee_count
                 },
