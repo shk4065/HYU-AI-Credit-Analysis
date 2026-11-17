@@ -4,6 +4,7 @@ import fitz
 import re
 import csv
 import io
+from difflib import SequenceMatcher
 
 from supabase_client import get_supabase_client
 
@@ -304,8 +305,32 @@ if ksic_file is not None:
     except Exception as exc:
         st.error(f"분류표 읽기 실패: {exc}")
 
+def recommend_ksic(description, entries, limit=5):
+    """공식 목록 내에서만 후보를 검색합니다. 분류 확정은 담당자가 수행합니다."""
+    if not description or not entries:
+        return []
+    words = set(re.findall(r"[가-힣A-Za-z]{2,}", description.lower()))
+    ignored = {"관련", "사업", "기업", "전문", "주요", "제품", "서비스", "개발", "공급", "및", "하는"}
+    words -= ignored
+    ranked = []
+    for code, name in entries:
+        target = name.lower()
+        overlaps = sum(min(len(word), 5) for word in words if word in target)
+        similarity = SequenceMatcher(None, description[:100].lower(), target).ratio()
+        score = overlaps * 2 + similarity
+        if overlaps or similarity > 0.35:
+            ranked.append((score, code, name))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [(code, name) for _, code, name in ranked[:limit]]
+
+
 ksic_entries = st.session_state.get("ksic_entries", [])
 if ksic_entries:
+    recommendations = recommend_ksic(business_type, ksic_entries)
+    if recommendations:
+        st.write("사업내용 기반 KSIC 참고 후보 (자동 확정 아님)")
+        for code, name in recommendations:
+            st.write(f"• {code} — {name}")
     ksic_query = st.text_input("KSIC 코드 또는 분류명 검색", key="ksic_search")
     matches = [(code, name) for code, name in ksic_entries
                if not ksic_query or ksic_query.lower() in (code + " " + name).lower()]
@@ -320,6 +345,7 @@ if ksic_entries:
             st.session_state["ksic_selection"] = chosen
             st.session_state["industry_code"] = chosen.split(" | ", 1)[0]
             st.session_state["industry_name"] = chosen.split(" | ", 1)[1]
+            st.session_state["ksic_selection"] = chosen
         else:
             st.session_state.pop("industry_code", None)
             st.session_state.pop("industry_name", None)
@@ -371,6 +397,9 @@ if st.button("기업정보 및 자료 저장"):
                 "company_name": company_name.strip(),
                 "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
+                # Supabase companies 테이블에 아래 두 컬럼이 생성된 후 저장합니다.
+                "industry_code": st.session_state.get("industry_code") or None,
+                "industry_name": st.session_state.get("industry_name") or None,
                 "establishment_date": established_date.strip() or None,
                 "employee_count": (
                     int(employee_count)
