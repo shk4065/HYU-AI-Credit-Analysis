@@ -88,31 +88,36 @@ def find_information(text, patterns):
 
 
 def extract_company_profile(text):
-    # 공시 문서의 표지와 회사개요에서 후보를 추출합니다.
-    header = text
-    name = find_information(header, [
-        r"회\s*사\s*명\s*[:：]\s*([^\n]+)",
-        r"기업명\s*[:：]\s*([^\n]+)",
-        r"회사명\s*[:：]\s*([^\n]+)",
-        r"당사의\s*명칭은\s*([^\n,]+?)(?:이라|라고)\s*표기",
+    # 공시문서의 띄어 쓴 표지 항목, 회사개요 서술형 문장을 모두 처리합니다.
+    name = find_information(text, [
+        r"회\s*사\s*명[ \t]*[:：][ \t]*([^\n]+)",
+        r"기업명[ \t]*[:：][ \t]*([^\n]+)",
+        r"회사명[ \t]*[:：][ \t]*([^\n]+)",
+        r"당사의\s*명칭은\s*[\"“]?([^\"\n”]+)",
     ])
-    industry = find_information(header, [
-        r"업종\s*[:：]\s*([^\n]+)",
-        r"사업분야\s*[:：]\s*([^\n]+)",
-        r"주요\s*사업의\s*내용\s*[:：]\s*([^\n]+)",
+    name = name.strip(' "\u201c\u201d') if name else ""
+    industry = find_information(text, [
+        r"업종[ \t]*[:：][ \t]*([^\n]+)",
+        r"사업분야[ \t]*[:：][ \t]*([^\n]+)",
+        r"주요\s*사업의\s*내용[ \t]*[:：][ \t]*([^\n]+)",
+        r"당사는[ \t]*([^\n]{5,120}?)\s*등을?\s*주요\s*사업으로\s*영위",
     ])
-    if not industry and re.search(r"병원.{0,5}약국.{0,12}자동화", header):
-        industry = "병원·약국 자동화 시스템 및 관련 소프트웨어 제조·판매"
-    # 최초 창업일과 법인 설립일은 다를 수 있습니다.
-    established = find_information(header, [
-        r"설립(?:일|연월일)\s*[:：]\s*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
-        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)\s*(?:주식회사\s*[^\n]{0,20})?법인전환",
+    # '주요사업의 내용'이 독립된 제목인 경우 첫 문단을 후보로 사용합니다.
+    if not industry:
+        m = re.search(r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용[ \t]*\n[ \t]*([^\n]{12,180})", text)
+        if m:
+            industry = m.group(1).strip()
+    established = find_information(text, [
+        r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
+        r"당사는[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
+        r"당사는[ \t]*(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[^\n]{0,60}설립",
+        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,45}법인전환",
     ])
     employee = find_information(text, [
-        r"(?:직원|종업원)\s*수\s*[:：]\s*([\d,]+)\s*명?",
+        r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
     ])
-    registration = find_information(header, [
-        r"사업자\s*등록\s*번호\s*[:：]\s*(\d{3}[- ]?\d{2}[- ]?\d{5})",
+    registration = find_information(text, [
+        r"사업자\s*등록\s*번호[ \t]*[:：][ \t]*(\d{3}[- ]?\d{2}[- ]?\d{5})",
     ])
     return {
         "company_name": name,
@@ -121,6 +126,7 @@ def extract_company_profile(text):
         "employee_count": employee.replace(",", ""),
         "business_registration_number": re.sub(r"\D", "", registration),
     }
+
 
 st.subheader("② 기업 기본정보")
 
