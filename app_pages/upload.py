@@ -137,23 +137,29 @@ def extract_company_profile(text):
     employee = find_information(text, [
         r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
     ])
-    # DART '직원 현황' 표에서는 직원수 열의 마지막 '합계' 값이 실제 인원입니다.
-    # 표의 합계 행은 '정규직 전체 / 기간제 전체 / 합계 / 평균근속...' 순서입니다.
+    # DART 직원 현황의 표는 페이지마다 열 순서와 줄바꿈이 달라집니다.
+    # 합계 행의 '합계 인원'이 명확할 때만 자동 입력합니다.
     if not employee:
-        section = re.search(
-            r"(?:다|라|마|바)\.\s*직원\s*현황([\s\S]{0,16000})",
-            text,
-        )
-        if section:
-            rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+([^\n]+)", section.group(1))
+        headings = list(re.finditer(r"직원\s*현황", text))
+        for heading in headings:
+            section = text[heading.end():heading.end() + 14000]
+            # 목차의 '직원 현황'을 실제 표로 오인하지 않습니다.
+            if not re.search(r"직원\s*수|직원수|근속연수", section[:2500]):
+                continue
+            rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+([^\n]+)", section)
             for row in rows:
-                tokens = re.findall(r"\d[\d,]*|-", row)
-                # 예: 합계 254 - 7 3 264 2.5 ...
-                if len(tokens) >= 5 and tokens[0].replace(",", "").isdigit():
-                    count = tokens[4].replace(",", "")
-                    if count.isdigit() and int(count) >= int(tokens[0].replace(",", "")):
-                        employee = count
+                # 숫자 열의 소수점(평균 근속연수)이 시작되기 전까지 검토
+                before_average = re.split(r"\s+\d+\.\d+(?=\s|$)", row, maxsplit=1)[0]
+                nums = [int(x.replace(",", "")) for x in re.findall(r"(?<![\d.])\d[\d,]*(?![\d.])", before_average)]
+                # 표준 DART 형식: 정규직 인원, 기간제 인원, 총 인원
+                # 추출 텍스트에서 열 구성이 명확하지 않으면 값을 추정하지 않습니다.
+                if len(nums) >= 3:
+                    total = nums[-1]
+                    if 1 <= total <= 1000000 and total >= nums[0]:
+                        employee = str(total)
                         break
+            if employee:
+                break
     registration = find_information(text, [
         r"사업자\s*등록\s*번호[ \t]*[:：][ \t]*(\d{3}[- ]?\d{2}[- ]?\d{5})",
     ])
@@ -197,6 +203,13 @@ if st.button("PDF에서 기업정보 자동 추출"):
                 st.write("기업명 후보:", extract_company_profile(doc["text"]).get("company_name") or "없음")
                 st.write("업종 후보:", extract_company_profile(doc["text"]).get("business_type") or "없음")
                 st.write("직원 수 후보:", extract_company_profile(doc["text"]).get("employee_count") or "없음")
+                staff_headings = list(re.finditer(r"직원\s*현황", doc["text"]))
+                st.write("직원 현황 제목 발견 수:", len(staff_headings))
+                if staff_headings:
+                    staff_text = doc["text"][staff_headings[-1].end():staff_headings[-1].end() + 6000]
+                    total_rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+[^\n]+", staff_text)
+                    st.write("직원 현황 근처 합계 행:", total_rows[:5] or "없음")
+
                 staff = re.search(r"직원\s*현황", doc["text"])
                 if staff:
                     st.code(doc["text"][staff.start():staff.start()+4500][-2000:], language="text")
