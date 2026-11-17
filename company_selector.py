@@ -80,7 +80,6 @@ def render_company_selector():
                 f'{by_id[cid].get("company_name") or "이름 없음"}'
                 f' · {by_id[cid].get("business_registration_number") or cid[:8]}'
             ) if cid else "기업을 선택하세요",
-            key="company_selector",
         )
         if choice and (choice != st.session_state.get("company_id")
                        or st.session_state.get("company_data", {}).get("company_id") != choice):
