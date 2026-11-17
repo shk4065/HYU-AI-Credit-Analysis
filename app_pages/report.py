@@ -5,7 +5,6 @@ import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
 from supabase_client import get_supabase_client
-import uuid
 
 st.title("④ 보고서 출력")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
@@ -37,32 +36,7 @@ st.subheader("② AI 종합 검토의견 초안")
 st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 자료를 바탕으로 Gemini가 검토의견을 작성합니다. 최종 판단은 담당자가 수행합니다.")
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
 if not company_id:
-    st.info("DB 저장·복원에는 기업 고유 ID가 필요합니다. 현장실사 페이지에서 기존 기업을 불러오거나 아래에 UUID를 입력하세요.")
-    restore_id = st.text_input("기업 고유 ID (UUID)", key="report_restore_id")
-    if st.button("기업 및 저장된 분석 불러오기"):
-        try:
-            valid_id = str(uuid.UUID(restore_id.strip()))
-            db = get_supabase_client()
-            response = db.table("companies").select("id,company_name,industry,establishment_date,employee_count").eq("id", valid_id).limit(1).execute()
-            if not response.data:
-                st.error("기업을 찾지 못했습니다.")
-            else:
-                rec = response.data[0]
-                st.session_state["company_id"] = valid_id
-                st.session_state["company_data"] = {"company_id":valid_id,"company_info":{
-                    "company_name":rec.get("company_name"),"industry":rec.get("industry"),
-                    "establishment_date":rec.get("establishment_date"),"employee_count":rec.get("employee_count")},"documents":[]}
-                for table, target, column in [
-                    ("company_analyses","company_analysis_result","analysis_data"),
-                    ("financial_analyses","financial_analysis_result","analysis_data"),
-                    ("inspection_results","inspection_results","inspection_data")]:
-                    result = db.table(table).select(column).eq("company_id",valid_id).order("created_at",desc=True).limit(1).execute()
-                    st.session_state[target] = (result.data[0].get(column) or {}) if result.data else {}
-                st.rerun()
-        except ValueError:
-            st.error("올바른 UUID를 입력해 주세요.")
-        except Exception as exc:
-            st.error(f"기업 복원 실패: {type(exc).__name__}. 데이터베이스 설정을 확인해 주세요.")
+    st.info("왼쪽 사이드바에서 저장된 기업을 선택해 주세요.")
 
 company_scope = company_id or company_name
 opinion_key = f"review_opinion_{company_scope}"
