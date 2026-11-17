@@ -127,7 +127,8 @@ def extract_company_profile(text):
             if primary:
                 industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", primary.group(1).strip()).strip() + " 개발 및 공급업"
 
-    industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", industry).strip()\n    established = find_information(text, [
+    industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", industry).strip()
+    established = find_information(text, [
         r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
         r"당사는[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
         r"당사는[ \t]*(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[^\n]{0,60}설립",
@@ -193,7 +194,12 @@ if st.button("PDF에서 기업정보 자동 추출"):
                 sample = doc["text"][:2500]
                 st.write("파일:", doc["file_name"])
                 st.write("추출 글자 수:", len(doc["text"]))
-                st.write("기업명 후보:", extract_company_profile(doc["text"]).get("company_name") or "없음")\n                st.write("업종 후보:", extract_company_profile(doc["text"]).get("business_type") or "없음")\n                st.write("직원 수 후보:", extract_company_profile(doc["text"]).get("employee_count") or "없음")\n                staff = re.search(r"직원\\s*현황", doc["text"])\n                if staff:\n                    st.code(doc["text"][staff.start():staff.start()+4500][-2000:], language="text")
+                st.write("기업명 후보:", extract_company_profile(doc["text"]).get("company_name") or "없음")
+                st.write("업종 후보:", extract_company_profile(doc["text"]).get("business_type") or "없음")
+                st.write("직원 수 후보:", extract_company_profile(doc["text"]).get("employee_count") or "없음")
+                staff = re.search(r"직원\s*현황", doc["text"])
+                if staff:
+                    st.code(doc["text"][staff.start():staff.start()+4500][-2000:], language="text")
                 st.code(sample, language="text")
             st.caption("문서 미리보기에는 기업정보가 포함될 수 있으므로 외부에 공유하지 마세요.")
 
