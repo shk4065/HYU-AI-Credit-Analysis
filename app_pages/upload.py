@@ -304,6 +304,11 @@ if st.button("기업정보 및 자료 저장"):
                 "financials": []
             }
 
+            # Prevent analysis/inspection results from a previously selected company leaking into this one.
+            previous_id = st.session_state.get("company_id")
+            if previous_id != company_id:
+                for key in ("financial_analysis_result", "company_analysis_result", "inspection_results"):
+                    st.session_state.pop(key, None)
             st.session_state["company_data"] = company_data
             st.session_state["financial_data"] = financial_data
             st.session_state["company_id"] = company_id

@@ -11,40 +11,9 @@ company_info = company_data.get("company_info", {})
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
 company_name = company_info.get("company_name", "")
 
-# Streamlit 세션이 초기화된 경우, 업로드 시 표시된 기업 ID로 작업 대상을 복원한다.
-# 공개 서비스에서 전체 기업 목록을 노출하지 않도록 직접 ID를 입력받는다.
 if not company_id:
-    st.info("새로고침으로 기업 선택이 초기화되었습니다. 업로드 화면에서 확인한 기업 고유 ID로 복원해 주세요.")
-    restore_id = st.text_input("기업 고유 ID (UUID)", key="inspection_restore_company_id")
-    if st.button("저장된 기업 및 실사 결과 불러오기"):
-        import uuid
-        try:
-            valid_id = str(uuid.UUID(restore_id.strip()))
-            response = (get_supabase_client().table("companies")
-                        .select("id, company_name, industry, establishment_date, employee_count")
-                        .eq("id", valid_id).limit(1).execute())
-            if not response.data:
-                st.error("해당 기업 ID를 찾을 수 없습니다.")
-            else:
-                record = response.data[0]
-                st.session_state["company_id"] = valid_id
-                st.session_state["company_data"] = {
-                    "company_id": valid_id,
-                    "company_info": {
-                        "company_name": record.get("company_name", ""),
-                        "industry": record.get("industry"),
-                        "establishment_date": record.get("establishment_date"),
-                        "employee_count": record.get("employee_count"),
-                    },
-                    "documents": [],
-                }
-                st.session_state.pop("company_analysis_result", None)
-                st.session_state.pop("inspection_results", None)
-                st.rerun()
-        except ValueError:
-            st.error("기업 ID는 올바른 UUID 형식이어야 합니다.")
-        except Exception as exc:
-            st.error(f"기업 복원 실패: {type(exc).__name__}")
+    st.info("왼쪽 사이드바에서 저장된 기업을 선택해 주세요.")
+
 if company_name:
     st.subheader(f"실사 대상 기업: {company_name}")
 else:
