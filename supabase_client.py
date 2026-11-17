@@ -1,11 +1,14 @@
+"""Return a fresh user-scoped Supabase client for business data.
 
+No server-secret client or cross-user cached client is used for page queries.
+"""
 import streamlit as st
-from supabase import create_client
+from auth_ui import get_current_user_client
 
 
-@st.cache_resource
 def get_supabase_client():
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["key"]
-    )
+    client = get_current_user_client()
+    if client is None:
+        st.error("로그인이 필요합니다.")
+        st.stop()
+    return client
