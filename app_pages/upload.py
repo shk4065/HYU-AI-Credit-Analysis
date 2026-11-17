@@ -137,27 +137,29 @@ def extract_company_profile(text):
     employee = find_information(text, [
         r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
     ])
-    # DART 직원 현황의 표는 페이지마다 열 순서와 줄바꿈이 달라집니다.
-    # 합계 행의 '합계 인원'이 명확할 때만 자동 입력합니다.
+    # DART 표는 '직 원 수', '합 계'처럼 글자 사이에 공백이 들어갈 수 있습니다.
+    # 근속연수 헤더를 기준으로 실제 직원 표를 찾고, 총인원을 검증합니다.
     if not employee:
-        headings = list(re.finditer(r"직원\s*현황", text))
-        for heading in headings:
-            section = text[heading.end():heading.end() + 14000]
-            # 목차의 '직원 현황'을 실제 표로 오인하지 않습니다.
-            if not re.search(r"직원\s*수|직원수|근속연수", section[:2500]):
+        for header in re.finditer(r"근\s*속\s*연\s*수", text):
+            nearby = text[max(0, header.start() - 1200):header.start()]
+            if not re.search(r"직\s*원\s*수|직\s*원\s*현\s*황", nearby):
                 continue
-            rows = re.findall(r"(?m)^[ \t]*합\s*계[ \t]+([^\n]+)", section)
-            for row in rows:
-                # 숫자 열의 소수점(평균 근속연수)이 시작되기 전까지 검토
-                before_average = re.split(r"\s+\d+\.\d+(?=\s|$)", row, maxsplit=1)[0]
-                nums = [int(x.replace(",", "")) for x in re.findall(r"(?<![\d.])\d[\d,]*(?![\d.])", before_average)]
-                # 표준 DART 형식: 정규직 인원, 기간제 인원, 총 인원
-                # 추출 텍스트에서 열 구성이 명확하지 않으면 값을 추정하지 않습니다.
-                if len(nums) >= 3:
-                    total = nums[-1]
-                    if 1 <= total <= 1000000 and total >= nums[0]:
-                        employee = str(total)
-                        break
+            table = text[header.end():header.end() + 5000]
+            for match in re.finditer(r"(?m)^[ \t]*합\s*계[ \t]+([^\n]+)", table):
+                row = match.group(1)
+                # 총인원은 평균 근속연수(소수) 바로 앞의 마지막 인원 열입니다.
+                avg = re.search(r"(?<!\d)\d{1,2}\.\d+(?=\s|$)", row)
+                if not avg:
+                    continue
+                counts = [int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*", row[:avg.start()])]
+                if len(counts) < 3:
+                    continue
+                regular, total = counts[0], counts[-1]
+                # 다른 열의 숫자를 직원 수로 오인하지 않도록 검증합니다.
+                if (1 <= regular <= total <= 1000000
+                        and total - regular in counts[1:-1]):
+                    employee = str(total)
+                    break
             if employee:
                 break
     registration = find_information(text, [
