@@ -83,5 +83,7 @@ def request_password_recovery(email: str):
         json={"email": email.strip()},
         timeout=15,
     )
+    if response.status_code == 429:
+        raise RuntimeError("EMAIL_RATE_LIMITED")
     response.raise_for_status()
     return None

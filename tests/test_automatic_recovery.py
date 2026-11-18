@@ -9,7 +9,7 @@ streamlit.secrets = {"supabase": {
     "url": "https://example-project.supabase.co",
     "publishable_key": "sb_publishable_test",
 }}
-streamlit.html = MagicMock()
+streamlit.iframe = MagicMock()
 supabase = types.ModuleType("supabase")
 supabase.create_client = MagicMock()
 with patch.dict(sys.modules, {"streamlit": streamlit, "supabase": supabase}):
@@ -29,17 +29,26 @@ class RecoveryTests(unittest.TestCase):
                              "https://hyu-ai-credit-analysis.streamlit.app/")
             self.assertEqual(kwargs["headers"]["apikey"], "sb_publishable_test")
 
+    def test_email_rate_limit_is_reported(self):
+        with patch.dict(sys.modules, {"httpx": MagicMock()}):
+            import httpx
+            httpx.post.return_value.status_code = 429
+            with self.assertRaisesRegex(RuntimeError, "EMAIL_RATE_LIMITED"):
+                auth_client.request_password_recovery("user@example.com")
+
     def test_browser_recovery_form_contains_safety_measures(self):
-        streamlit.html.reset_mock()
+        streamlit.iframe.reset_mock()
         auth_browser.render_recovery_overlay()
-        html = streamlit.html.call_args.args[0]
-        self.assertIn("history.replaceState", html)
-        self.assertIn("sessionStorage.removeItem(STORE_KEY)", html)
+        html = streamlit.iframe.call_args.args[0]
+        self.assertIn("host.history.replaceState", html)
+        self.assertIn("host.location.hash", html)
+        self.assertIn("host.document.body.appendChild", html)
+        self.assertIn("host.sessionStorage.removeItem(STORE_KEY)", html)
         self.assertIn('hash.get("type") === "recovery"', html)
         self.assertIn('SUPABASE_URL + "/auth/v1/user"', html)
         self.assertIn("새 비밀번호 설정", html)
         self.assertNotIn("__PUBLIC_KEY__", html)
-        self.assertTrue(streamlit.html.call_args.kwargs["unsafe_allow_javascript"])
+        self.assertEqual(streamlit.iframe.call_args.kwargs["height"], 1)
 
 if __name__ == "__main__":
     unittest.main()
