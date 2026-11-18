@@ -103,7 +103,7 @@ def _safe_json_object(raw: str) -> dict:
 
 def _select_business_text(text: str, max_chars: int = 55000) -> str:
     """긴 사업보고서에서 사업·제품·기술 관련 부분을 우선 선택한다."""
-    text = text.replace("\\x00", " ")
+    text = text.replace("\x00", " ")
     lines = text.splitlines()
     business_terms = ("사업의 내용", "주요 제품", "주요 서비스", "주요 사업", "연구개발",
                       "기술 경쟁력", "시장 및 경쟁", "영업의 개황", "사업 개요",
@@ -126,7 +126,7 @@ def _select_business_text(text: str, max_chars: int = 55000) -> str:
         if sum(map(len, selected)) >= max_chars:
             break
     # 관련 항목을 찾지 못한 경우 임의의 감사 문구를 분석하지 않는다.
-    return "\\n".join(selected)[:max_chars]
+    return "\n".join(selected)[:max_chars]
 
 
 def _text_to_records(text: str) -> dict:
@@ -416,7 +416,10 @@ def run_company_analysis(text: str, financial_context: dict | None = None) -> di
     """PDF 등에서 추출한 텍스트를 분석하는 기존 진입점."""
     if not isinstance(text, str) or not text.strip():
         return _empty_result(error="입력 텍스트가 비어 있거나 문자열이 아닙니다.")
-    focused = _select_business_text(text)\n    if not focused.strip():\n        return _empty_result(error="사업·제품·기술 관련 내용을 추출하지 못했습니다. 사업계획서 또는 사업보고서의 사업 내용 부분을 확인해 주세요.")\n    return _analyze_company_data(_text_to_records(focused), financial_context=financial_context)
+    focused = _select_business_text(text)
+    if not focused.strip():
+        return _empty_result(error="사업·제품·기술 관련 내용을 추출하지 못했습니다. 사업계획서 또는 사업보고서의 사업 내용 부분을 확인해 주세요.")
+    return _analyze_company_data(_text_to_records(focused), financial_context=financial_context)
 
 def load_company_data_from_excel(file_path: str, sheet_name: str) -> dict:
     """지정 시트를 읽어 기업별 구조화 자료로 반환. 실제 열 이름만 사용한다."""
