@@ -65,3 +65,19 @@
 | 데이터 검증 | PDF 추출 목록의 일부 분류명 오인식·누락 가능성 | 원본 PDF에서 항목 자동 추출 | 1,205개 행 추출 | 전체 원본 대조 미완료 |
 
 > 오늘 기록은 실제 사용자 화면에 발생한 런타임 오류와 사전 코드 검토·설계상 위험을 구분한다. 실제 Streamlit 동작 및 Supabase 저장은 아직 검증되지 않았다.
+
+
+## 2026-11-18~19 — 인증 UI 및 비밀번호 재설정 오류·개선 기록
+
+| 문제 | 실제 확인 근거 / 원인 분석 | 처리 내용 | 검증 상태 |
+|---|---|---|---|
+| 동일 이메일로 재가입해도 기존 계정 복구 불가 | 이미 가입된 계정의 비밀번호 분실 상황; 재가입은 해결책이 아님 | 로그인 화면에 비밀번호 찾기/회원가입 분기 추가 | UI 구현 완료 |
+| 이메일에 6자리 복구 코드 삽입 불가 | Supabase 기본 메일 템플릿 편집 화면에서 Custom SMTP 안내 | 별도 SMTP가 필요한 코드 방식 폐기, 기본 복구 링크로 변경 | 설계 결정 |
+| 복구 링크 복사·붙여넣기 UX 혼란 | 실제 사용자 피드백: 이용자가 링크 주소 위치를 알기 어려움 | 복사 입력 임시 UI 및 관련 처리 코드 제거 | GitHub 반영 확인 |
+| 링크 클릭 후 비밀번호 변경창 대신 일반 로그인 표시 | 실제 사용 재현. 브라우저 내부 실행 영역에서 URL fragment 참조한 것이 원인 후보 | 상위 Streamlit 페이지의 fragment를 참조하는 코드로 변경 (PR #8) | **코드 반영 / 실사용 재검증 필요** |
+| 복구 메일 발송 실패 | Supabase Auth 로그에서 2026-11-18 14:54 UTC경 `POST /recover` HTTP 429, `over_email_send_rate_limit` 확인 | 한도 초과 안내 분기 추가, 반복 재시도 자제 | 원인 확인 / 제한 해제 후 재검증 |
+| 기존 메일 링크 재사용 실패 | Auth 로그 `One-time token not found`, 링크 무효/만료 응답 | 새로 발급받은 링크로만 테스트 안내 | 새 링크 검증 대기 |
+| 인증 토큰 포함 URL 외부 공유 | 사용자 테스트 중 전체 복구 URL이 채팅에 포함됨 | 문서에 토큰 원문 기록 금지, 세션 종료 및 새 링크 요청 권고 | 세션 무효화 여부 확인 필요 |
+
+- 관련 PR: [#2](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/2) (사용자별 접근 제한), [#3](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/3) (코드 방식), [#4](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/4) (링크 임시 방식), [#5](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/5) (로그인 UI), [#6](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/6) (임시 기능 제거), [#7](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/7) (자동 복구), [#8](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/8) (오류 수정).
+- 개인정보·인증 토큰·비밀번호 원문은 기록하지 않음. 자동 테스트 통과를 실제 서비스 동작 성공으로 해석하지 않음.
