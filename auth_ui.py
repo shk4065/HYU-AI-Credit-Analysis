@@ -11,15 +11,18 @@ AUTH_KEYS = ("auth_access_token", "auth_refresh_token", "auth_user_id", "auth_em
 
 
 def _clear_auth_state():
-    for key in AUTH_KEYS:
-        st.session_state.pop(key, None)
-    # Do not retain company-specific information across accounts.
-    for key in (
-        "company_id", "company_data", "financial_data",
-        "company_analysis_result", "financial_analysis_result",
-        "inspection_results",
-    ):
-        st.session_state.pop(key, None)
+    """Purge authentication and all data belonging to the previous user."""
+    for key in list(st.session_state):
+        if (key in AUTH_KEYS
+            or key in ("company_id", "company_data", "financial_data",
+                       "company_analysis_result", "financial_analysis_result",
+                       "inspection_results", "access_mode")
+            or key.startswith(("review_opinion_", "report_editor_",
+                               "inspection_", "company_"))):
+            st.session_state.pop(key, None)
+    # Remove any client from the legacy cached implementation.
+    st.session_state.pop("_supabase_client", None)
+    st.session_state.pop("_supabase_client_identity", None)
 
 
 def render_login():
