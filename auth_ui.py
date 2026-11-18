@@ -4,7 +4,7 @@ This module only handles sign-in state. It must not be treated as authorization
 to access companies or as permission to use the server-secret client.
 """
 import streamlit as st
-from auth_client import sign_in, sign_up, get_user_client
+from auth_client import sign_in, sign_up, get_user_client, request_password_recovery, reset_password_with_email_code
 
 
 AUTH_KEYS = ("auth_access_token", "auth_refresh_token", "auth_user_id", "auth_email")
@@ -99,12 +99,49 @@ def render_auth_choice():
         return "signed_in", client
 
     with st.sidebar:
-        mode = st.radio("이용 방식", ("로그인", "회원가입", "비로그인 체험"))
+        mode = st.radio("이용 방식", ("로그인", "회원가입", "비밀번호 찾기", "비로그인 체험"))
         if mode == "비로그인 체험":
             st.info("체험 결과는 Supabase에 저장되지 않습니다.")
             return "guest", None
         if mode == "로그인":
             render_login()
+            return "pending", None
+
+        if mode == "비밀번호 찾기":
+            st.caption("가입한 이메일로 복구 코드를 받은 뒤 새 비밀번호를 설정하세요.")
+            with st.form("password_recovery_request"):
+                recovery_email = st.text_input("가입한 이메일", key="recovery_email").strip()
+                requested = st.form_submit_button("복구 이메일 보내기")
+            if requested:
+                if not recovery_email or "@" not in recovery_email:
+                    st.warning("올바른 이메일 주소를 입력해 주세요.")
+                else:
+                    try:
+                        request_password_recovery(recovery_email)
+                        st.info("계정이 존재하고 이메일 발송이 허용된 경우 복구 메일이 발송됩니다. 받은편지함과 스팸함을 확인해 주세요.")
+                    except Exception:
+                        st.error("메일 발송 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.")
+
+            with st.form("password_recovery_confirm"):
+                code = st.text_input("이메일의 6자리 복구 코드", max_chars=6, key="recovery_code").strip()
+                new_password = st.text_input("새 비밀번호 (8자 이상)", type="password", key="new_recovery_password")
+                password_confirm = st.text_input("새 비밀번호 확인", type="password", key="confirm_recovery_password")
+                recovered = st.form_submit_button("비밀번호 재설정")
+            if recovered:
+                email = st.session_state.get("recovery_email", "").strip()
+                if not email or not (code.isdigit() and len(code) == 6):
+                    st.warning("가입 이메일과 정확한 6자리 복구 코드를 입력해 주세요.")
+                elif len(new_password) < 8:
+                    st.warning("새 비밀번호는 8자 이상이어야 합니다.")
+                elif new_password != password_confirm:
+                    st.warning("새 비밀번호가 일치하지 않습니다.")
+                else:
+                    try:
+                        reset_password_with_email_code(email, code, new_password)
+                        _clear_auth_state()
+                        st.success("비밀번호를 변경했습니다. '로그인'으로 이동해 새 비밀번호로 로그인하세요.")
+                    except Exception:
+                        st.error("재설정에 실패했습니다. 코드가 만료되었거나 잘못되었을 수 있습니다.")
             return "pending", None
 
         with st.form("register_email"):
