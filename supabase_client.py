@@ -25,25 +25,19 @@ def _is_privileged_key(key: str) -> bool:
 
 
 def get_supabase_client():
-    """Return a client belonging only to the current Streamlit session."""
-    settings = st.secrets["supabase"]
-    url = str(settings["url"])
-    key = str(settings.get("publishable_key") or settings.get("key") or "")
-    if not key:
-        raise RuntimeError("Supabase publishable key 설정이 필요합니다.")
-    if _is_privileged_key(key):
-        raise RuntimeError(
-            "사용자용 Supabase 연결에 service_role/secret 키를 사용할 수 없습니다. "
-            "publishable key를 Streamlit Secrets에 등록하세요."
-        )
-    identity = (url, key)
-    if st.session_state.get("_supabase_client_identity") != identity:
-        st.session_state["_supabase_client"] = create_client(url, key)
-        st.session_state["_supabase_client_identity"] = identity
-    return st.session_state["_supabase_client"]
+    """Return only the current authenticated user's RLS-scoped client.
+
+    Never reuse a service-role client, global cached client, or an anonymous
+    client for access to enterprise records.
+    """
+    from auth_ui import get_current_user_client
+    user_client = get_current_user_client()
+    if user_client is None:
+        raise PermissionError("로그인이 필요합니다. 비로그인 체험은 DB에 접근할 수 없습니다.")
+    return user_client
 
 
 def clear_supabase_session():
-    """Forget a browser session's client; never clear another user's client."""
+    """Clear obsolete cached clients from earlier versions."""
     st.session_state.pop("_supabase_client", None)
     st.session_state.pop("_supabase_client_identity", None)
