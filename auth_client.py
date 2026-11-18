@@ -59,3 +59,29 @@ def sign_up(email: str, password: str):
         "email": email.strip(),
         "password": password,
     })
+
+
+def request_password_recovery(email: str):
+    """Request a recovery message without exposing whether the account exists."""
+    client = get_public_client()
+    return client.auth.reset_password_for_email(email.strip())
+
+
+def reset_password_with_email_code(email: str, code: str, new_password: str):
+    """Verify a recovery OTP and change the password in that authenticated context."""
+    client = get_public_client()
+    verification = client.auth.verify_otp({
+        "email": email.strip(),
+        "token": code.strip(),
+        "type": "recovery",
+    })
+    if not verification.session or not verification.user:
+        raise RuntimeError("복구 코드 인증에 실패했습니다.")
+    try:
+        client.auth.update_user({"password": new_password})
+    finally:
+        # The recovery session must not become the application's signed-in session.
+        try:
+            client.auth.sign_out()
+        except Exception:
+            pass
