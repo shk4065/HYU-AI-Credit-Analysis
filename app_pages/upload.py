@@ -393,7 +393,12 @@ if st.button("기업정보 및 자료 저장"):
                 st.stop()
 
             # 3. 기업 기본정보 payload 구성
+            # Supabase RLS also verifies this owner on insert/update.
+            authenticated = supabase.auth.get_user().user
+            if authenticated is None:
+                raise PermissionError("로그인이 필요합니다.")
             company_payload = {
+                "user_id": str(authenticated.id),
                 "company_name": company_name.strip(),
                 "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
