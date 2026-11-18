@@ -4,7 +4,7 @@ This module only handles sign-in state. It must not be treated as authorization
 to access companies or as permission to use the server-secret client.
 """
 import streamlit as st
-from auth_client import sign_in, sign_up, get_user_client
+from auth_client import sign_in, sign_up, get_user_client, request_password_recovery
 
 
 AUTH_KEYS = ("auth_access_token", "auth_refresh_token", "auth_user_id", "auth_email")
@@ -135,9 +135,21 @@ def render_auth_choice():
             return "pending", None
 
         if view == "비밀번호 찾기":
-            st.info("비밀번호 자동 재설정 기능을 준비하고 있습니다.")
-            st.caption("복구 링크를 복사하거나 붙여넣는 임시 기능은 사용하지 않습니다. "
-                       "새 기능이 적용되기 전까지 비밀번호 재설정은 서비스에서 이용할 수 없습니다.")
+            st.caption("가입한 이메일로 비밀번호 변경 링크를 보내드립니다.")
+            with st.form("automatic_password_recovery"):
+                recovery_email = st.text_input("가입한 이메일", key="recovery_email").strip()
+                requested = st.form_submit_button("재설정 이메일 보내기", use_container_width=True)
+            if requested:
+                if not recovery_email or "@" not in recovery_email:
+                    st.warning("올바른 이메일 주소를 입력해 주세요.")
+                else:
+                    try:
+                        request_password_recovery(recovery_email)
+                        st.success("계정이 존재하고 발송이 허용된 경우 재설정 메일이 발송됩니다. "
+                                   "이메일의 'Reset password'를 클릭하면 새 비밀번호 입력 화면이 열립니다.")
+                    except Exception:
+                        st.error("메일 발송에 실패했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요.")
+            st.caption("메일이 없다면 스팸함을 확인해 주세요. 메일의 링크 주소를 복사할 필요는 없습니다.")
             return "pending", None
 
         if view == "회원가입":
