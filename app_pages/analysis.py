@@ -125,16 +125,20 @@ if st.button("기업분석 실행", type="primary", disabled=not bool(source_tex
                 os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
             result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
             if result.get("status") == "success":
-                st.session_state["company_analysis_result"] = result
-                company_result = result
                 if result.get("analysis_mode") == "gemini":
+                    st.session_state["company_analysis_result"] = result
+                    company_result = result
                     st.success("생성형 AI 기업분석이 완료되었습니다.")
                 else:
-                    st.warning("규칙 기반 분석이 완료되었습니다. 생성형 AI 분석은 실행되지 않았습니다.")
+                    st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
+                    for message in result.get("errors", []):
+                        st.warning(message)
+                    company_result = None
             else:
-                st.session_state["company_analysis_result"] = result
-                company_result = result
-                st.warning("분석 결과를 확인해 주세요. 입력자료가 부족할 수 있습니다.")
+                st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
+                for message in result.get("errors", []):
+                    st.warning(message)
+                company_result = None
         except Exception as e:
             st.error("기업분석 실행 중 오류가 발생했습니다.")
             st.exception(e)
