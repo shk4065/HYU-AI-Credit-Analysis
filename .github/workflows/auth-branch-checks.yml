@@ -31,5 +31,14 @@ jobs:
           assert 'get_current_user_client()' in client
           print('Static isolation guards present.')
           PY
-      - name: Test recovery link parsing
-        run: python -m unittest discover -s tests -p 'test_password_recovery.py' -v
+      - name: Confirm manual password reset flow is removed
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          ui = Path('auth_ui.py').read_text()
+          client = Path('auth_client.py').read_text()
+          assert '복구 링크 주소' not in ui
+          assert 'password_recovery_link_form' not in ui
+          assert 'reset_password_with_recovery_link' not in client
+          print('No manual recovery-link workflow remains.')
+          PY
