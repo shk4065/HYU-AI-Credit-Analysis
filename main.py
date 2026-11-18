@@ -1,6 +1,7 @@
 
 import streamlit as st
 from company_selector import render_company_selector
+from auth_ui import render_auth_choice
 
 st.set_page_config(
     page_title="AI 기업진단 지원 서비스",
@@ -11,6 +12,14 @@ st.set_page_config(
 st.title("AI 기업진단 지원 서비스")
 st.caption("기업자료 분석 및 현장실사 준비를 지원하는 서비스")
 
+mode, user_client = render_auth_choice()
+st.session_state["access_mode"] = mode
+if mode == "pending":
+    st.info("로그인 또는 회원가입을 진행해 주세요.")
+    st.stop()
+if mode == "guest":
+    st.info("비로그인 체험 기능은 DB 저장을 차단하는 수정이 완료된 뒤 활성화됩니다.")
+    st.stop()
 render_company_selector()
 
 pages = [
