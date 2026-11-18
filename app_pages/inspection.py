@@ -1,124 +1,188 @@
+"""A 담당: 기업별 현장실사 질문, 확인 상태, 답변 및 Supabase 저장."""
 import hashlib
+from datetime import datetime, timezone
 
 import streamlit as st
+
 from supabase_client import get_supabase_client
 
+
 st.title("③ 현장실사 입력")
-st.caption("기업분석 결과를 바탕으로 현장실사 내용을 기록합니다.")
+st.caption("기업분석에서 생성한 질문을 검토하고 현장 확인 결과를 기록합니다. 최종 사실 확인은 담당자가 수행합니다.")
 
 company_data = st.session_state.get("company_data", {})
 company_info = company_data.get("company_info", {})
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
-company_name = company_info.get("company_name", "")
+company_name = company_info.get("company_name") or "기업명 미입력"
 
 if not company_id:
-    st.info("왼쪽 사이드바에서 저장된 기업을 선택해 주세요.")
+    st.info("왼쪽 사이드바에서 저장된 기업을 먼저 선택해 주세요.")
+    st.stop()
 
-if company_name:
-    st.subheader(f"실사 대상 기업: {company_name}")
-else:
-    st.info("기업자료 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
+st.subheader(f"실사 대상 기업: {company_name}")
+scope = str(company_id)
+prefix = "inspection_" + hashlib.sha256(scope.encode("utf-8")).hexdigest()[:16]
+
+
+def load_latest(table, column):
+    response = (
+        get_supabase_client().table(table).select(column)
+        .eq("company_id", company_id)
+        .order("created_at", desc=True).limit(1).execute()
+    )
+    return (response.data[0].get(column) or {}) if response.data else {}
+
+
+def question_id(question):
+    return hashlib.sha256(question.encode("utf-8")).hexdigest()[:16]
+
+
+def clear_form_values():
+    for name in list(st.session_state):
+        if name.startswith(prefix + "_"):
+            del st.session_state[name]
+
 
 company_result = st.session_state.get("company_analysis_result", {})
-if not company_result and company_id:
-    try:
-        response = (get_supabase_client().table("company_analyses")
-                    .select("analysis_data").eq("company_id", company_id)
-                    .order("created_at", desc=True).limit(1).execute())
-        if response.data:
-            company_result = response.data[0]["analysis_data"]
-            st.session_state["company_analysis_result"] = company_result
-    except Exception as exc:
-        st.warning(f"기업분석 결과 조회 실패: {type(exc).__name__}")
+try:
+    if not company_result:
+        company_result = load_latest("company_analyses", "analysis_data")
+        st.session_state["company_analysis_result"] = company_result
+except Exception as exc:
+    st.error(f"기업분석 결과 조회 실패: {type(exc).__name__}")
+    st.stop()
 
-details = company_result.get("question_details") or company_result.get("field_inspection_questions", [])
+raw_questions = company_result.get("question_details") or company_result.get("field_inspection_questions") or []
 questions = []
-for item in details:
-    question = item.get("question", "") if isinstance(item, dict) else str(item)
-    if question.strip():
-        questions.append(question.strip())
+seen = set()
+for item in raw_questions:
+    if isinstance(item, dict):
+        q = str(item.get("question") or "").strip()
+        category = str(item.get("category") or "").strip()
+        purpose = str(item.get("purpose") or "").strip()
+        risk = str(item.get("related_risk") or "").strip()
+    else:
+        q, category, purpose, risk = str(item).strip(), "", "", ""
+    if q and q not in seen:
+        questions.append({"question": q, "category": category, "purpose": purpose, "related_risk": risk})
+        seen.add(q)
 
-is_sample = not bool(questions)
-if is_sample:
-    questions = [
-        "주요 제품 및 서비스의 실제 매출 발생 현황은 어떠한가요?",
-        "주요 고객사 및 거래처와의 계약 관계는 어떻게 유지되고 있나요?",
-        "사업계획서에 제시된 매출 목표를 달성하기 위한 근거는 무엇인가요?",
-        "핵심 기술 및 제품의 경쟁력은 어떻게 확보하고 있나요?",
-        "현재 사업 운영 과정에서 가장 큰 위험요인은 무엇인가요?",
-    ]
-    st.warning("현재는 예시 질문입니다. Gemini 기업분석을 먼저 실행해 주세요.")
-
-# 기업별·질문별 키를 분리해 다른 기업의 답변이 섞이지 않도록 한다.
-scope = str(company_id or company_name or "unsaved")
-scope_hash = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:12]
 saved = st.session_state.get("inspection_results", {})
-if saved.get("company_scope") != scope:
+if not isinstance(saved, dict) or saved.get("company_scope") != scope:
     saved = {}
+    st.session_state.pop("inspection_results", None)
 
-# Supabase에 inspection_results 테이블이 준비되면 재접속 시에도 조회 가능
-if company_id and not saved:
+if not saved:
     try:
-        response = (get_supabase_client().table("inspection_results")
-                    .select("inspection_data").eq("company_id", company_id)
-                    .order("created_at", desc=True).limit(1).execute())
-        if response.data:
-            saved = response.data[0]["inspection_data"] or {}
+        saved = load_latest("inspection_results", "inspection_data")
+        if saved:
             saved["company_scope"] = scope
             st.session_state["inspection_results"] = saved
-    except Exception:
-        st.info("현장실사 DB 저장소가 아직 설정되지 않았거나 조회할 수 없습니다. 입력은 현재 세션에서만 유지됩니다.")
+    except Exception as exc:
+        st.warning(f"기존 현장실사 결과를 불러오지 못했습니다 ({type(exc).__name__}). Supabase 테이블과 접근 권한을 확인해 주세요.")
 
-saved_answers = {x.get("question"): x.get("answer", "") for x in saved.get("answers", []) if isinstance(x, dict)}
+if st.button("DB에 저장된 최신 현장실사 결과 다시 불러오기"):
+    try:
+        latest = load_latest("inspection_results", "inspection_data")
+        latest["company_scope"] = scope
+        st.session_state["inspection_results"] = latest
+        clear_form_values()
+        st.rerun()
+    except Exception as exc:
+        st.error(f"재조회 실패: {type(exc).__name__}")
+
+if not questions:
+    st.warning("기업분석 질문이 없습니다. 기업분석 결과를 먼저 저장해 주세요. 예시 질문을 실제 실사 기록으로 저장하지 않습니다.")
+    st.stop()
+
+if company_result.get("analysis_mode") != "gemini":
+    st.warning("현재 질문은 Gemini 분석이 아닌 규칙 기반 결과일 수 있습니다. 원문 확인 후 사용하세요.")
+else:
+    st.success(f"기업분석 질문 {len(questions)}개를 불러왔습니다.")
+
+saved_items = {
+    x.get("question"): x for x in saved.get("answers", [])
+    if isinstance(x, dict) and x.get("question")
+}
+status_options = ["미확인", "확인 완료", "추가 확인 필요", "해당 없음"]
+
 st.divider()
-st.subheader("① 현장실사 질문 및 답변")
+st.subheader("① 현장실사 질문별 확인")
+with st.form(prefix + "_form"):
+    entries = []
+    for index, item in enumerate(questions, 1):
+        q = item["question"]
+        qid = question_id(q)
+        previous = saved_items.get(q, {})
+        st.markdown(f"**질문 {index}. {q}**")
+        if item["category"]:
+            st.caption("분류: " + item["category"])
+        if item["purpose"]:
+            st.caption("확인 목적: " + item["purpose"])
+        if item["related_risk"]:
+            st.caption("관련 위험: " + item["related_risk"])
+        status_key = f"{prefix}_{qid}_status"
+        answer_key = f"{prefix}_{qid}_answer"
+        evidence_key = f"{prefix}_{qid}_evidence"
+        if status_key not in st.session_state:
+            initial = previous.get("status", "미확인")
+            st.session_state[status_key] = initial if initial in status_options else "미확인"
+        if answer_key not in st.session_state:
+            st.session_state[answer_key] = str(previous.get("answer") or "")
+        if evidence_key not in st.session_state:
+            st.session_state[evidence_key] = str(previous.get("evidence") or "")
+        status = st.selectbox("확인 상태", status_options, key=status_key)
+        answer = st.text_area("현장실사 답변 및 확인 내용", key=answer_key, height=90)
+        evidence = st.text_input("확인한 증빙자료(선택)", key=evidence_key, placeholder="예: 매출 계약서, 납품 확인서")
+        entries.append({
+            "question": q, "answer": answer.strip(), "status": status,
+            "evidence": evidence.strip(), "category": item["category"],
+            "purpose": item["purpose"], "related_risk": item["related_risk"],
+        })
+        st.divider()
 
-with st.form(f"inspection_form_{scope_hash}"):
-    answers = []
-    for index, question in enumerate(questions):
-        key = f"inspection_{scope_hash}_{hashlib.sha256(question.encode('utf-8')).hexdigest()[:12]}"
-        if key not in st.session_state:
-            st.session_state[key] = saved_answers.get(question, "")
-        st.markdown(f"**질문 {index + 1}. {question}**")
-        answer = st.text_area("실사 답변 및 확인 내용", key=key, height=100,
-                              placeholder="현장에서 확인한 내용을 입력하세요.")
-        answers.append({"question": question, "answer": answer})
-    st.subheader("② 추가 확인사항")
-    notes_key = f"inspection_notes_{scope_hash}"
-    docs_key = f"inspection_docs_{scope_hash}"
+    st.subheader("② 종합 메모 및 추가 요청자료")
+    notes_key = prefix + "_notes"
+    docs_key = prefix + "_docs"
     if notes_key not in st.session_state:
-        st.session_state[notes_key] = saved.get("additional_notes", "")
+        st.session_state[notes_key] = str(saved.get("additional_notes") or "")
     if docs_key not in st.session_state:
-        st.session_state[docs_key] = saved.get("missing_documents", "")
-    additional_notes = st.text_area("추가 메모", key=notes_key, height=120)
-    missing_documents = st.text_area("추가 요청 자료", key=docs_key, height=100)
-    submitted = st.form_submit_button("현장실사 결과 저장", type="primary")
+        st.session_state[docs_key] = str(saved.get("missing_documents") or "")
+    additional_notes = st.text_area("종합 현장실사 메모", key=notes_key, height=120)
+    missing_documents = st.text_area("추가 요청자료", key=docs_key, height=100)
+    submitted = st.form_submit_button("현장실사 결과 Supabase에 저장", type="primary")
 
 if submitted:
-    inspection_results = {
+    record = {
         "company_scope": scope,
         "company_name": company_name,
-        "answers": answers,
-        "additional_notes": additional_notes,
-        "missing_documents": missing_documents,
-        "is_sample_questions": is_sample,
+        "answers": entries,
+        "additional_notes": additional_notes.strip(),
+        "missing_documents": missing_documents.strip(),
+        "is_sample_questions": False,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
     }
-    st.session_state["inspection_results"] = inspection_results
-    if not company_id:
-        st.warning("현재 세션에 저장했습니다. DB에 저장하려면 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
-    else:
-        try:
-            get_supabase_client().table("inspection_results").insert({
-                "company_id": company_id,
-                "inspection_data": inspection_results,
-            }).execute()
-            st.success("현장실사 결과를 Supabase에 저장했습니다.")
-        except Exception as exc:
-            st.warning(f"현재 세션에만 저장했습니다. DB 저장 실패: {type(exc).__name__}")
-            st.error(f"Supabase 오류 상세: {str(exc)}")
-            st.caption("오류 코드와 메시지만 공유해 주세요. API 키, 토큰, 개인정보는 공유하지 마세요.")
+    # DB 저장이 확인되기 전에는 영구 저장 완료라고 표시하지 않습니다.
+    try:
+        response = get_supabase_client().table("inspection_results").insert({
+            "company_id": company_id, "inspection_data": record
+        }).execute()
+        st.session_state["inspection_results"] = record
+        st.success("현장실사 결과가 Supabase에 저장되었습니다.")
+    except Exception as exc:
+        st.session_state["inspection_results"] = record
+        st.error(f"Supabase 저장 실패 ({type(exc).__name__}). 현재 입력 내용은 세션에만 남아 있습니다.")
+        st.caption("inspection_results 테이블의 company_id, inspection_data 및 쓰기 권한을 확인해 주세요.")
 
-current = st.session_state.get("inspection_results", {})
+current = st.session_state.get("inspection_results") or {}
 if current.get("company_scope") == scope:
-    with st.expander("저장된 현장실사 결과 확인"):
-        st.json(current)
+    with st.expander("현재 저장·입력된 현장실사 내용 확인"):
+        st.write("확인 질문 수:", len(current.get("answers", [])))
+        for item in current.get("answers", []):
+            st.write(f"**{item.get('question', '')}**")
+            st.write("상태:", item.get("status", "미확인"))
+            st.write("답변:", item.get("answer") or "미입력")
+            if item.get("evidence"):
+                st.caption("증빙자료: " + item["evidence"])
+        st.write("종합 메모:", current.get("additional_notes") or "미입력")
+        st.write("추가 요청자료:", current.get("missing_documents") or "미입력")
