@@ -20,6 +20,11 @@ pages = [
         icon="📁"
     ),
     st.Page(
+        "app_pages/companies.py",
+        title="저장된 기업 조회",
+        icon="🔎"
+    ),
+    st.Page(
         "app_pages/analysis.py",
         title="기업분석 결과",
         icon="📊"
