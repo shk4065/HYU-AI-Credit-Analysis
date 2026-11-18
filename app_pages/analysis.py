@@ -23,7 +23,19 @@ def _gemini_diagnostic_error(exc):
         reason = "Gemini 서비스가 일시적으로 응답하지 않습니다."
     else:
         reason = "서버 로그에서 오류를 확인해 주세요."
-    return f"{type(exc).__name__} (HTTP {code}): {reason}"
+    detail = ""
+    try:
+        response = getattr(exc, "response", None)
+        payload = response.json() if response is not None else {}
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        message = error.get("message", "") if isinstance(error, dict) else ""
+        if isinstance(message, str):
+            # 외부 API의 메시지에 키가 포함되는 예외 상황까지 대비합니다.
+            secret, _ = _gemini_settings()
+            detail = message.replace(secret, "[REDACTED]")[:700] if secret else message[:700]
+    except Exception:
+        pass
+    return f"{type(exc).__name__} (HTTP {code}): {reason}" + (f" 상세 사유: {detail}" if detail else "")
 
 
 st.title("② 기업분석 결과")
