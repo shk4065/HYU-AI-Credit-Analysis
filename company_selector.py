@@ -93,5 +93,3 @@ def render_company_selector():
             for key in RESET_KEYS:
                 st.session_state.pop(key, None)
             st.rerun()
-        if choice:
-            st.caption("기업 고유 ID는 자동으로 연결됩니다.")
