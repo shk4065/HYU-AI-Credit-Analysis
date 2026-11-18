@@ -373,7 +373,47 @@ business_registration_number = st.text_input(
 
 
 # 기업정보 및 자료 저장
-if st.button("기업정보 및 자료 저장"):
+is_guest = st.session_state.get("access_mode") == "guest"
+if is_guest:
+    st.caption("체험 모드에서는 파일과 기업정보를 브라우저 세션에만 보관합니다.")
+
+if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정보 및 자료 저장"):
+    if is_guest:
+        if not company_name.strip():
+            st.warning("기업명을 입력해 주세요.")
+            st.stop()
+        # Do not even construct a Supabase client for guests.
+        from uuid import uuid4
+        company_id = "guest-" + str(uuid4())
+        registration_number = re.sub(r"[^0-9]", "", business_registration_number)
+        if registration_number and len(registration_number) != 10:
+            st.error("사업자등록번호는 숫자 10자리로 입력해 주세요.")
+            st.stop()
+        for key in ("financial_analysis_result", "company_analysis_result", "inspection_results"):
+            st.session_state.pop(key, None)
+        st.session_state["company_id"] = company_id
+        st.session_state["company_data"] = {
+            "company_id": company_id,
+            "company_info": {
+                "company_name": company_name.strip(),
+                "business_registration_number": registration_number or None,
+                "industry": business_type.strip(),
+                "industry_code": st.session_state.get("industry_code"),
+                "industry_name": st.session_state.get("industry_name"),
+                "establishment_date": established_date.strip(),
+                "employee_count": employee_count,
+            },
+            "documents": documents,
+            "financial_analysis": None,
+        }
+        st.session_state["financial_data"] = {
+            "company_id": company_id,
+            "company_name": company_name.strip(),
+            "currency": "KRW", "unit": "원", "financials": [],
+        }
+        st.success("체험용 자료가 준비되었습니다. 왼쪽에서 기업분석 결과로 이동해 주세요.")
+        st.info("브라우저 세션 종료 시 체험 데이터는 사라질 수 있습니다. Supabase에는 저장하지 않았습니다.")
+        st.stop()
 
     if not company_name.strip():
         st.warning("기업명을 입력해 주세요.")
