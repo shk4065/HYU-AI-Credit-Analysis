@@ -17,6 +17,8 @@ ALTER TABLE public.financial_analyses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.company_analyses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inspection_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.review_opinions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inspections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 
 -- 이전의 USING(true) 등 공개 정책이 남아 있으면 RLS가 무력해질 수 있습니다.
 -- 아래 테이블의 기존 정책을 삭제한 후 소유자 정책만 다시 설치합니다.
@@ -28,7 +30,8 @@ BEGIN
         FROM pg_policies
         WHERE schemaname = 'public'
           AND tablename IN ('companies','documents','financial_analyses',
-                            'company_analyses','inspection_results','review_opinions')
+                            'company_analyses','inspection_results','review_opinions',
+                            'inspections','reports')
     LOOP
         EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', p.policyname, p.tablename);
     END LOOP;
@@ -55,7 +58,7 @@ DECLARE t text;
 BEGIN
     FOREACH t IN ARRAY ARRAY[
         'documents', 'financial_analyses', 'company_analyses',
-        'inspection_results', 'review_opinions'
+        'inspection_results', 'review_opinions', 'inspections', 'reports'
     ]
     LOOP
         EXECUTE format(
@@ -91,10 +94,15 @@ $block$;
 -- 익명 API 클라이언트에는 접근 권한을 부여하지 않습니다.
 REVOKE ALL ON TABLE public.companies, public.documents,
     public.financial_analyses, public.company_analyses,
-    public.inspection_results, public.review_opinions FROM anon;
+    public.inspection_results, public.review_opinions,
+    public.inspections, public.reports FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.companies, public.documents,
     public.financial_analyses, public.company_analyses,
-    public.inspection_results, public.review_opinions TO authenticated;
+    public.inspection_results, public.review_opinions,
+    public.inspections, public.reports TO authenticated;
+
+-- 자동 RLS 활성화용 SECURITY DEFINER 함수를 외부에서 실행하지 못하도록 차단
+REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
 
 COMMIT;
 
