@@ -152,7 +152,7 @@ with st.expander("Gemini 연결 진단 (모델 목록 및 테스트)"):
                 st.success("현재 모델이 API 모델 목록에 있습니다.")
             else:
                 st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
-            st.code("\\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
+            st.code("\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
         except Exception as exc:
             st.error(_gemini_diagnostic_error(exc))
     st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
