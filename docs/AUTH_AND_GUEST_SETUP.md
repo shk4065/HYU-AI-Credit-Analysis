@@ -10,14 +10,15 @@
 
 ## 배포 전 필수 작업 (순서 엄수)
 
-1. **현재 Supabase 백업**: 기존 `companies`, `documents`, `financial_analyses`, `company_analyses`, `inspection_results`, `review_opinions` 데이터를 백업합니다.
+1. **현재 Supabase 백업**: 기존 `companies`, `documents`, `financial_analyses`, `company_analyses`, `inspection_results`, `review_opinions`, `inspections`, `reports` 데이터를 백업합니다.
 2. **Supabase Auth 활성화**: Dashboard > Authentication > Providers > Email. 가입 후 이메일 인증을 권장합니다. 로그인 과정에서 사용할 이메일 발송 설정도 확인합니다.
 3. **키 확인**: Streamlit Secrets에 `[supabase] url = "..."; publishable_key = "sb_publishable_..."`가 있는지 확인합니다. **service_role 또는 sb_secret 키는 웹앱에서 사용하지 않습니다.** 기존 `key` 값이 서비스 역할 키라면 회수/교체를 검토하세요. `GEMINI_API_KEY`는 기존과 같이 별도로 둡니다.
 4. **RLS 정책 적용**: `docs/supabase_user_isolation.sql`을 Supabase SQL Editor에서 검토 후 실행합니다. 기존 공개 정책을 삭제하며, 관련 모든 테이블이 준비되어 있어야 합니다. **RLS를 먼저 적용한 뒤** 코드 배포를 진행합니다.
 5. **기존 기업 데이터 소유권 이관**: 기존 행의 `owner_id`는 NULL입니다. 자신의 Auth 계정을 생성한 뒤 SQL Editor에서 **본인 데이터라고 확인한 기업 행만** `owner_id = '<auth.users.id>'`로 업데이트합니다. 다른 사람의 자료를 통합 이관하지 않습니다.
-6. **인덱스/제약 검토**: 만일 기존 `business_registration_number` 또는 `company_name` 단독 UNIQUE 제약이 있다면 여러 사용자가 같은 공개 기업을 저장하지 못할 수 있습니다. 기존 제약을 확인한 뒤 `(owner_id, business_registration_number)` 형태의 사용자별 고유성으로 바꾸는 마이그레이션을 별도로 계획합니다. 데이터 확인 없이 제약을 무조건 삭제하지 마세요.
-7. **테스트 앱에 브랜치 배포**: 운영 앱을 바꾸지 말고 Streamlit Cloud에서 별도 테스트 앱으로 `feature/auth-and-guest-demo` 브랜치를 연결합니다. 동일한 Secrets를 등록합니다.
-8. **보안 테스트 후 운영 전환**: 아래 테스트를 통과했을 때만 메인 브랜치에 병합합니다.
+6. **추가 보안 점검**: 현재 `staff_shared_select` 정책은 로그인한 사용자에게 모든 기업을 공개합니다. 기존 공동 정책이 모두 소유자 정책으로 교체됐는지 확인합니다. `public.rls_auto_enable()` 함수의 익명 실행 권한도 차단합니다. 
+7. **인덱스/제약 검토**: 만일 기존 `business_registration_number` 또는 `company_name` 단독 UNIQUE 제약이 있다면 여러 사용자가 같은 공개 기업을 저장하지 못할 수 있습니다. 기존 제약을 확인한 뒤 `(owner_id, business_registration_number)` 형태의 사용자별 고유성으로 바꾸는 마이그레이션을 별도로 계획합니다. 데이터 확인 없이 제약을 무조건 삭제하지 마세요.
+8. **테스트 앱에 브랜치 배포**: 운영 앱을 바꾸지 말고 Streamlit Cloud에서 별도 테스트 앱으로 `feature/auth-and-guest-demo` 브랜치를 연결합니다. 동일한 Secrets를 등록합니다.
+9. **보안 테스트 후 운영 전환**: 아래 테스트를 통과했을 때만 메인 브랜치에 병합합니다.
 
 ## 필수 검증
 
