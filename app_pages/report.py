@@ -6,7 +6,10 @@ import json
 from analysis_modules.review_opinion import generate_review_opinion
 from supabase_client import get_supabase_client
 
+is_guest = st.session_state.get("access_mode") == "guest"
 st.title("④ 보고서 출력")
+if is_guest:
+    st.info("비로그인 체험: 보고서는 다운로드할 수 있지만 DB에 저장하지 않습니다.")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
 
 # 저장된 데이터 불러오기
@@ -42,7 +45,7 @@ if not company_id:
 # 선택한 기업의 현장실사 기록만 보고서에 반영합니다.
 if not isinstance(inspection_result, dict) or inspection_result.get("company_scope") != str(company_id):
     inspection_result = {}
-if not inspection_result:
+if not inspection_result and not is_guest:
     try:
         response = (get_supabase_client().table("inspection_results")
                     .select("inspection_data").eq("company_id", company_id)
@@ -65,7 +68,7 @@ input_hash = hashlib.sha256(
 ).hexdigest()
 
 # 세션당 한 번만 조회합니다. 조회는 Gemini 토큰을 사용하지 않습니다.
-if company_id and not st.session_state.get(loaded_key):
+if company_id and not is_guest and not st.session_state.get(loaded_key):
     try:
         result = (get_supabase_client().table("review_opinions")
                   .select("opinion_data").eq("company_id",company_id)
@@ -113,7 +116,7 @@ opinion = st.text_area(
     height=210,
     key=editor_key,
 )
-if st.button("종합 검토의견 Supabase에 저장"):
+if st.button("종합 검토의견 Supabase에 저장", disabled=is_guest):
     if not company_id:
         st.warning("기업 고유 ID를 먼저 선택해 주세요.")
     elif not opinion.strip():

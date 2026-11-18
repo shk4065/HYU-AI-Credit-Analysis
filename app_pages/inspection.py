@@ -7,7 +7,10 @@ import streamlit as st
 from supabase_client import get_supabase_client
 
 
+is_guest = st.session_state.get("access_mode") == "guest"
 st.title("③ 현장실사 입력")
+if is_guest:
+    st.info("비로그인 체험: 현장실사 결과는 현재 세션에만 보관합니다.")
 st.caption("기업분석에서 생성한 질문을 검토하고 현장 확인 결과를 기록합니다. 최종 사실 확인은 담당자가 수행합니다.")
 
 company_data = st.session_state.get("company_data", {})
@@ -25,6 +28,8 @@ prefix = "inspection_" + hashlib.sha256(scope.encode("utf-8")).hexdigest()[:16]
 
 
 def load_latest(table, column):
+    if is_guest:
+        return {}
     response = (
         get_supabase_client().table(table).select(column)
         .eq("company_id", company_id)
@@ -81,7 +86,7 @@ if not saved:
     except Exception as exc:
         st.warning(f"기존 현장실사 결과를 불러오지 못했습니다 ({type(exc).__name__}). Supabase 테이블과 접근 권한을 확인해 주세요.")
 
-if st.button("DB에 저장된 최신 현장실사 결과 다시 불러오기"):
+if st.button("DB에 저장된 최신 현장실사 결과 다시 불러오기", disabled=is_guest):
     try:
         latest = load_latest("inspection_results", "inspection_data")
         latest["company_scope"] = scope
@@ -150,7 +155,7 @@ with st.form(prefix + "_form"):
         st.session_state[docs_key] = str(saved.get("missing_documents") or "")
     additional_notes = st.text_area("종합 현장실사 메모", key=notes_key, height=120)
     missing_documents = st.text_area("추가 요청자료", key=docs_key, height=100)
-    submitted = st.form_submit_button("현장실사 결과 Supabase에 저장", type="primary")
+    submitted = st.form_submit_button("현장실사 결과 저장" if not is_guest else "체험 결과 임시 보관", type="primary")
 
 if submitted:
     record = {
@@ -162,6 +167,10 @@ if submitted:
         "is_sample_questions": False,
         "recorded_at": datetime.now(timezone.utc).isoformat(),
     }
+    if is_guest:
+        st.session_state["inspection_results"] = record
+        st.success("현장실사 체험 결과를 현재 세션에 임시 보관했습니다. DB에는 저장하지 않았습니다.")
+        st.stop()
     # DB 저장이 확인되기 전에는 영구 저장 완료라고 표시하지 않습니다.
     try:
         response = get_supabase_client().table("inspection_results").insert({
