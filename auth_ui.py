@@ -147,6 +147,12 @@ def render_auth_choice():
                         request_password_recovery(recovery_email)
                         st.success("계정이 존재하고 발송이 허용된 경우 재설정 메일이 발송됩니다. "
                                    "이메일의 'Reset password'를 클릭하면 새 비밀번호 입력 화면이 열립니다.")
+                    except RuntimeError as exc:
+                        if str(exc) == "EMAIL_RATE_LIMITED":
+                            st.warning("Supabase 기본 메일 발송 한도에 도달했습니다. "
+                                       "반복해서 요청하지 마시고 발송 제한이 해제된 후 다시 시도해 주세요.")
+                        else:
+                            st.error("메일 발송 요청을 처리하지 못했습니다. 설정을 확인해 주세요.")
                     except Exception:
                         st.error("메일 발송에 실패했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요.")
             st.caption("메일이 없다면 스팸함을 확인해 주세요. 메일의 링크 주소를 복사할 필요는 없습니다.")
