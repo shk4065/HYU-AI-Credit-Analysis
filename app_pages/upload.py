@@ -7,7 +7,7 @@ import io
 from pathlib import Path
 from difflib import SequenceMatcher
 
-from supabase_client import get_supabase_client
+from supabase_client import get_supabase_client, get_current_user_id
 
 st.title("① 기업자료 업로드")
 st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
@@ -394,6 +394,7 @@ if st.button("기업정보 및 자료 저장"):
 
             # 3. 기업 기본정보 payload 구성
             company_payload = {
+                "owner_id": get_current_user_id(),
                 "company_name": company_name.strip(),
                 "business_registration_number": registration_number or None,
                 "industry": business_type.strip() or None,
@@ -414,6 +415,7 @@ if st.button("기업정보 및 자료 저장"):
                     supabase.table("companies")
                     .select("id")
                     .eq("business_registration_number", registration_number)
+                    .eq("owner_id", get_current_user_id())
                     .limit(2)
                     .execute()
                 )
@@ -422,6 +424,7 @@ if st.button("기업정보 및 자료 저장"):
                     supabase.table("companies")
                     .select("id")
                     .eq("company_name", company_name.strip())
+                    .eq("owner_id", get_current_user_id())
                     .limit(2)
                     .execute()
                 )
