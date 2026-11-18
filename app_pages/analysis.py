@@ -3,6 +3,29 @@ import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
 
+def _gemini_settings():
+    """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
+    key = str(st.secrets.get("GEMINI_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")).strip()
+    model = str(st.secrets.get("GEMINI_MODEL", "") or os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")).strip()
+    return key, model or "gemini-2.5-flash-lite"
+
+def _gemini_diagnostic_error(exc):
+    """오류 내용을 API 키나 요청 데이터 없이 안전하게 요약합니다."""
+    status = getattr(exc, "status_code", None)
+    code = str(status) if status is not None else "확인 불가"
+    if status == 429:
+        reason = "요청이 제한되었습니다. 프로젝트의 모델별 RPM/TPM/RPD 및 일시적 제한을 확인해 주세요."
+    elif status == 404:
+        reason = "해당 API 경로에서 요청 모델을 찾을 수 없습니다. 아래 모델 목록을 확인해 주세요."
+    elif status in (401, 403):
+        reason = "API 키 또는 프로젝트의 모델 접근 권한을 확인해 주세요."
+    elif status == 503:
+        reason = "Gemini 서비스가 일시적으로 응답하지 않습니다."
+    else:
+        reason = "서버 로그에서 오류를 확인해 주세요."
+    return f"{type(exc).__name__} (HTTP {code}): {reason}"
+
+
 st.title("② 기업분석 결과")
 st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
 
@@ -107,11 +130,43 @@ source_text = "\n\n".join(
     for doc in documents if doc.get("text", "").strip()
 )
 
-api_key_configured = bool(st.secrets.get("GEMINI_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""))
+gemini_key, gemini_model = _gemini_settings()
+api_key_configured = bool(gemini_key)
+st.caption(f"현재 설정된 Gemini 모델: `{gemini_model}`")
 if api_key_configured:
-    st.info("생성형 AI 분석 설정이 감지되었습니다. API 호출 실패 시 규칙 기반 분석으로 전환됩니다.")
+    st.info("Gemini API 키가 설정되어 있습니다. API 실패 시 분석 결과가 저장되지 않습니다.")
 else:
-    st.warning("Gemini API 키가 등록되지 않아 규칙 기반(fallback) 분석으로 실행됩니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
+    st.warning("Gemini API 키가 등록되지 않았습니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
+
+with st.expander("Gemini 연결 진단 (모델 목록 및 테스트)"):
+    st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
+    if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=20, max_retries=0)
+            models = client.models.list()
+            names = sorted(str(item.id) for item in models.data if getattr(item, "id", None))
+            st.write(f"조회된 모델 수: {len(names)}")
+            st.write(f"현재 설정 모델: `{gemini_model}`")
+            if gemini_model in names or ("models/" + gemini_model) in names:
+                st.success("현재 모델이 API 모델 목록에 있습니다.")
+            else:
+                st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
+            st.code("\\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
+        except Exception as exc:
+            st.error(_gemini_diagnostic_error(exc))
+    st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
+    if st.button("현재 모델 최소 호출 테스트", disabled=not api_key_configured):
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=30, max_retries=0)
+            response = client.chat.completions.create(
+                model=gemini_model, messages=[{"role": "user", "content": "한국어로 연결 성공이라고만 답해주세요."}],
+                max_tokens=32,
+            )
+            st.success(f"Gemini 호출 성공 (모델: {response.model})")
+        except Exception as exc:
+            st.error(_gemini_diagnostic_error(exc))
 
 st.caption("저장된 기업분석 결과가 있으면 기본적으로 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
 force_analysis = st.checkbox("기존 결과 무시하고 다시 분석 (Gemini 토큰 사용 가능)", value=False)
@@ -121,8 +176,8 @@ if st.button("기업분석 실행", type="primary", disabled=not bool(source_tex
     else:
         try:
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
-            if "GEMINI_API_KEY" in st.secrets:
-                os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+            os.environ["GEMINI_API_KEY"] = gemini_key
+            os.environ["GEMINI_MODEL"] = gemini_model
             result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
             if result.get("status") == "success":
                 if result.get("analysis_mode") == "gemini":
