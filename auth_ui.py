@@ -85,11 +85,7 @@ def render_logout():
 
 
 def render_auth_choice():
-    """Prepare login/signup/guest choice for a future protected main.py.
-
-    Call only after owner-based RLS and guest no-save paths are implemented.
-    Returns ('signed_in', client), ('guest', None), or ('pending', None).
-    """
+    """Login-first layout with account-help links below the login form."""
     client = get_current_user_client()
     if client is not None:
         with st.sidebar:
@@ -99,15 +95,46 @@ def render_auth_choice():
         return "signed_in", client
 
     with st.sidebar:
-        mode = st.radio("이용 방식", ("로그인", "회원가입", "비밀번호 찾기", "비로그인 체험"))
-        if mode == "비로그인 체험":
-            st.info("체험 결과는 Supabase에 저장되지 않습니다.")
-            return "guest", None
-        if mode == "로그인":
+        view = st.session_state.get("auth_view", "로그인")
+        if view == "로그인":
             render_login()
+            st.divider()
+            # Three familiar, adjacent account links directly beneath login.
+            cols = st.columns(3, gap="small")
+            for col, label in zip(cols, ("아이디 찾기", "비밀번호 찾기", "회원가입")):
+                with col:
+                    if st.button(label, key="auth_link_" + label, use_container_width=True):
+                        st.session_state["auth_view"] = label
+                        st.rerun()
+            st.divider()
+            if st.button("비로그인으로 체험하기", use_container_width=True):
+                st.session_state["auth_view"] = "비로그인 체험"
+                st.rerun()
             return "pending", None
 
-        if mode == "비밀번호 찾기":
+        if view == "비로그인 체험":
+            st.info("체험 결과는 Supabase에 저장되지 않습니다.")
+            if st.button("로그인으로 돌아가기", key="guest_back_to_login"):
+                st.session_state["auth_view"] = "로그인"
+                st.rerun()
+            return "guest", None
+
+        st.subheader(view)
+        if st.button("← 로그인으로 돌아가기", key="auth_return_to_login"):
+            st.session_state["auth_view"] = "로그인"
+            st.rerun()
+
+        if view == "아이디 찾기":
+            st.info("이 서비스에서는 **가입한 이메일 주소가 로그인 아이디**입니다.")
+            st.caption("이전에 사용한 이메일의 받은편지함에서 Supabase 인증 메일을 검색해 보세요. "
+                       "개인정보 보호를 위해 이름이나 다른 정보로 계정 이메일을 조회하거나 공개하지 않습니다.")
+            st.caption("이메일은 기억나지만 비밀번호를 모른다면 '비밀번호 찾기'를 이용하세요.")
+            if st.button("비밀번호 찾기로 이동", key="find_id_go_recovery", use_container_width=True):
+                st.session_state["auth_view"] = "비밀번호 찾기"
+                st.rerun()
+            return "pending", None
+
+        if view == "비밀번호 찾기":
             st.caption("기존 Supabase 기본 복구 메일을 사용합니다. 별도 SMTP 설정이 필요하지 않습니다.")
             with st.form("password_recovery_request"):
                 recovery_email = st.text_input("가입한 이메일", key="recovery_email").strip()
@@ -147,24 +174,25 @@ def render_auth_choice():
                        "다른 사이트나 채팅창에 붙여넣지 마세요.")
             return "pending", None
 
-        with st.form("register_email"):
-            email = st.text_input("이메일", key="register_email_address").strip()
-            password = st.text_input("비밀번호", type="password", key="register_password")
-            submitted = st.form_submit_button("회원가입")
-        if submitted:
-            if not email or len(password) < 6:
-                st.warning("이메일과 6자 이상의 비밀번호를 입력해 주세요.")
-            else:
-                try:
-                    result = sign_up(email, password)
-                    if result.session and result.user:
-                        _clear_auth_state()
-                        st.session_state["auth_access_token"] = result.session.access_token
-                        st.session_state["auth_refresh_token"] = result.session.refresh_token
-                        st.session_state["auth_user_id"] = str(result.user.id)
-                        st.session_state["auth_email"] = result.user.email or email
-                        st.rerun()
-                    st.info("이메일 인증 후 로그인해 주세요.")
-                except Exception:
-                    st.error("회원가입 요청에 실패했습니다. 이메일 또는 설정을 확인해 주세요.")
+        if view == "회원가입":
+            with st.form("register_email"):
+                email = st.text_input("이메일", key="register_email_address").strip()
+                password = st.text_input("비밀번호", type="password", key="register_password")
+                submitted = st.form_submit_button("회원가입")
+            if submitted:
+                if not email or len(password) < 6:
+                    st.warning("이메일과 6자 이상의 비밀번호를 입력해 주세요.")
+                else:
+                    try:
+                        result = sign_up(email, password)
+                        if result.session and result.user:
+                            _clear_auth_state()
+                            st.session_state["auth_access_token"] = result.session.access_token
+                            st.session_state["auth_refresh_token"] = result.session.refresh_token
+                            st.session_state["auth_user_id"] = str(result.user.id)
+                            st.session_state["auth_email"] = result.user.email or email
+                            st.rerun()
+                        st.info("이메일 인증 후 로그인해 주세요.")
+                    except Exception:
+                        st.error("회원가입 요청에 실패했습니다. 이메일 또는 설정을 확인해 주세요.")
     return "pending", None
