@@ -31,6 +31,8 @@ jobs:
           assert 'get_current_user_client()' in client
           print('Static isolation guards present.')
           PY
+      - name: Test automatic password recovery
+        run: python -m unittest discover -s tests -p 'test_automatic_recovery.py' -v
       - name: Confirm manual password reset flow is removed
         run: |
           python - <<'PY'

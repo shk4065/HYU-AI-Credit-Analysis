@@ -60,3 +60,28 @@ def sign_up(email: str, password: str):
         "password": password,
     })
 
+
+
+def request_password_recovery(email: str):
+    """Send default Supabase recovery email using implicit (fragment) flow.
+
+    supabase-py starts a PKCE flow, but its code verifier would live in a
+    short-lived Python client and could not be recovered on a separate visit.
+    The Auth HTTP endpoint accepts a request without code_challenge, producing
+    an implicit recovery redirect that our in-browser handler can complete.
+    """
+    import httpx
+
+    settings = st.secrets["supabase"]
+    url = str(settings["url"]).rstrip("/")
+    key = str(settings["publishable_key"])
+    app_url = "https://hyu-ai-credit-analysis.streamlit.app/"
+    response = httpx.post(
+        f"{url}/auth/v1/recover",
+        params={"redirect_to": app_url},
+        headers={"apikey": key, "Content-Type": "application/json"},
+        json={"email": email.strip()},
+        timeout=15,
+    )
+    response.raise_for_status()
+    return None
