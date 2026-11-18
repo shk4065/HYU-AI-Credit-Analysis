@@ -4,6 +4,7 @@ Never use the server secret key for ordinary user queries. Never cache a
 client after assigning a user's access token to it.
 """
 import streamlit as st
+from urllib.parse import urlsplit, parse_qs
 from supabase import create_client
 
 
@@ -67,20 +68,58 @@ def request_password_recovery(email: str):
     return client.auth.reset_password_for_email(email.strip())
 
 
-def reset_password_with_email_code(email: str, code: str, new_password: str):
-    """Verify a recovery OTP and change the password in that authenticated context."""
+
+def _recovery_tokens_from_link(link: str):
+    """Parse the default Supabase recovery link without logging its secret token.
+
+    Accept the original email verification URL or its redirected URL carrying
+    access and refresh tokens in the fragment. Verification happens only against
+    the configured Supabase project, never an arbitrary URL host.
+    """
+    link = link.strip()
+    if not link or len(link) > 8192:
+        raise ValueError("복구 링크를 확인해 주세요.")
+    parsed = urlsplit(link)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("올바른 HTTPS 복구 링크를 입력해 주세요.")
+
+    expected = urlsplit(str(st.secrets["supabase"]["url"])).hostname
+    query = parse_qs(parsed.query)
+    fragment = parse_qs(parsed.fragment)
+
+    if parsed.hostname == expected and parsed.path.rstrip("/") == "/auth/v1/verify":
+        if query.get("type", [""])[0] != "recovery":
+            raise ValueError("비밀번호 복구용 이메일 링크가 아닙니다.")
+        token_hash = query.get("token", query.get("token_hash", [""]))[0]
+        if not token_hash:
+            raise ValueError("이메일 링크에 복구 인증 정보가 없습니다.")
+        return {"token_hash": token_hash}
+
+    if fragment.get("type", [""])[0] != "recovery":
+        raise ValueError("메일에서 복구 링크를 복사해 입력해 주세요.")
+    access = fragment.get("access_token", [""])[0]
+    refresh = fragment.get("refresh_token", [""])[0]
+    if not access or not refresh:
+        raise ValueError("복구 링크의 인증 정보가 누락되었습니다.")
+    return {"access_token": access, "refresh_token": refresh}
+
+
+def reset_password_with_recovery_link(link: str, new_password: str):
+    """Recover using default email link; do not persist the recovery session."""
+    tokens = _recovery_tokens_from_link(link)
     client = get_public_client()
-    verification = client.auth.verify_otp({
-        "email": email.strip(),
-        "token": code.strip(),
-        "type": "recovery",
-    })
-    if not verification.session or not verification.user:
-        raise RuntimeError("복구 코드 인증에 실패했습니다.")
+    if "token_hash" in tokens:
+        confirmation = client.auth.verify_otp({
+            "token_hash": tokens["token_hash"],
+            "type": "recovery",
+        })
+        if not confirmation.session or not confirmation.user:
+            raise ValueError("인증되지 않은 복구 링크입니다.")
+    else:
+        client.auth.set_session(tokens["access_token"], tokens["refresh_token"])
     try:
         client.auth.update_user({"password": new_password})
     finally:
-        # The recovery session must not become the application's signed-in session.
         try:
             client.auth.sign_out()
         except Exception:

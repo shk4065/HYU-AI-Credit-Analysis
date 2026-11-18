@@ -31,3 +31,5 @@ jobs:
           assert 'get_current_user_client()' in client
           print('Static isolation guards present.')
           PY
+      - name: Test recovery link parsing
+        run: python -m unittest discover -s tests -p 'test_password_recovery.py' -v

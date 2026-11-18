@@ -4,7 +4,7 @@ This module only handles sign-in state. It must not be treated as authorization
 to access companies or as permission to use the server-secret client.
 """
 import streamlit as st
-from auth_client import sign_in, sign_up, get_user_client, request_password_recovery, reset_password_with_email_code
+from auth_client import sign_in, sign_up, get_user_client, request_password_recovery, reset_password_with_recovery_link
 
 
 AUTH_KEYS = ("auth_access_token", "auth_refresh_token", "auth_user_id", "auth_email")
@@ -108,7 +108,7 @@ def render_auth_choice():
             return "pending", None
 
         if mode == "비밀번호 찾기":
-            st.caption("가입한 이메일로 복구 코드를 받은 뒤 새 비밀번호를 설정하세요.")
+            st.caption("기존 Supabase 기본 복구 메일을 사용합니다. 별도 SMTP 설정이 필요하지 않습니다.")
             with st.form("password_recovery_request"):
                 recovery_email = st.text_input("가입한 이메일", key="recovery_email").strip()
                 requested = st.form_submit_button("복구 이메일 보내기")
@@ -118,30 +118,33 @@ def render_auth_choice():
                 else:
                     try:
                         request_password_recovery(recovery_email)
-                        st.info("계정이 존재하고 이메일 발송이 허용된 경우 복구 메일이 발송됩니다. 받은편지함과 스팸함을 확인해 주세요.")
+                        st.info("계정이 존재하고 발송 한도에 여유가 있다면 복구 메일이 도착합니다. 받은편지함과 스팸함을 확인해 주세요.")
                     except Exception:
-                        st.error("메일 발송 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.")
+                        st.error("메일 발송 요청에 실패했습니다. 이메일 발송 제한 또는 설정을 확인해 주세요.")
 
-            with st.form("password_recovery_confirm"):
-                code = st.text_input("이메일의 6자리 복구 코드", max_chars=6, key="recovery_code").strip()
-                new_password = st.text_input("새 비밀번호 (8자 이상)", type="password", key="new_recovery_password")
-                password_confirm = st.text_input("새 비밀번호 확인", type="password", key="confirm_recovery_password")
-                recovered = st.form_submit_button("비밀번호 재설정")
+            st.markdown("**메일을 받은 다음**")
+            st.caption("이메일의 'Reset password' 링크를 마우스 오른쪽 버튼으로 눌러 "
+                       "'링크 주소 복사'를 선택한 뒤, 아래에 붙여넣으세요. "
+                       "링크를 먼저 열었다면 이동한 페이지의 전체 주소를 복사해 보세요.")
+            with st.form("password_recovery_link_form", clear_on_submit=True):
+                recovery_link = st.text_input("복구 링크 주소 (외부에 공유하지 마세요)", type="password")
+                new_password = st.text_input("새 비밀번호 (8자 이상)", type="password")
+                password_confirm = st.text_input("새 비밀번호 확인", type="password")
+                recovered = st.form_submit_button("새 비밀번호 설정")
             if recovered:
-                email = st.session_state.get("recovery_email", "").strip()
-                if not email or not (code.isdigit() and len(code) == 6):
-                    st.warning("가입 이메일과 정확한 6자리 복구 코드를 입력해 주세요.")
-                elif len(new_password) < 8:
+                if len(new_password) < 8:
                     st.warning("새 비밀번호는 8자 이상이어야 합니다.")
                 elif new_password != password_confirm:
                     st.warning("새 비밀번호가 일치하지 않습니다.")
                 else:
                     try:
-                        reset_password_with_email_code(email, code, new_password)
+                        reset_password_with_recovery_link(recovery_link, new_password)
                         _clear_auth_state()
-                        st.success("비밀번호를 변경했습니다. '로그인'으로 이동해 새 비밀번호로 로그인하세요.")
+                        st.success("비밀번호를 변경했습니다. '로그인'을 선택해 새 비밀번호로 로그인해 주세요.")
                     except Exception:
-                        st.error("재설정에 실패했습니다. 코드가 만료되었거나 잘못되었을 수 있습니다.")
+                        st.error("비밀번호 변경에 실패했습니다. 메일에서 새 복구 링크를 요청해 다시 시도해 주세요.")
+            st.warning("복구 링크와 비밀번호는 타인에게 공유하지 마세요. "
+                       "다른 사이트나 채팅창에 붙여넣지 마세요.")
             return "pending", None
 
         with st.form("register_email"):
