@@ -50,3 +50,12 @@ def exchange_invite_token_hash(token_hash: str, otp_type: str = "invite"):
         raise ValueError("지원하지 않는 인증 유형입니다.")
     client = get_public_client()
     return client.auth.verify_otp({"token_hash": token_hash, "type": otp_type})
+
+
+def sign_up(email: str, password: str):
+    """Register an email/password account; confirmation email may be required."""
+    client = get_public_client()
+    return client.auth.sign_up({
+        "email": email.strip(),
+        "password": password,
+    })
