@@ -1,8 +1,8 @@
 """Browser-only recovery handler for the default Supabase reset email.
 
 Supabase implicit recovery tokens arrive in URL fragments. Python and
-st.query_params cannot read fragments. Use st.html JavaScript in the SAME
-browser window, never a cross-origin iframe or a server-side token log.
+st.query_params cannot read fragments. Use a SAME-ORIGIN Streamlit HTML iframe and explicitly reach the parent
+window for its URL fragment. Never send recovery tokens to the Python server.
 """
 import json
 
@@ -21,33 +21,40 @@ def render_recovery_overlay():
   const SUPABASE_URL = __SUPABASE_URL__;
   const PUBLIC_KEY = __PUBLIC_KEY__;
   const STORE_KEY = "ai-credit-password-recovery-v1";
-  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  // st.iframe runs in a same-origin child document. The email redirects to
+  // the parent Streamlit page; reading the child's own location.hash fails.
+  let host;
+  try {
+    host = window.parent;
+    void host.location.href; // Verify same-origin access before proceeding.
+  } catch (_) { return; }
+  const hash = new URLSearchParams(host.location.hash.replace(/^#/, ""));
   const isRecovery = hash.get("type") === "recovery";
 
   // Recover credentials locally and remove them from the browser address bar.
   if (isRecovery) {
     const accessToken = hash.get("access_token");
     if (accessToken && hash.get("token_type") !== "error") {
-      sessionStorage.setItem(STORE_KEY, JSON.stringify({
+      host.sessionStorage.setItem(STORE_KEY, JSON.stringify({
         accessToken,
         expiresAt: Date.now() + 10 * 60 * 1000
       }));
     }
-    history.replaceState(history.state, "", location.pathname + location.search);
+    host.history.replaceState(host.history.state, "", host.location.pathname + host.location.search);
   }
 
   let record = null;
-  try { record = JSON.parse(sessionStorage.getItem(STORE_KEY) || "null"); }
-  catch (_) { sessionStorage.removeItem(STORE_KEY); }
+  try { record = JSON.parse(host.sessionStorage.getItem(STORE_KEY) || "null"); }
+  catch (_) { host.sessionStorage.removeItem(STORE_KEY); }
 
   if (!record || !record.accessToken || Date.now() >= record.expiresAt) {
-    sessionStorage.removeItem(STORE_KEY);
+    host.sessionStorage.removeItem(STORE_KEY);
     return;
   }
 
   // Re-render safely if Streamlit reruns while the reset is in progress.
-  document.getElementById("ai-credit-reset-overlay")?.remove();
-  const overlay = document.createElement("div");
+  host.document.getElementById("ai-credit-reset-overlay")?.remove();
+  const overlay = host.document.createElement("div");
   overlay.id = "ai-credit-reset-overlay";
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
@@ -83,14 +90,14 @@ def render_recovery_overlay():
       <p id="ai-reset-message" aria-live="polite"></p>
       <button id="ai-reset-close" style="display:none;background:#4b5563" type="button">로그인 화면으로 돌아가기</button>
     </div>`;
-  document.body.appendChild(overlay);
+  host.document.body.appendChild(overlay);
   const form = overlay.querySelector("#ai-reset-form");
   const message = overlay.querySelector("#ai-reset-message");
   const close = overlay.querySelector("#ai-reset-close");
   close.addEventListener("click", () => {
-    sessionStorage.removeItem(STORE_KEY);
+    host.sessionStorage.removeItem(STORE_KEY);
     overlay.remove();
-    location.assign(location.origin + location.pathname);
+    host.location.assign(host.location.origin + host.location.pathname);
   });
 
   form.addEventListener("submit", async (event) => {
@@ -115,7 +122,7 @@ def render_recovery_overlay():
         body: JSON.stringify({password})
       });
       if (!result.ok) throw Error("update failed");
-      sessionStorage.removeItem(STORE_KEY);
+      host.sessionStorage.removeItem(STORE_KEY);
       // Attempt session revocation without delaying the success UI.
       fetch(SUPABASE_URL + "/auth/v1/logout", {
         method: "POST",
@@ -132,7 +139,8 @@ def render_recovery_overlay():
 })();
 </script>
 """
-    st.html(
+    st.iframe(
         html.replace("__SUPABASE_URL__", url).replace("__PUBLIC_KEY__", publishable),
-        unsafe_allow_javascript=True,
+        height=1,
+        tab_index=-1,
     )
