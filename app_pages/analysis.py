@@ -39,9 +39,12 @@ def _gemini_diagnostic_error(exc):
 
 
 st.title("② 기업분석 결과")
+if st.session_state.get("access_mode") == "guest":
+    st.info("비로그인 체험 중: AI 분석 결과는 현재 세션에서만 유지되며 DB에 저장할 수 없습니다.")
 st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
 
-supabase = get_supabase_client()
+is_guest = st.session_state.get("access_mode") == "guest"
+supabase = None if is_guest else get_supabase_client()
 company_data = st.session_state.get("company_data", {})
 financial_data = st.session_state.get("financial_data", {})
 company_info = company_data.get("company_info", {})
@@ -51,7 +54,7 @@ financial_result = st.session_state.get("financial_analysis_result", {})
 company_result = st.session_state.get("company_analysis_result", {})
 
 # Supabase에서 최신 분석 결과 불러오기
-if company_id:
+if company_id and not is_guest:
     try:
         if not financial_result:
             response = (supabase.table("financial_analyses")
@@ -115,7 +118,7 @@ if financial_result:
     for item in financial_result.get("additional_checks", []):
         st.write(f"- {item}")
 
-    if st.button("재무분석 결과 Supabase에 저장"):
+    if st.button("재무분석 결과 Supabase에 저장", disabled=is_guest):
         if not company_id:
             st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
         else:
@@ -264,7 +267,7 @@ if company_result:
         else:
             st.write(f"- {item}")
 
-    if st.button("기업분석 결과 Supabase에 저장"):
+    if st.button("기업분석 결과 Supabase에 저장", disabled=is_guest):
         if not company_id:
             st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
         else:
