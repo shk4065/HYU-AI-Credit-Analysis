@@ -1,0 +1,33 @@
+name: Auth branch static checks
+
+on:
+  push:
+    branches: [feature/user-auth-isolation]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile all Python sources
+        run: python -m compileall -q .
+      - name: Check RLS and guest guard presence
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          sql = Path('sql/owner_isolation_staged.sql').read_text()
+          assert sql.count('CREATE POLICY') == 24, 'Expected three owner policies on each of eight tables'
+          assert 'DROP POLICY IF EXISTS staff_shared_select' in sql
+          for name in ['app_pages/analysis.py','app_pages/inspection.py','app_pages/report.py']:
+              text = Path(name).read_text()
+              assert 'is_guest' in text, f'Missing guest guard: {name}'
+          client = Path('supabase_client.py').read_text()
+          assert '@st.cache_resource' not in client
+          assert 'get_current_user_client()' in client
+          print('Static isolation guards present.')
+          PY
