@@ -33,7 +33,6 @@ choice = st.selectbox(
     options,
     index=options.index(selected_id) if selected_id in by_id else 0,
     format_func=lambda company_id: by_id[company_id].get("company_name") or "이름 없음",
-    key="browse_company_choice",
 )
 selected = by_id[choice]
 duplicate_count = sum(
@@ -77,11 +76,9 @@ else:
 if st.button("이 기업으로 작업하기", type="primary"):
     try:
         load_company(choice)
-        st.success("기업정보와 기존 분석·실사 결과를 불러왔습니다. 왼쪽 메뉴에서 다음 작업을 선택하세요.")
         st.rerun()
     except Exception as exc:
         st.error(f"기업자료를 불러오지 못했습니다: {type(exc).__name__}")
 
 if st.session_state.get("company_id") == choice:
     st.info("현재 선택된 작업 기업입니다. 왼쪽 메뉴에서 기업분석, 현장실사 또는 보고서로 이동할 수 있습니다.")
-st.caption("기업 고유번호(UUID)는 내부 데이터 연결에만 사용하며 화면에 표시하지 않습니다.")
