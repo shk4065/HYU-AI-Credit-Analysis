@@ -101,6 +101,34 @@ def _safe_json_object(raw: str) -> dict:
         raise ValueError("AI 응답 최상위 값이 JSON 객체가 아닙니다.")
     return obj
 
+def _select_business_text(text: str, max_chars: int = 55000) -> str:
+    """긴 사업보고서에서 사업·제품·기술 관련 부분을 우선 선택한다."""
+    text = text.replace("\\x00", " ")
+    lines = text.splitlines()
+    business_terms = ("사업의 내용", "주요 제품", "주요 서비스", "주요 사업", "연구개발",
+                      "기술 경쟁력", "시장 및 경쟁", "영업의 개황", "사업 개요",
+                      "신규사업", "판매경로", "주요 고객", "사업모델")
+    excluded = ("감사보고서", "회계감사", "감사의견", "감사인", "재무제표에 대한 감사",
+                "전자공시시스템 dart.fss.or.kr", "내부회계관리제도 감사")
+    selected = []
+    seen = set()
+    for i, line in enumerate(lines):
+        normalized = line.strip()
+        if not normalized or any(term in normalized for term in excluded):
+            continue
+        if any(term in normalized for term in business_terms):
+            start, end = max(0, i - 1), min(len(lines), i + 18)
+            for nearby in lines[start:end]:
+                nearby = nearby.strip()
+                if nearby and nearby not in seen and not any(term in nearby for term in excluded):
+                    selected.append(nearby)
+                    seen.add(nearby)
+        if sum(map(len, selected)) >= max_chars:
+            break
+    # 관련 항목을 찾지 못한 경우 임의의 감사 문구를 분석하지 않는다.
+    return "\\n".join(selected)[:max_chars]
+
+
 def _text_to_records(text: str) -> dict:
     """PDF 추출 텍스트를 정리하고 문단 단위로 보존한다."""
     text = text.replace("\x00", " ")
@@ -266,7 +294,7 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
     client = OpenAI(api_key=api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
     payload = {
         "company_name": company_data.get("company_name"),
@@ -377,7 +405,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
         try:
             result = _merge_ai(result, _run_ai(company_data, financial_context))
         except Exception as exc:  # AI 장애가 Streamlit 앱으로 전파되지 않도록 fallback 유지
-            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
+            result["status"] = "error"\n            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-2.5-flash-lite')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
     if not os.getenv("GEMINI_API_KEY"):
         result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
     _separate_test_metadata(result, company_data)
@@ -388,7 +416,7 @@ def run_company_analysis(text: str, financial_context: dict | None = None) -> di
     """PDF 등에서 추출한 텍스트를 분석하는 기존 진입점."""
     if not isinstance(text, str) or not text.strip():
         return _empty_result(error="입력 텍스트가 비어 있거나 문자열이 아닙니다.")
-    return _analyze_company_data(_text_to_records(text), financial_context=financial_context)
+    focused = _select_business_text(text)\n    if not focused.strip():\n        return _empty_result(error="사업·제품·기술 관련 내용을 추출하지 못했습니다. 사업계획서 또는 사업보고서의 사업 내용 부분을 확인해 주세요.")\n    return _analyze_company_data(_text_to_records(focused), financial_context=financial_context)
 
 def load_company_data_from_excel(file_path: str, sheet_name: str) -> dict:
     """지정 시트를 읽어 기업별 구조화 자료로 반환. 실제 열 이름만 사용한다."""
