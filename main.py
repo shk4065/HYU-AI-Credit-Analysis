@@ -2,12 +2,15 @@
 import streamlit as st
 from company_selector import render_company_selector
 from auth_ui import render_auth_choice
+from auth_browser import render_recovery_overlay
 
 st.set_page_config(
     page_title="AI 기업진단 지원 서비스",
     page_icon="📊",
     layout="wide"
 )
+
+render_recovery_overlay()
 
 st.title("AI 기업진단 지원 서비스")
 st.caption("기업자료 분석 및 현장실사 준비를 지원하는 서비스")
