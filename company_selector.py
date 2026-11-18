@@ -14,7 +14,7 @@ RESET_KEYS = ("company_id", "company_data", "financial_data", "financial_analysi
 def load_company(company_id):
     db = get_supabase_client()
     record_response = (db.table("companies")
-                       .select("id,company_name,business_registration_number,industry,establishment_date,employee_count")
+                       .select("id,company_name,business_registration_number,industry,industry_code,industry_name,establishment_date,employee_count")
                        .eq("id", company_id).limit(1).execute())
     if not record_response.data:
         raise ValueError("선택한 기업이 존재하지 않습니다.")
@@ -43,6 +43,8 @@ def load_company(company_id):
             "company_name": record.get("company_name") or "",
             "business_registration_number": record.get("business_registration_number"),
             "industry": record.get("industry"),
+            "industry_code": record.get("industry_code"),
+            "industry_name": record.get("industry_name"),
             "establishment_date": record.get("establishment_date"),
             "employee_count": record.get("employee_count"),
         },
@@ -77,8 +79,7 @@ def render_company_selector():
             ids,
             index=ids.index(current),
             format_func=lambda cid: (
-                f'{by_id[cid].get("company_name") or "이름 없음"}'
-                f' · {by_id[cid].get("business_registration_number") or cid[:8]}'
+                by_id[cid].get("company_name") or "이름 없음"
             ) if cid else "기업을 선택하세요",
         )
         if choice and (choice != st.session_state.get("company_id")
