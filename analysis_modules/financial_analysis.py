@@ -74,3 +74,239 @@ current_result = calculate_current_ratio(15000000, 10000000)
 
 print("부채비율:", debt_result, "%")
 print("유동비율:", current_result, "%")
+
+
+def analyze_financials(financial_data: dict) -> dict:
+    """재무정보를 받아 주요 재무비율을 계산합니다."""
+
+    result = {
+        "status": "success",
+        "company_name": financial_data.get("company_name"),
+        "indicators": {
+            "revenue_growth_rate": None,
+            "operating_margin": None,
+            "debt_ratio": None,
+            "current_ratio": None
+        },
+        "risk_factors": [],
+        "additional_checks": [],
+        "errors": []
+    }
+
+    try:
+        financials = financial_data.get("financials", [])
+
+        if len(financials) < 2:
+            result["status"] = "error"
+            result["errors"].append(
+                "재무비율 비교를 위해 2개년 자료가 필요합니다."
+            )
+            return result
+
+        financials = sorted(
+            financials,
+            key=lambda x: x["year"]
+        )
+
+        previous = financials[-2]
+        current = financials[-1]
+
+        result["indicators"]["revenue_growth_rate"] = (
+            calculate_revenue_growth(
+                previous.get("revenue"),
+                current.get("revenue")
+            )
+        )
+
+        result["indicators"]["operating_margin"] = (
+            calculate_operating_margin(
+                current.get("revenue"),
+                current.get("operating_profit")
+            )
+        )
+
+        result["indicators"]["debt_ratio"] = (
+            calculate_debt_ratio(
+                current.get("total_liabilities"),
+                current.get("total_equity")
+            )
+        )
+
+        result["indicators"]["current_ratio"] = (
+            calculate_current_ratio(
+                current.get("current_assets"),
+                current.get("current_liabilities")
+            )
+        )
+
+    except Exception as error:
+        result["status"] = "error"
+        result["errors"].append(str(error))
+      
+
+    if result["status"] == "success":
+        result["risk_factors"] = analyze_financial_risks(
+            financial_data,
+            result["indicators"]
+        )
+
+        result["additional_checks"] = generate_additional_checks(
+            financial_data,
+            result["risk_factors"]
+        )
+
+    return result
+
+
+def analyze_financial_risks(data: dict, ratios: dict) -> list:
+    """전기와 당기의 재무정보를 비교하여 주의사항을 도출합니다."""
+
+    risks = []
+
+    financials = data.get("financials", [])
+
+    if not isinstance(financials, list) or not financials:
+        return [{
+            "item": "재무자료 부족",
+            "result": "판단 불가",
+            "reason": "분석할 연도별 재무자료가 없습니다."
+        }]
+
+    try:
+        financials = sorted(
+            financials,
+            key=lambda x: x["year"]
+        )
+    except (KeyError, TypeError, ValueError):
+        return [{
+            "item": "기준연도 확인",
+            "result": "판단 불가",
+            "reason": "재무자료의 연도를 확인할 수 없습니다."
+        }]
+
+    current = financials[-1]
+    previous = financials[-2] if len(financials) >= 2 else None
+
+    # 1. 매출액 감소 확인
+    if previous is not None:
+        prev_revenue = previous.get("revenue")
+        curr_revenue = current.get("revenue")
+
+        if (
+            isinstance(prev_revenue, (int, float))
+            and isinstance(curr_revenue, (int, float))
+            and curr_revenue < prev_revenue
+        ):
+            risks.append({
+                "item": "매출액",
+                "result": "매출 감소",
+                "reason": "전년도 대비 매출액이 감소했습니다."
+            })
+
+    # 2. 영업손실 확인
+    operating_profit = current.get("operating_profit")
+
+    if (
+        isinstance(operating_profit, (int, float))
+        and operating_profit < 0
+    ):
+        risks.append({
+            "item": "영업이익",
+            "result": "영업손실 발생",
+            "reason": "당기 영업이익이 음수입니다."
+        })
+
+    # 3. 영업이익률 하락 확인
+    if previous is not None:
+        prev_margin = calculate_operating_margin(
+            previous.get("revenue"),
+            previous.get("operating_profit")
+        )
+        curr_margin = ratios.get("operating_margin")
+
+        if (
+            prev_margin is not None
+            and curr_margin is not None
+            and curr_margin < prev_margin
+        ):
+            risks.append({
+                "item": "영업이익률",
+                "result": "영업이익률 하락",
+                "reason": (
+                    f"전기 {prev_margin}%에서 "
+                    f"당기 {curr_margin}%로 하락했습니다."
+                )
+            })
+
+    # 4. 부채비율 상승 확인
+    if previous is not None:
+        prev_debt = calculate_debt_ratio(
+            previous.get("total_liabilities"),
+            previous.get("total_equity")
+        )
+        curr_debt = ratios.get("debt_ratio")
+
+        if (
+            prev_debt is not None
+            and curr_debt is not None
+            and curr_debt > prev_debt
+        ):
+            risks.append({
+                "item": "부채비율",
+                "result": "부채비율 상승",
+                "reason": (
+                    f"전기 {prev_debt}%에서 "
+                    f"당기 {curr_debt}%로 상승했습니다."
+                )
+            })
+
+    # 5. 유동비율 하락 확인
+    if previous is not None:
+        prev_current = calculate_current_ratio(
+            previous.get("current_assets"),
+            previous.get("current_liabilities")
+        )
+        curr_current = ratios.get("current_ratio")
+
+        if (
+            prev_current is not None
+            and curr_current is not None
+            and curr_current < prev_current
+        ):
+            risks.append({
+                "item": "유동비율",
+                "result": "유동비율 하락",
+                "reason": (
+                    f"전기 {prev_current}%에서 "
+                    f"당기 {curr_current}%로 하락했습니다."
+                )
+            })
+
+    return risks
+
+def generate_additional_checks(data: dict, risks: list) -> list:
+    """발견된 재무 위험요인에 따른 추가 확인사항을 생성합니다."""
+
+    checks = []
+
+    check_rules = {
+        "매출 감소": "매출 감소 원인과 주요 거래처 변동을 확인하세요.",
+        "영업손실 발생": "영업손실 원인과 수익성 개선계획을 확인하세요.",
+        "영업이익률 하락": "영업이익률 하락 원인과 원가구조 변화를 확인하세요.",
+        "부채비율 상승": "차입금 증가 원인과 상환계획을 확인하세요.",
+        "유동비율 하락": "단기 유동성 확보계획과 자금수지를 확인하세요."
+    }
+
+    for risk in risks:
+        if not isinstance(risk, dict):
+            continue
+
+        risk_name = risk.get("result")
+
+        if risk_name in check_rules:
+            check = check_rules[risk_name]
+
+            if check not in checks:
+                checks.append(check)
+
+    return checks
