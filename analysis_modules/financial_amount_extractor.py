@@ -69,10 +69,12 @@ def extract_financial_data_from_pdf(
     years: list[str] | None = None,
     start_page: int = 1,
     end_page: int | None = None,
+    reporting_year: int | None = None,
 ) -> dict:
     """PDF 표에서 재무금액을 추출합니다.
 
     years가 None이면 표 머리글에서 회계연도를 자동 탐지합니다.
+    reporting_year를 지정하면 당기·전기 표도 인식합니다.
     페이지 번호는 1부터 시작하며 end_page도 포함합니다.
     """
     import pdfplumber
@@ -102,6 +104,11 @@ def extract_financial_data_from_pdf(
 
                 if detected_years is None:
                     detected_years = detect_table_years(table)
+
+                    if not detected_years and reporting_year is not None:
+                        detected_years = detect_relative_years(
+                            table, reporting_year
+                        )
 
                 if not detected_years:
                     continue
@@ -145,5 +152,34 @@ def detect_table_years(table: list[list[str]]) -> list[str]:
 
         if len(years) >= 2:
             return years
+
+    return []
+
+
+def detect_relative_years(
+    table: list[list[str]],
+    reporting_year: int,
+) -> list[str]:
+    """당기·전기 표시를 보고서 기준연도로 변환합니다."""
+
+    if not 2000 <= reporting_year <= 2100:
+        raise ValueError("올바른 보고서 기준연도를 입력해야 합니다.")
+
+    if not table:
+        return []
+
+    for row in table[:5]:
+        detected = []
+
+        for cell in row:
+            text = str(cell or "").strip()
+
+            if text == "당기":
+                detected.append(str(reporting_year))
+            elif text == "전기":
+                detected.append(str(reporting_year - 1))
+
+        if len(detected) >= 2:
+            return detected
 
     return []

@@ -169,3 +169,56 @@ def test_pdf_auto_year_detection(tmp_path):
     assert result["2024"]["revenue"] == 1000
     assert result["2025"]["operating_profit"] == 180
     assert result["2024"]["total_assets"] == 2500
+
+
+def test_pdf_relative_year_detection(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    from analysis_modules.financial_amount_extractor import (
+        extract_financial_data_from_pdf,
+    )
+
+    pdf_path = tmp_path / "relative_year_financial.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 11)
+
+    # 가상 재무제표 표 그리기
+    for x in [50, 200, 320, 440]:
+        pdf.line(x, 650, x, 750)
+
+    for y in [650, 675, 700, 725, 750]:
+        pdf.line(50, y, 440, y)
+
+    rows = [
+        ["항목", "당기", "전기"],
+        ["매출액", "1,200", "1,000"],
+        ["영업이익", "180", "120"],
+        ["자산총계", "3,000", "2,500"],
+    ]
+
+    for row_index, row in enumerate(rows):
+        y = 735 - row_index * 25
+
+        for col_index, value in enumerate(row):
+            x = [60, 210, 330][col_index]
+            pdf.drawString(x, y, value)
+
+    pdf.save()
+
+    # 기준연도만 입력하고 당기·전기를 자동 변환
+    result = extract_financial_data_from_pdf(
+        pdf_path=str(pdf_path),
+        start_page=1,
+        end_page=1,
+        reporting_year=2025,
+    )
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+    assert result["2025"]["operating_profit"] == 180
+    assert result["2024"]["total_assets"] == 2500
