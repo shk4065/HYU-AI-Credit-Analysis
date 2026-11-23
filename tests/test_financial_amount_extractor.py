@@ -423,3 +423,62 @@ def test_stop_extracting_after_notes_page(tmp_path):
     # 주석 이후 페이지의 금액은 제외
     assert "operating_profit" not in result["2025"]
     assert "operating_profit" not in result["2024"]
+
+
+def test_analyze_financial_pdf(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+    from analysis_modules.financial_amount_extractor import analyze_financial_pdf
+
+    pdf_path = tmp_path / "fictional_company.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 10)
+
+    # 가상 기업의 2개년 재무제표
+    rows = [
+        ["항목", "2025년", "2024년"],
+        ["매출액", "1,200", "1,000"],
+        ["영업이익", "180", "120"],
+        ["부채총계", "1,200", "1,100"],
+        ["자본총계", "1,800", "1,400"],
+        ["유동자산", "900", "800"],
+        ["유동부채", "600", "500"],
+    ]
+
+    # PDF 표 생성
+    top = 750
+    row_height = 25
+    bottom = top - len(rows) * row_height
+
+    for x in [50, 200, 320, 440]:
+        pdf.line(x, bottom, x, top)
+
+    for i in range(len(rows) + 1):
+        y = top - i * row_height
+        pdf.line(50, y, 440, y)
+
+    for i, row in enumerate(rows):
+        y = top - i * row_height - 16
+        for j, value in enumerate(row):
+            pdf.drawString([60, 210, 330][j], y, value)
+
+    pdf.save()
+
+    # PDF부터 재무분석까지 한 번에 실행
+    result = analyze_financial_pdf(
+        pdf_path=str(pdf_path),
+        company_name="가상기업",
+    )
+
+    assert result["status"] == "success"
+    assert result["company_name"] == "가상기업"
+
+    indicators = result["indicators"]
+
+    assert indicators["revenue_growth_rate"] == 20.0
+    assert indicators["operating_margin"] == 15.0
+    assert indicators["debt_ratio"] == 66.67
+    assert indicators["current_ratio"] == 150.0

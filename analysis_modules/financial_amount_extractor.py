@@ -267,3 +267,48 @@ def find_notes_start_y(page) -> float | None:
             return float(line["top"])
 
     return None
+
+
+def analyze_extracted_financials(
+    extracted_data: dict,
+    company_name: str = "가상기업",
+) -> dict:
+    """PDF에서 추출한 연도별 재무데이터를 기존 분석 함수에 연결합니다."""
+    from analysis_modules.financial_analysis import analyze_financials
+
+    financials = []
+
+    for year, items in extracted_data.items():
+        financials.append({
+            "year": int(year),
+            **items,
+        })
+
+    analysis_input = {
+        "company_name": company_name,
+        "financials": financials,
+    }
+
+    return analyze_financials(analysis_input)
+
+
+def analyze_financial_pdf(
+    pdf_path: str,
+    company_name: str = "가상기업",
+    start_page: int = 1,
+    end_page: int | None = None,
+    reporting_year: int | None = None,
+) -> dict:
+    """PDF에서 재무금액을 추출하고 재무비율을 분석합니다."""
+
+    extracted_data = extract_financial_data_from_pdf(
+        pdf_path=pdf_path,
+        start_page=start_page,
+        end_page=end_page,
+        reporting_year=reporting_year,
+    )
+
+    return analyze_extracted_financials(
+        extracted_data=extracted_data,
+        company_name=company_name,
+    )
