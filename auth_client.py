@@ -50,3 +50,40 @@ def exchange_invite_token_hash(token_hash: str, otp_type: str = "invite"):
         raise ValueError("지원하지 않는 인증 유형입니다.")
     client = get_public_client()
     return client.auth.verify_otp({"token_hash": token_hash, "type": otp_type})
+
+
+def sign_up(email: str, password: str):
+    """Register an email/password account; confirmation email may be required."""
+    client = get_public_client()
+    return client.auth.sign_up({
+        "email": email.strip(),
+        "password": password,
+    })
+
+
+
+def request_password_recovery(email: str):
+    """Send default Supabase recovery email using implicit (fragment) flow.
+
+    supabase-py starts a PKCE flow, but its code verifier would live in a
+    short-lived Python client and could not be recovered on a separate visit.
+    The Auth HTTP endpoint accepts a request without code_challenge, producing
+    an implicit recovery redirect that our in-browser handler can complete.
+    """
+    import httpx
+
+    settings = st.secrets["supabase"]
+    url = str(settings["url"]).rstrip("/")
+    key = str(settings["publishable_key"])
+    app_url = "https://hyu-ai-credit-analysis.streamlit.app/"
+    response = httpx.post(
+        f"{url}/auth/v1/recover",
+        params={"redirect_to": app_url},
+        headers={"apikey": key, "Content-Type": "application/json"},
+        json={"email": email.strip()},
+        timeout=15,
+    )
+    if response.status_code == 429:
+        raise RuntimeError("EMAIL_RATE_LIMITED")
+    response.raise_for_status()
+    return None
