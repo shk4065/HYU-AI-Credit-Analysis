@@ -103,12 +103,15 @@ def extract_financial_data_from_pdf(
                     continue
 
                 if detected_years is None:
-                    detected_years = detect_table_years(table)
+                 detected_years = detect_table_years(table)
 
-                    if not detected_years and reporting_year is not None:
-                        detected_years = detect_relative_years(
-                            table, reporting_year
-                        )
+                 if not detected_years:
+                  detected_years = detect_multiline_table_years(table)
+
+                  if not detected_years and reporting_year is not None:
+                     detected_years = detect_relative_years(
+                      table, reporting_year
+                    )
 
                 if not detected_years:
                     continue
@@ -187,3 +190,40 @@ def detect_relative_years(
 
     return []
 
+
+def detect_multiline_table_years(
+    table: list[list[str]],
+) -> list[str]:
+    """여러 행으로 나뉜 머리글에서 열 순서대로 회계연도를 탐지합니다."""
+    import re
+
+    if not table:
+        return []
+
+    # 첫 번째 열은 재무항목 이름이므로 제외
+    max_columns = max((len(row) for row in table[:5] if row), default=0)
+    if max_columns < 3:
+        return []
+
+    years = []
+
+    for col_index in range(1, max_columns):
+        detected_year = None
+
+        for row in table[:5]:
+            if not row or col_index >= len(row):
+                continue
+
+            cell = str(row[col_index] or "")
+            match = re.search(r"(?<!\d)(20\d{2})(?!\d)", cell)
+
+            if match:
+                detected_year = match.group(1)
+                break
+
+        if detected_year is None:
+            return []
+
+        years.append(detected_year)
+
+    return years

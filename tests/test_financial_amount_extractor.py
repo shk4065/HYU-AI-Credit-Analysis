@@ -235,3 +235,68 @@ def test_complex_relative_year_headers():
     result = detect_relative_years(table, 2025)
 
     assert result == ["2025", "2024"]
+
+
+def test_pdf_multiline_year_headers(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    from analysis_modules.financial_amount_extractor import (
+        extract_financial_data_from_pdf,
+    )
+
+    pdf_path = tmp_path / "multiline_financial.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 11)
+
+    # 가상 재무제표: 머리글 2행 + 금액 2행
+    rows = [
+        ["항목", "제25기", "제24기"],
+        ["", "2025년", "2024년"],
+        ["매출액", "1,200", "1,000"],
+        ["영업이익", "180", "120"],
+    ]
+
+    # 표 격자
+    for x in [50, 200, 320, 440]:
+        pdf.line(x, 650, x, 750)
+
+    for y in [650, 675, 700, 725, 750]:
+        pdf.line(50, y, 440, y)
+
+    for row_index, row in enumerate(rows):
+        y = 735 - row_index * 25
+        for col_index, value in enumerate(row):
+            x = [60, 210, 330][col_index]
+            pdf.drawString(x, y, value)
+
+    pdf.save()
+
+    result = extract_financial_data_from_pdf(
+        pdf_path=str(pdf_path),
+        start_page=1,
+        end_page=1,
+    )
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+    assert result["2025"]["operating_profit"] == 180
+    assert result["2024"]["operating_profit"] == 120
+
+
+def test_detect_multiline_table_years():
+    from analysis_modules.financial_amount_extractor import (
+        detect_multiline_table_years,
+    )
+
+    table = [
+        ["항목", "제25기", "제24기"],
+        ["", "2025년", "2024년"],
+        ["매출액", "1,200", "1,000"],
+    ]
+
+    assert detect_multiline_table_years(table) == ["2025", "2024"]
