@@ -62,3 +62,44 @@ def extract_financial_rows(
                 result[year][item_key] = amount
 
     return result
+
+
+def extract_financial_data_from_pdf(
+    pdf_path: str,
+    years: list[str],
+    start_page: int,
+    end_page: int,
+) -> dict:
+    """PDF 재무제표 구간의 표에서 연도별 재무금액을 추출합니다.
+
+    페이지 번호는 1부터 시작하며, end_page도 포함합니다.
+    """
+    import pdfplumber
+
+    if not years:
+        raise ValueError("years에는 최소 하나의 회계연도가 필요합니다.")
+
+    if start_page < 1 or end_page < start_page:
+        raise ValueError("PDF 페이지 범위가 올바르지 않습니다.")
+
+    result = {year: {} for year in years}
+
+    with pdfplumber.open(pdf_path) as pdf:
+        if end_page > len(pdf.pages):
+            raise ValueError("PDF 전체 페이지 수를 초과했습니다.")
+
+        for page_number in range(start_page, end_page + 1):
+            page = pdf.pages[page_number - 1]
+
+            for table in page.extract_tables() or []:
+                if not table:
+                    continue
+
+                extracted = extract_financial_rows(table, years)
+
+                for year, items in extracted.items():
+                    # 동일 항목이 반복되면 첫 번째로 추출한 값을 유지
+                    for key, amount in items.items():
+                        result[year].setdefault(key, amount)
+
+    return result

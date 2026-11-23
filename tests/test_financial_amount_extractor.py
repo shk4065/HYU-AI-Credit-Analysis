@@ -51,3 +51,58 @@ def test_extract_financial_rows():
     assert result["2025"]["operating_profit"] == 180
     assert result["2024"]["total_assets"] == 2500
     assert result["2025"]["total_liabilities"] == 1200
+
+
+def test_extract_financial_data_from_pdf(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    from analysis_modules.financial_amount_extractor import (
+        extract_financial_data_from_pdf,
+    )
+
+    # 가상 재무제표 PDF 생성
+    pdf_path = tmp_path / "sample_financial.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 11)
+
+    # 표의 세로선과 가로선을 그립니다.
+    for x in [50, 200, 320, 440]:
+        pdf.line(x, 650, x, 750)
+
+    for y in [650, 675, 700, 725, 750]:
+        pdf.line(50, y, 440, y)
+
+    # 가상 재무데이터 입력
+    rows = [
+        ["항목", "2025", "2024"],
+        ["매출액", "1,200", "1,000"],
+        ["영업이익", "180", "120"],
+        ["자산총계", "3,000", "2,500"],
+    ]
+
+    for row_index, row in enumerate(rows):
+        y = 735 - row_index * 25
+
+        for col_index, value in enumerate(row):
+            x = [60, 210, 330][col_index]
+            pdf.drawString(x, y, value)
+
+    pdf.save()
+
+    # PDF 표 추출 결과 검증
+    result = extract_financial_data_from_pdf(
+        pdf_path=str(pdf_path),
+        years=["2025", "2024"],
+        start_page=1,
+        end_page=1,
+    )
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+    assert result["2025"]["operating_profit"] == 180
+    assert result["2024"]["total_assets"] == 2500
