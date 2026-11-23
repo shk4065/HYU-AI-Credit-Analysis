@@ -300,3 +300,126 @@ def test_detect_multiline_table_years():
     ]
 
     assert detect_multiline_table_years(table) == ["2025", "2024"]
+
+
+def test_exclude_notes_from_pdf(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    from analysis_modules.financial_amount_extractor import (
+        extract_financial_data_from_pdf,
+    )
+
+    pdf_path = tmp_path / "financial_with_notes.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 11)
+
+    def draw_table(top, rows):
+        bottom = top - len(rows) * 25
+
+        for x in [50, 200, 320, 440]:
+            pdf.line(x, bottom, x, top)
+
+        for i in range(len(rows) + 1):
+            y = top - i * 25
+            pdf.line(50, y, 440, y)
+
+        for i, row in enumerate(rows):
+            y = top - i * 25 - 16
+            for j, value in enumerate(row):
+                pdf.drawString([60, 210, 330][j], y, value)
+
+    # 실제 재무제표 영역
+    draw_table(750, [
+        ["항목", "2025년", "2024년"],
+        ["매출액", "1,200", "1,000"],
+    ])
+
+    # 같은 페이지의 주석 시작
+    pdf.drawString(50, 620, "3. 연결재무제표 주석")
+
+    # 주석 영역의 가상 금액
+    draw_table(570, [
+        ["항목", "2025년", "2024년"],
+        ["영업이익", "999,999", "888,888"],
+    ])
+
+    pdf.save()
+
+    result = extract_financial_data_from_pdf(
+        pdf_path=str(pdf_path),
+        start_page=1,
+        end_page=1,
+    )
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+
+    # 주석 영역의 금액은 포함되면 안 됩니다.
+    assert "operating_profit" not in result["2025"]
+    assert "operating_profit" not in result["2024"]
+
+
+def test_stop_extracting_after_notes_page(tmp_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    from analysis_modules.financial_amount_extractor import (
+        extract_financial_data_from_pdf,
+    )
+
+    pdf_path = tmp_path / "notes_boundary.pdf"
+
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+
+    pdf = canvas.Canvas(str(pdf_path))
+    pdf.setFont("HYGothic-Medium", 11)
+
+    def draw_table(rows):
+        for x in [50, 200, 320, 440]:
+            pdf.line(x, 650, x, 750)
+
+        for y in [650, 675, 700, 725, 750]:
+            pdf.line(50, y, 440, y)
+
+        for i, row in enumerate(rows):
+            y = 735 - i * 25
+            for j, value in enumerate(row):
+                pdf.drawString([60, 210, 330][j], y, value)
+
+    # 1페이지: 재무제표 + 주석 시작
+    draw_table([
+        ["항목", "2025년", "2024년"],
+        ["매출액", "1,200", "1,000"],
+    ])
+
+    pdf.drawString(50, 620, "3. 연결재무제표 주석")
+    pdf.showPage()
+
+    pdf.setFont("HYGothic-Medium", 11)
+
+    # 2페이지: 주석에 포함된 가상 영업이익
+    draw_table([
+        ["항목", "2025년", "2024년"],
+        ["영업이익", "999,999", "888,888"],
+    ])
+
+    pdf.save()
+
+    result = extract_financial_data_from_pdf(
+        pdf_path=str(pdf_path),
+        start_page=1,
+        end_page=2,
+    )
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+
+    # 주석 이후 페이지의 금액은 제외
+    assert "operating_profit" not in result["2025"]
+    assert "operating_profit" not in result["2024"]

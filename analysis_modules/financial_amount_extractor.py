@@ -1,5 +1,7 @@
 
 import re
+from unittest import result
+from unittest import result
 
 
 def parse_financial_amount(value: str) -> int | None:
@@ -64,6 +66,7 @@ def extract_financial_rows(
     return result
 
 
+
 def extract_financial_data_from_pdf(
     pdf_path: str,
     years: list[str] | None = None,
@@ -71,11 +74,11 @@ def extract_financial_data_from_pdf(
     end_page: int | None = None,
     reporting_year: int | None = None,
 ) -> dict:
-    """PDF 표에서 재무금액을 추출합니다.
+    """PDF 표에서 연도별 재무금액을 추출합니다.
 
-    years가 None이면 표 머리글에서 회계연도를 자동 탐지합니다.
+    years가 None이면 표에서 회계연도를 자동 탐지합니다.
     reporting_year를 지정하면 당기·전기 표도 인식합니다.
-    페이지 번호는 1부터 시작하며 end_page도 포함합니다.
+    주석이 시작되는 페이지에서는 주석 위쪽만 추출합니다.
     """
     import pdfplumber
 
@@ -95,23 +98,35 @@ def extract_financial_data_from_pdf(
 
         detected_years = years
 
+        stop_after_page = False
+
         for page_number in range(start_page, last_page + 1):
             page = pdf.pages[page_number - 1]
+
+            notes_y = find_notes_start_y(page)
+
+            if notes_y is not None:
+                stop_after_page = True
+
+                if notes_y <= 0:
+                    break
+
+                page = page.crop((0, 0, page.width, notes_y))
 
             for table in page.extract_tables() or []:
                 if not table:
                     continue
 
                 if detected_years is None:
-                 detected_years = detect_table_years(table)
+                    detected_years = detect_table_years(table)
 
-                 if not detected_years:
-                  detected_years = detect_multiline_table_years(table)
+                    if not detected_years:
+                        detected_years = detect_multiline_table_years(table)
 
-                  if not detected_years and reporting_year is not None:
-                     detected_years = detect_relative_years(
-                      table, reporting_year
-                    )
+                    if not detected_years and reporting_year is not None:
+                        detected_years = detect_relative_years(
+                            table, reporting_year
+                        )
 
                 if not detected_years:
                     continue
@@ -123,10 +138,11 @@ def extract_financial_data_from_pdf(
 
                     for key, amount in items.items():
                         result[year].setdefault(key, amount)
-
-    if detected_years:
-        for year in detected_years:
-            result.setdefault(year, {})
+            if stop_after_page:
+                break
+        if detected_years:
+            for year in detected_years:
+                result.setdefault(year, {})
 
     return result
 
@@ -227,3 +243,27 @@ def detect_multiline_table_years(
         years.append(detected_year)
 
     return years
+
+
+def find_notes_start_y(page) -> float | None:
+    """PDF 페이지에서 연결재무제표 주석 제목의 세로 위치를 찾습니다.
+
+    pdfplumber의 좌표계에서 top 값은 페이지 위쪽부터의 거리입니다.
+    """
+    import re
+
+    lines = page.extract_text_lines() or []
+
+    patterns = [
+        r"^\s*\d+\s*[\.\-]\s*연결재무제표\s*주석",
+        r"^\s*주석\s*\d*",
+        r"^\s*연결재무제표에\s*대한\s*주석",
+    ]
+
+    for line in lines:
+        text = str(line.get("text", "")).strip()
+
+        if any(re.search(pattern, text) for pattern in patterns):
+            return float(line["top"])
+
+    return None
