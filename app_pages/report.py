@@ -6,7 +6,10 @@ import json
 from analysis_modules.review_opinion import generate_review_opinion
 from supabase_client import get_supabase_client
 
+is_guest = st.session_state.get("access_mode") == "guest"
 st.title("④ 보고서 출력")
+if is_guest:
+    st.info("비로그인 체험: 보고서는 다운로드할 수 있지만 DB에 저장하지 않습니다.")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
 
 # 저장된 데이터 불러오기
@@ -37,6 +40,22 @@ st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
 if not company_id:
     st.info("왼쪽 사이드바에서 저장된 기업을 선택해 주세요.")
+    st.stop()
+
+# 선택한 기업의 현장실사 기록만 보고서에 반영합니다.
+if not isinstance(inspection_result, dict) or inspection_result.get("company_scope") != str(company_id):
+    inspection_result = {}
+if not inspection_result and not is_guest:
+    try:
+        response = (get_supabase_client().table("inspection_results")
+                    .select("inspection_data").eq("company_id", company_id)
+                    .order("created_at", desc=True).limit(1).execute())
+        if response.data:
+            inspection_result = response.data[0].get("inspection_data") or {}
+            inspection_result["company_scope"] = str(company_id)
+            st.session_state["inspection_results"] = inspection_result
+    except Exception as exc:
+        st.warning(f"현장실사 결과 조회 실패 ({type(exc).__name__}). 보고서에는 미확인으로 표시됩니다.")
 
 company_scope = company_id or company_name
 opinion_key = f"review_opinion_{company_scope}"
@@ -49,7 +68,7 @@ input_hash = hashlib.sha256(
 ).hexdigest()
 
 # 세션당 한 번만 조회합니다. 조회는 Gemini 토큰을 사용하지 않습니다.
-if company_id and not st.session_state.get(loaded_key):
+if company_id and not is_guest and not st.session_state.get(loaded_key):
     try:
         result = (get_supabase_client().table("review_opinions")
                   .select("opinion_data").eq("company_id",company_id)
@@ -97,7 +116,7 @@ opinion = st.text_area(
     height=210,
     key=editor_key,
 )
-if st.button("종합 검토의견 Supabase에 저장"):
+if st.button("종합 검토의견 Supabase에 저장", disabled=is_guest):
     if not company_id:
         st.warning("기업 고유 ID를 먼저 선택해 주세요.")
     elif not opinion.strip():
@@ -193,11 +212,22 @@ AI 기업진단 지원 서비스
 질문 및 답변
 """
 
-for item in inspection_result.get("answers", []):
-    report_text += (
-        f"\n질문: {item.get('question', '')}\n"
-        f"답변: {item.get('answer', '')}\n"
-    )
+inspection_answers = inspection_result.get("answers", [])
+if inspection_answers:
+    completed = sum(1 for x in inspection_answers if isinstance(x, dict) and x.get("status") == "확인 완료")
+    pending = sum(1 for x in inspection_answers if isinstance(x, dict) and x.get("status") == "추가 확인 필요")
+    report_text += f"\n확인 완료: {completed}건 / 전체 질문: {len(inspection_answers)}건\n추가 확인 필요: {pending}건\n"
+    for item in inspection_answers:
+        if not isinstance(item, dict):
+            continue
+        report_text += (
+            f"\n질문: {item.get('question', '')}\n"
+            f"확인 상태: {item.get('status') or '미확인'}\n"
+            f"실사 답변: {item.get('answer') or '미입력'}\n"
+            f"확인 증빙자료: {item.get('evidence') or '미입력'}\n"
+        )
+else:
+    report_text += "\n저장된 현장실사 답변이 없습니다.\n"
 
 report_text += f"""
 
@@ -215,11 +245,19 @@ report_text += f"""
 """
 
 st.subheader("③ 보고서 초안 확인")
+if inspection_answers:
+    st.success(f"현장실사 결과 {len(inspection_answers)}건이 보고서 초안에 반영되었습니다.")
+else:
+    st.warning("저장된 현장실사 답변이 없어 보고서에 미확인으로 표시됩니다.")
+if not financial_result:
+    st.info("B 재무분석 결과는 아직 연결되지 않았습니다. 재무 정보는 분석 자료 없음으로 표시됩니다.")
 
+report_hash = hashlib.sha256(report_text.encode("utf-8")).hexdigest()[:12]
 edited_report = st.text_area(
     "보고서 내용 수정",
     value=report_text,
-    height=600
+    height=600,
+    key=f"report_editor_{company_id}_{report_hash}",
 )
 
 st.download_button(
