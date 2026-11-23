@@ -156,11 +156,13 @@ def detect_table_years(table: list[list[str]]) -> list[str]:
     return []
 
 
+
 def detect_relative_years(
     table: list[list[str]],
     reporting_year: int,
 ) -> list[str]:
-    """당기·전기 표시를 보고서 기준연도로 변환합니다."""
+    """당기·전기 및 복합 머리글을 실제 회계연도로 변환합니다."""
+    import re
 
     if not 2000 <= reporting_year <= 2100:
         raise ValueError("올바른 보고서 기준연도를 입력해야 합니다.")
@@ -174,12 +176,14 @@ def detect_relative_years(
         for cell in row:
             text = str(cell or "").strip()
 
-            if text == "당기":
+            # 제25기(당기), 당기, 제24기(전기) 등을 인식
+            if re.search(r"(?<![가-힣])당기(?![가-힣])", text):
                 detected.append(str(reporting_year))
-            elif text == "전기":
+            elif re.search(r"(?<![가-힣])전기(?![가-힣])", text):
                 detected.append(str(reporting_year - 1))
 
         if len(detected) >= 2:
             return detected
 
     return []
+

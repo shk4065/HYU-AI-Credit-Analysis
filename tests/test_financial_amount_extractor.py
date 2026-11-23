@@ -222,3 +222,16 @@ def test_pdf_relative_year_detection(tmp_path):
     assert result["2024"]["revenue"] == 1000
     assert result["2025"]["operating_profit"] == 180
     assert result["2024"]["total_assets"] == 2500
+
+
+def test_complex_relative_year_headers():
+    from analysis_modules.financial_amount_extractor import detect_relative_years
+
+    table = [
+        ["항목", "제25기(당기)", "제24기(전기)"],
+        ["매출액", "1,200", "1,000"],
+    ]
+
+    result = detect_relative_years(table, 2025)
+
+    assert result == ["2025", "2024"]
