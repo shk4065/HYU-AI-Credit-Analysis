@@ -66,40 +66,84 @@ def extract_financial_rows(
 
 def extract_financial_data_from_pdf(
     pdf_path: str,
-    years: list[str],
-    start_page: int,
-    end_page: int,
+    years: list[str] | None = None,
+    start_page: int = 1,
+    end_page: int | None = None,
 ) -> dict:
-    """PDF 재무제표 구간의 표에서 연도별 재무금액을 추출합니다.
+    """PDF 표에서 재무금액을 추출합니다.
 
-    페이지 번호는 1부터 시작하며, end_page도 포함합니다.
+    years가 None이면 표 머리글에서 회계연도를 자동 탐지합니다.
+    페이지 번호는 1부터 시작하며 end_page도 포함합니다.
     """
     import pdfplumber
 
-    if not years:
-        raise ValueError("years에는 최소 하나의 회계연도가 필요합니다.")
+    if years is not None and not years:
+        raise ValueError("years는 비어 있을 수 없습니다.")
 
-    if start_page < 1 or end_page < start_page:
-        raise ValueError("PDF 페이지 범위가 올바르지 않습니다.")
+    if start_page < 1:
+        raise ValueError("시작 페이지는 1 이상이어야 합니다.")
 
-    result = {year: {} for year in years}
+    result = {}
 
     with pdfplumber.open(pdf_path) as pdf:
-        if end_page > len(pdf.pages):
-            raise ValueError("PDF 전체 페이지 수를 초과했습니다.")
+        last_page = len(pdf.pages) if end_page is None else end_page
 
-        for page_number in range(start_page, end_page + 1):
+        if last_page < start_page or last_page > len(pdf.pages):
+            raise ValueError("PDF 페이지 범위가 올바르지 않습니다.")
+
+        detected_years = years
+
+        for page_number in range(start_page, last_page + 1):
             page = pdf.pages[page_number - 1]
 
             for table in page.extract_tables() or []:
                 if not table:
                     continue
 
-                extracted = extract_financial_rows(table, years)
+                if detected_years is None:
+                    detected_years = detect_table_years(table)
+
+                if not detected_years:
+                    continue
+
+                extracted = extract_financial_rows(table, detected_years)
 
                 for year, items in extracted.items():
-                    # 동일 항목이 반복되면 첫 번째로 추출한 값을 유지
+                    result.setdefault(year, {})
+
                     for key, amount in items.items():
                         result[year].setdefault(key, amount)
 
+    if detected_years:
+        for year in detected_years:
+            result.setdefault(year, {})
+
     return result
+
+
+def detect_table_years(table: list[list[str]]) -> list[str]:
+    """재무제표 표의 머리글에서 회계연도를 추출합니다."""
+    import re
+
+    if not table:
+        return []
+
+    # 표의 첫 5개 행에서 연도 후보를 찾습니다.
+    for row in table[:5]:
+        years = []
+
+        for cell in row:
+            if cell is None:
+                continue
+
+            text = str(cell)
+            matches = re.findall(r"(?<!\d)(20\d{2})(?!\d)", text)
+
+            for year in matches:
+                if year not in years:
+                    years.append(year)
+
+        if len(years) >= 2:
+            return years
+
+    return []
