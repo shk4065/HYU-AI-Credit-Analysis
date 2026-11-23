@@ -32,3 +32,22 @@ def test_empty_amount():
 
 def test_none_amount():
     assert parse_financial_amount(None) is None
+
+
+def test_extract_financial_rows():
+    from analysis_modules.financial_amount_extractor import extract_financial_rows
+
+    rows = [
+        ["매출액", "1,200", "1,000"],
+        ["영업이익", "180", "120"],
+        ["자산총계", "3,000", "2,500"],
+        ["부채총계", "1,200", "1,100"],
+    ]
+
+    result = extract_financial_rows(rows, ["2025", "2024"])
+
+    assert result["2025"]["revenue"] == 1200
+    assert result["2024"]["revenue"] == 1000
+    assert result["2025"]["operating_profit"] == 180
+    assert result["2024"]["total_assets"] == 2500
+    assert result["2025"]["total_liabilities"] == 1200
