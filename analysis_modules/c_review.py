@@ -88,13 +88,19 @@ def split_risk_and_verification(result):
             verifications.append(risk)
         elif tag in ("business_risk", "사업 위험"):
             risks.append(risk)
-        elif (any(x in item + " " + reason for x in (
-                "증빙", "확인 필요", "검증 필요", "추가 확인", "근거 부족",
-                "목표 검증", "계약 여부", "실현 여부", "예정", "계획 이행",
-        )) and not any(x in item + " " + reason for x in (
+        elif (
+            (risk.get("verification_needed") is True or any(
+                x in item + " " + reason for x in (
+                    "증빙", "확인 필요", "확인할 필요", "검증 필요",
+                    "추가 확인", "근거 부족", "목표 검증", "계약 여부",
+                    "실현 여부", "예정", "계획 이행",
+                )
+            ))
+            and not any(x in item + " " + reason for x in (
                 "영업손실 발생", "매출 감소", "지속 적자", "현금 유출",
                 "매출 편중", "부채비율 상승", "유동성 부담",
-        ))):
+            ))
+        ):
             verifications.append(risk)
         else:
             risks.append(risk)
