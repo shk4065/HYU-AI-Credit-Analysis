@@ -232,3 +232,12 @@
 - **검증 상태:** 기존 B/C 기능 및 RLS/게스트 차단을 보존하고 C 로직 단위 테스트·기존 C 회귀 테스트를 CI에 추가했다. 루닛·제이브이엠 원본 PDF를 통한 실제 Gemini 호출·최종 보고서 확인 및 다계정 보안 테스트는 **미완료**다.
 - 관련 코드: `analysis_modules/c_review.py`, `analysis_modules/company_analysis.py`, `analysis_modules/review_opinion.py`, `app_pages/analysis.py`, `app_pages/report.py`.
 - 후속: B 재무 계산 검증 및 C 재생성 후 위험/검증사항 구분 확인 → 실사 미입력/입력 각각 보고서 확인 → 계정별 분리 및 비로그인 무저장 검증 → 발표 시연.
+
+
+## 2026-11-27 제출 기준 변경 — GitHub 링크·README·홍보 기록 중심
+
+- **최종 제출 형식 확인:** 발표자료 제작은 요구되지 않으며 GitHub 저장소 링크를 제출한다. 제3자가 저장소 첫 화면만 보고 앱의 목적과 사용법을 이해할 수 있도록 README를 작성한다. 참고 구조는 [CozyClay](https://github.com/HaD0Yun/CozyClay)의 문제 정의·바로 실행·기능 흐름·문서 연결 방식이다.
+- **README 전면 보완:** 기존 기능 중심 목록을 서비스 소개, 해결할 문제, GitHub/웹 체험 링크, Mermaid 사용 흐름도, 이용 방법, 로그인·체험 차이, 기술 구성, 로컬 실행, 데이터 보호·검증 한계, 팀 역할 안내 중심으로 재구성했다.
+- **홍보 점수 대비:** 정량적인 Star 수만이 아니라 '실제 홍보 방식·과정·받은 반응·개선 내용'을 추적하도록 [PROMOTION.md](PROMOTION.md)를 생성했다. 홍보 게시/Star 증가/피드백 **미확인**은 실적으로 기재하지 않았다.
+- **남은 작업:** 실제 배포 앱의 B·C 통합 사용 검증, B의 최신 PDF 추출 코드가 GitHub에 완전히 반영됐는지 확인, README에 추가할 비식별 실제 화면 자료 확보, 적절한 경로에 실제 홍보 및 기록, 마지막 제출 링크 확인.
+- **제출 링크:** https://github.com/shk4065/HYU-AI-Credit-Analysis
