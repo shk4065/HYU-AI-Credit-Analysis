@@ -33,6 +33,10 @@ def load_company(company_id):
                     .order("created_at", desc=True).limit(1).execute())
         results[key] = (response.data[0].get(column) or {}) if response.data else {}
 
+    # Financial editor drafts must not carry across selected companies.
+    for key in list(st.session_state):
+        if key.startswith("b_fin_"):
+            st.session_state.pop(key, None)
     # Apply state only after all reads succeed, preventing partial switches.
     for key in RESET_KEYS:
         st.session_state.pop(key, None)
@@ -90,6 +94,9 @@ def render_company_selector():
             except Exception as exc:
                 st.error(f"기업자료 불러오기 실패: {type(exc).__name__}")
         elif not choice and st.session_state.get("company_id"):
+            for key in list(st.session_state):
+                if key.startswith("b_fin_"):
+                    st.session_state.pop(key, None)
             for key in RESET_KEYS:
                 st.session_state.pop(key, None)
             st.rerun()
