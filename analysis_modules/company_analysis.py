@@ -20,6 +20,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+from analysis_modules.c_review import (
+    ASSESSMENT_CRITERIA, is_duplicate_question, make_question_specific,
+    rubric_prompt, split_risk_and_verification,
+)
+
 try:
     import pandas as pd
 except ImportError:  # 텍스트 입력 기능은 pandas 없이도 사용 가능
@@ -55,7 +60,15 @@ JSON_INSTRUCTION = """다음 구조로 JSON을 반환한다.
   "market": "", "growth_prospects": ""},
  "confirmed_facts": [{"claim": "", "evidence": "", "source": ""}],
  "analysis_opinions": [{"item": "", "opinion": "추론: ...", "basis": ""}],
- "risk_factors": [{"item": "", "reason": "", "evidence": "", "verification_needed": true}],
+ "assessment_details": {
+    "products_services": {"strength": "", "caution": "", "evidence": ""},
+    "business_model": {"strength": "", "caution": "", "evidence": ""},
+    "technology": {"strength": "", "caution": "", "evidence": ""},
+    "market": {"strength": "", "caution": "", "evidence": ""},
+    "growth_prospects": {"strength": "", "caution": "", "evidence": ""}
+  },
+  "risk_factors": [{"item": "", "reason": "", "evidence": "", "risk_type": "business_risk", "verification_needed": true}],
+  "document_verifications": [{"item": "", "reason": "", "evidence": "", "risk_type": "document_verification"}],
  "field_inspection_questions": [{"category": "", "question": "", "purpose": "", "related_risk": ""}],
  "additional_documents": []
 }
@@ -71,7 +84,8 @@ def _empty_result(company_name: str | None = None, error: str | None = None) -> 
         },
         "business_analysis": {k: "자료에서 확인되지 않음" for k in REQUIRED_ANALYSIS_KEYS},
         "confirmed_facts": [], "analysis_opinions": [],
-        "risk_factors": [], "field_inspection_questions": [],
+        "risk_factors": [], "document_verifications": [], "field_inspection_questions": [],
+        "assessment_details": {},
         "additional_documents": [], "question_details": [],
         "analysis_mode": "fallback", "errors": [error] if error else []
     }
@@ -257,7 +271,8 @@ def _fallback_analysis(company_data: dict) -> dict:
         "status": "success", "company_name": name, "company_info": company_info,
         "business_analysis": analyses, "confirmed_facts": facts,
         "analysis_opinions": [{"item": x, "opinion": "자료에서 구체적인 근거를 확인하기 어려워 추가 검증이 필요합니다.", "basis": ""} for x in gaps],
-        "risk_factors": risks, "additional_documents": [
+        "risk_factors": risks, "document_verifications": [],
+        "assessment_details": {}, "additional_documents": [
             "제품별 계약서·세금계산서·납품확인서·검수확인서",
             "제품 성능시험 결과 및 실제 도입 고객의 운영 자료",
             "고객별 매출 내역과 매출채권 회수 현황",
@@ -308,7 +323,7 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
         temperature=0,
         response_format={"type": "json_object"},
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT + "\n" + JSON_INSTRUCTION},
+            {"role": "system", "content": SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
         ],
     )
@@ -323,8 +338,15 @@ def _merge_ai(base: dict, ai: dict) -> dict:
             value = ai["business_analysis"].get(key)
             if isinstance(value, str) and value.strip():
                 base["business_analysis"][key] = value
+    if isinstance(ai.get("assessment_details"), dict):
+        base["assessment_details"] = {
+            key: {field: str(ai["assessment_details"][key].get(field) or "")
+                  for field in ("strength", "caution", "evidence")}
+            for key in ASSESSMENT_CRITERIA
+            if isinstance(ai["assessment_details"].get(key), dict)
+        }
     for key in ("company_info", "confirmed_facts", "analysis_opinions", "risk_factors",
-                "field_inspection_questions", "additional_documents"):
+                 "document_verifications", "field_inspection_questions", "additional_documents"):
         if key in ai and isinstance(ai[key], (dict, list)):
             base[key] = ai[key]
     base["analysis_mode"] = "gemini"
@@ -351,6 +373,10 @@ def _separate_test_metadata(result: dict, company_data: dict) -> None:
         if not (isinstance(risk, dict) and _is_test_metadata_risk(risk))
     ]
     # 실제 회계자료를 검증해야 한다는 일반적 요구는 남기되 테스트 문서 자체에 관한 항목은 분리
+    result["document_verifications"] = [
+        risk for risk in result.get("document_verifications", [])
+        if not (isinstance(risk, dict) and _is_test_metadata_risk(risk))
+    ]
     result["additional_documents"] = [
         doc for doc in result.get("additional_documents", [])
         if not (isinstance(doc, str) and re.search(r"(허구|테스트용|가상 수치|본 자료는 테스트)", doc, re.I))
@@ -359,17 +385,12 @@ def _separate_test_metadata(result: dict, company_data: dict) -> None:
 
 def _finalize_questions(result: dict, company_data: dict, existing_questions: list[dict] | None = None) -> None:
     details = []
-    seen = set()
 
     def add(q: dict) -> None:
-        question = _clean(q.get("question"))
-        if not question:
+        question = make_question_specific(_clean(q.get("question")))
+        if not question or is_duplicate_question(question, details, _clean(q.get("category"))):
             return
-        normalized = re.sub(r"[^가-힣a-z0-9]", "", question.lower())
-        if normalized in seen:
-            return
-        seen.add(normalized)
-        details.append(q)
+        details.append({**q, "question": question})
 
     for q in existing_questions or []:
         question = _clean(q.get("질문"))
@@ -411,6 +432,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
         result["status"] = "error"
         result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
     _separate_test_metadata(result, company_data)
+    split_risk_and_verification(result)
     _finalize_questions(result, company_data, inspection_rows)
     return result
 
