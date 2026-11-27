@@ -1,7 +1,10 @@
 import os
+import hashlib
+import json
 import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
+from analysis_modules.c_review import ASSESSMENT_CRITERIA
 from financial_entry_ui import render_financial_entry
 
 def _gemini_settings():
@@ -204,6 +207,18 @@ with st.expander("Gemini 연결 진단 (모델 목록 및 테스트)"):
         except Exception as exc:
             st.error(_gemini_diagnostic_error(exc))
 
+# The C analysis is only refreshed when explicitly requested; reusing an old
+# C result does NOT incorporate B financial ratios entered later.
+financial_hash = hashlib.sha256(
+    json.dumps(financial_result if isinstance(financial_result, dict) else {},
+               sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+).hexdigest()
+if company_result and financial_result and (
+    company_result.get("financial_context_fingerprint") != financial_hash
+):
+    st.warning("현재 재무분석 결과와 기존 기업분석 결과의 연계 여부가 확인되지 않습니다. "
+               "새 재무 수치를 C 분석에 반영하려면 아래 '기존 결과 무시하고 다시 분석'을 선택해 주세요. "
+               "재분석을 누르기 전에는 저장된 기존 결과를 유지합니다.")
 st.caption("저장된 기업분석 결과가 있으면 기본적으로 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
 force_analysis = st.checkbox("기존 결과 무시하고 다시 분석 (Gemini 토큰 사용 가능)", value=False)
 if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip()) and (not company_result or force_analysis)):
@@ -214,8 +229,11 @@ if st.button("기업분석 실행", type="primary", disabled=not bool(source_tex
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
             os.environ["GEMINI_API_KEY"] = gemini_key
             os.environ["GEMINI_MODEL"] = gemini_model
+            # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
+            # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
             result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
             if result.get("status") == "success":
+                result["financial_context_fingerprint"] = financial_hash
                 if result.get("analysis_mode") == "gemini":
                     st.session_state["company_analysis_result"] = result
                     company_result = result
@@ -252,6 +270,26 @@ if company_result:
     if company_result.get("test_data_notice"):
         st.info(company_result["test_data_notice"])
 
+    # C팀의 다섯 평가 기준은 문서에 근거한 판단 기준이며 자동 판정점수가 아닙니다.
+    with st.expander("C팀 기업분석 평가 기준 (5개 항목)"):
+        for spec in ASSESSMENT_CRITERIA.values():
+            st.write(f"**{spec['label']}** — {spec['focus']}")
+            st.caption(f"강점 판단: {spec['strength']} / 보완·검증: {spec['caution']}")
+        st.caption("이 기준은 평가 관점이지 기업의 실제 강점·약점이 확인되었다는 의미가 아닙니다.")
+
+    details = company_result.get("assessment_details", {})
+    if isinstance(details, dict) and details:
+        st.subheader("C팀 기준 기반 강점·보완요인")
+        for key, spec in ASSESSMENT_CRITERIA.items():
+            item = details.get(key)
+            if not isinstance(item, dict):
+                continue
+            st.write(f"**{spec['label']}**")
+            st.write(f"확인된 강점: {item.get('strength') or '자료에서 확인되지 않음'}")
+            st.write(f"보완·검증 요인: {item.get('caution') or '자료에서 확인되지 않음'}")
+            if item.get("evidence"):
+                st.caption("자료 근거: " + str(item["evidence"]))
+
     business_analysis = company_result.get("business_analysis", {})
     analysis_labels = {
         "products_services": "제품 및 서비스",
@@ -264,7 +302,7 @@ if company_result:
         st.write(f"**{label}**")
         st.write(business_analysis.get(key) or "분석 자료 없음")
 
-    st.write("**주요 위험요인**")
+    st.write("**사업 위험요인 (자료에 근거한 구조적 위험)**")
     risks = company_result.get("risk_factors", [])
     if risks:
         for item in risks:
@@ -276,6 +314,19 @@ if company_result:
                 st.write(f"- {item}")
     else:
         st.write("확인된 위험요인이 없습니다. 자료가 충분하다는 의미는 아닙니다.")
+
+    verifications = company_result.get("document_verifications", [])
+    st.write("**자료 검증사항 (증빙 및 사실관계 확인 필요)**")
+    if verifications:
+        for item in verifications:
+            if isinstance(item, dict):
+                st.write(f"- {item.get('item') or '확인사항'}: {item.get('reason') or '원문 확인 필요'}")
+                if item.get("evidence"):
+                    st.caption("자료 근거: " + str(item["evidence"]))
+            elif str(item).strip():
+                st.write("- " + str(item))
+    else:
+        st.caption("별도로 분리된 자료 검증사항이 없습니다. 기존 저장 결과는 구분 필드가 없을 수 있습니다.")
 
     if company_result.get("additional_documents"):
         st.write("**추가 요청자료**")

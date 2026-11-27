@@ -15,6 +15,11 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
         "financial_analysis": financial_result or {},
         "business_analysis": (company_result or {}).get("business_analysis", {}),
         "business_risks": (company_result or {}).get("risk_factors", []),
+        "document_verifications": (company_result or {}).get("document_verifications", []),
+        "presurvey_questions": (company_result or {}).get("question_details")
+                              or (company_result or {}).get("field_inspection_questions", []),
+        "presurvey_requested_documents": (company_result or {}).get("additional_documents", []),
+        "assessment_details": (company_result or {}).get("assessment_details", {}),
         "confirmed_facts": (company_result or {}).get("confirmed_facts", []),
         "inspection_answers": (inspection_result or {}).get("answers", []),
         "inspection_notes": (inspection_result or {}).get("additional_notes", ""),
@@ -36,6 +41,9 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
                 "현장실사 질문에 답변이 없으면 확인 완료로 쓰지 마세요. "
                 "재무분석 결과가 비어 있으면 재무 건전성이나 수익성을 판단하지 말고 "
                 "재무자료 확인이 필요하다고 명시하세요. "
+                "C팀 5개 평가 항목(제품·서비스, 사업모델, 기술 경쟁력, 시장 경쟁력, 성장 가능성)에 근거해 작성하세요. "
+                "이미 발생한 구조적 사업 위험과 앞으로 확인해야 할 자료 검증사항은 별도의 문장으로 구분하세요. "
+                "사전 현장실사 질문이 있어도 답변이 없으면 미확인으로 표기하고 확인 완료로 쓰지 마세요. "
                 "추가 확인사항과 필요한 증빙을 구체적으로 작성하세요. "
                 "가상·테스트 자료 표시가 있으면 실제 심사에 사용할 수 없다고 명시하세요. "
                 "신용등급, 보증 승인·거절, 보증한도를 결정하거나 추천하지 마세요. "

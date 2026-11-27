@@ -4,6 +4,7 @@ from datetime import datetime
 import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
+from analysis_modules.c_review import ASSESSMENT_CRITERIA, build_inspection_report_section
 from supabase_client import get_supabase_client
 
 is_guest = st.session_state.get("access_mode") == "guest"
@@ -165,7 +166,7 @@ def list_text(items):
             evidence = item.get("evidence") or ""
             lines.append(f"- {title}")
             if reason:
-                lines.append(f"  위험 내용: {reason}")
+                lines.append(f"  내용: {reason}")
             if evidence:
                 lines.append(f"  확인 근거 및 필요사항: {evidence}")
             if item.get("verification_needed"):
@@ -173,6 +174,21 @@ def list_text(items):
         elif str(item).strip():
             lines.append(f"- {item}")
     return "\n".join(lines) if lines else "- 분석 결과 없음"
+
+def assessment_details_text(details):
+    if not isinstance(details, dict) or not details:
+        return "5개 항목의 세부 강점·보완 근거는 저장된 분석에 없습니다. 자료를 확인해 주세요."
+    lines = []
+    for key, spec in ASSESSMENT_CRITERIA.items():
+        item = details.get(key)
+        if not isinstance(item, dict):
+            continue
+        lines.append(f"{spec['label']}")
+        lines.append(f"  확인된 강점: {item.get('strength') or '자료에서 확인되지 않음'}")
+        lines.append(f"  보완·검증 요인: {item.get('caution') or '자료에서 확인되지 않음'}")
+        lines.append(f"  자료 근거: {item.get('evidence') or '자료에서 확인되지 않음'}")
+    return "\n".join(lines) if lines else "세부 평가자료 없음"
+
 
 report_text = f"""
 AI 기업진단 지원 서비스
@@ -208,34 +224,17 @@ AI 기업진단 지원 서비스
 사업 위험요인
 {list_text(company_result.get("risk_factors", []))}
 
-4. 현장실사 결과
-질문 및 답변
+자료 검증사항 (아직 확인되지 않은 계획·계약·증빙)
+{list_text(company_result.get("document_verifications", []))}
+
+C팀 5개 항목 기준 강점·보완 평가
+{assessment_details_text(company_result.get("assessment_details", {}))}
 """
 
-inspection_answers = inspection_result.get("answers", [])
-if inspection_answers:
-    completed = sum(1 for x in inspection_answers if isinstance(x, dict) and x.get("status") == "확인 완료")
-    pending = sum(1 for x in inspection_answers if isinstance(x, dict) and x.get("status") == "추가 확인 필요")
-    report_text += f"\n확인 완료: {completed}건 / 전체 질문: {len(inspection_answers)}건\n추가 확인 필요: {pending}건\n"
-    for item in inspection_answers:
-        if not isinstance(item, dict):
-            continue
-        report_text += (
-            f"\n질문: {item.get('question', '')}\n"
-            f"확인 상태: {item.get('status') or '미확인'}\n"
-            f"실사 답변: {item.get('answer') or '미입력'}\n"
-            f"확인 증빙자료: {item.get('evidence') or '미입력'}\n"
-        )
-else:
-    report_text += "\n저장된 현장실사 답변이 없습니다.\n"
-
+# C 분석이 생성한 사전 실사 질문·자료 요청을 별도로 보존합니다.
+# 실사 답변이 없거나 기존 저장 질문 수보다 많더라도 누락하지 않습니다.
+report_text += "\n\n" + build_inspection_report_section(company_result, inspection_result)
 report_text += f"""
-
-추가 메모
-{inspection_result.get("additional_notes", "입력 내용 없음")}
-
-추가 요청 자료
-{inspection_result.get("missing_documents", "입력 내용 없음")}
 
 5. 종합 검토 의견
 {opinion}
@@ -244,13 +243,15 @@ report_text += f"""
 자동으로 결정하지 않습니다. 담당자의 확인과 수정이 필요합니다.
 """
 
+inspection_answers = inspection_result.get("answers", [])
+
 st.subheader("③ 보고서 초안 확인")
 if inspection_answers:
     st.success(f"현장실사 결과 {len(inspection_answers)}건이 보고서 초안에 반영되었습니다.")
 else:
-    st.warning("저장된 현장실사 답변이 없어 보고서에 미확인으로 표시됩니다.")
+    st.warning("저장된 현장실사 답변은 없지만, 기업분석에서 도출한 사전 확인 질문과 추가 요청자료는 보고서에 포함됩니다. 확인 상태는 미확인으로 표시합니다.")
 if not financial_result:
-    st.info("B 재무분석 결과는 아직 연결되지 않았습니다. 재무 정보는 분석 자료 없음으로 표시됩니다.")
+    st.info("B 재무분석 결과가 없습니다. 재무 정보는 분석 자료 없음으로 표시됩니다.")
 
 report_hash = hashlib.sha256(report_text.encode("utf-8")).hexdigest()[:12]
 edited_report = st.text_area(

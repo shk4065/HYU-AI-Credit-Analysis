@@ -31,6 +31,24 @@ jobs:
           assert 'get_current_user_client()' in client
           print('Static isolation guards present.')
           PY
+      - name: Test C assessment, risk separation and report follow-through
+        run: python -m unittest discover -s tests -p 'test_c_integration.py' -v
+      - name: Test existing C postprocessing compatibility
+        run: python -m unittest discover -s tests -p 'test_gemini_postprocessing.py' -v
+      - name: Check B-to-C and report wiring without database writes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          analysis = Path('app_pages/analysis.py').read_text()
+          report = Path('app_pages/report.py').read_text()
+          company = Path('analysis_modules/company_analysis.py').read_text()
+          assert 'financial_context=financial_result' in analysis
+          assert 'financial_context_fingerprint' in analysis
+          assert 'document_verifications' in company
+          assert 'build_inspection_report_section(company_result, inspection_result)' in report
+          assert 'Supabase에 저장' in analysis
+          print('C module and B financial context wiring present.')
+          PY
       - name: Test B financial calculations and validation
         run: python -m unittest discover -s tests -p 'test_financial_integration.py' -v
       - name: Ensure B module is wired and guest data is not persisted
