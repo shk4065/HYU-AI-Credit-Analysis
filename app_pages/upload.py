@@ -4,6 +4,8 @@ import fitz
 import re
 import csv
 import io
+import hashlib
+import tempfile
 from pathlib import Path
 from difflib import SequenceMatcher
 
@@ -81,6 +83,50 @@ if uploaded_files:
 
 st.divider()
 
+# B팀 PDF 추출 기능: 금액 후보를 확인용으로만 표시합니다.
+# 연결/별도 기준, 기간, 단위가 확정되지 않은 값은 비율 계산에 사용하지 않습니다.
+if uploaded_files:
+    with st.expander("B팀 재무제표 금액 후보 확인 (자동 확정 아님)"):
+        st.caption("금액 후보는 원문 확인을 돕는 참고자료입니다. 같은 항목이 주석/표에 반복될 수 있으며, "
+                   "연도별 숫자와 금액 단위를 자동 확정하지 않습니다.")
+        fingerprint = hashlib.sha256()
+        for file in uploaded_files:
+            fingerprint.update(file.name.encode("utf-8"))
+            fingerprint.update(file.getvalue())
+        digest = fingerprint.hexdigest()
+        preview = st.session_state.get("b_fin_candidate_preview", {})
+        if st.button("PDF 재무 금액 후보 찾기"):
+            candidates = []
+            try:
+                from analysis_modules.pdf_extractor import extract_financial_candidates
+                with tempfile.TemporaryDirectory(prefix="credit_fin_") as folder:
+                    for index, uploaded in enumerate(uploaded_files):
+                        temp_file = Path(folder) / f"{index}.pdf"
+                        temp_file.write_bytes(uploaded.getvalue())
+                        found = extract_financial_candidates(str(temp_file))
+                        for item in found:
+                            candidates.append({
+                                "문서": uploaded.name,
+                                "PDF 페이지": item.get("page"),
+                                "항목": item.get("label"),
+                                "금액 후보": ", ".join(map(str, item.get("amounts", []))),
+                                "원문": item.get("raw_line", ""),
+                                "검증": "미검증",
+                            })
+                preview = {"fingerprint": digest, "rows": candidates}
+                st.session_state["b_fin_candidate_preview"] = preview
+                st.success(f"재무 수치 후보 {len(candidates)}건을 찾았습니다. 원본 PDF와 대조해 주세요.")
+            except Exception as exc:
+                st.error(f"재무 후보 추출 실패 ({type(exc).__name__}). 원본 문서를 확인해 주세요.")
+        if preview.get("fingerprint") == digest:
+            rows = preview.get("rows", [])
+            if rows:
+                st.dataframe(rows[:200], use_container_width=True, hide_index=True)
+                if len(rows) > 200:
+                    st.caption("최대 200건만 표시합니다. PDF에서 직접 나머지 항목을 확인해 주세요.")
+            else:
+                st.info("확인할 금액 후보가 없습니다. PDF에서 수치를 직접 확인해 입력해 주세요.")
+        st.caption("확인한 수치는 기업정보 저장 후 '기업분석 결과' 화면에서 2개년 자료로 입력할 수 있습니다.")
 
 # DART 사업보고서의 표지/회사개요에서 기본정보 후보 추출
 def find_information(text, patterns):

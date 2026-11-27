@@ -31,6 +31,25 @@ jobs:
           assert 'get_current_user_client()' in client
           print('Static isolation guards present.')
           PY
+      - name: Test B financial calculations and validation
+        run: python -m unittest discover -s tests -p 'test_financial_integration.py' -v
+      - name: Ensure B module is wired and guest data is not persisted
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          analysis = Path('app_pages/analysis.py').read_text()
+          ui = Path('financial_entry_ui.py').read_text()
+          upload = Path('app_pages/upload.py').read_text()
+          assert 'render_financial_entry(' in analysis
+          assert 'run_confirmed_financial_analysis(' in ui
+          assert 'st.session_state["financial_analysis_result"] = result' in ui
+          assert 'supabase.table(' not in ui
+          assert 'reviewed = st.checkbox(' in ui
+          assert 'extract_financial_candidates(' in upload
+          assert 'tempfile.TemporaryDirectory(' in upload
+          assert 'disabled=is_guest' in analysis
+          print('B analysis is session-first and saved only by explicit owner action.')
+          PY
       - name: Test automatic password recovery
         run: python -m unittest discover -s tests -p 'test_automatic_recovery.py' -v
       - name: Confirm manual password reset flow is removed

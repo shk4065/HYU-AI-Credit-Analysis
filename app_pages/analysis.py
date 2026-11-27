@@ -2,6 +2,7 @@ import os
 import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
+from financial_entry_ui import render_financial_entry
 
 def _gemini_settings():
     """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
@@ -96,7 +97,8 @@ st.divider()
 
 # 재무 분석 결과 (B 담당)
 st.subheader("② 재무 분석 결과")
-st.caption("B 담당자의 재무 분석 결과가 표시되는 영역입니다.")
+st.caption("B팀의 재무비율·위험요인 계산 모듈을 연결했습니다. 입력·계산 결과는 별도 저장 버튼을 누르기 전까지 DB에 저장되지 않습니다.")
+render_financial_entry(company_id, company_info.get("company_name", ""))
 if financial_result:
     indicators = financial_result.get("indicators", {})
     col1, col2 = st.columns(2)
@@ -111,13 +113,32 @@ if financial_result:
         st.metric("유동비율",
             f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
 
+    if financial_result.get("source") == "user_reviewed_financial_values":
+        years = financial_result.get("financial_years", [])
+        year_label = " / ".join(map(str, years))
+        st.caption(f"입력 출처: 담당자가 확인한 재무 수치 · 회계연도: {year_label} · 단위: {financial_result.get('unit', '미확인')} · 자동 추출값 확정 아님")
     st.write("**재무 위험요인**")
-    for item in financial_result.get("risk_factors", []):
-        st.write(f"- {item}")
+    risks = financial_result.get("risk_factors", [])
+    if risks:
+        for item in risks:
+            if isinstance(item, dict):
+                st.write(f"- {item.get('item', '항목')}: {item.get('result', '확인 필요')}")
+                if item.get("reason"):
+                    st.caption(str(item["reason"]))
+            else:
+                st.write(f"- {item}")
+    else:
+        st.caption("입력된 수치에서 규칙 기반 위험 신호가 확인되지 않았습니다. 재무상태가 안전하다는 뜻은 아닙니다.")
     st.write("**추가 확인사항**")
-    for item in financial_result.get("additional_checks", []):
-        st.write(f"- {item}")
+    checks = financial_result.get("additional_checks", [])
+    if checks:
+        for item in checks:
+            st.write(f"- {item}")
+    else:
+        st.caption("추가 확인사항이 자동 생성되지 않았습니다.")
 
+    if not is_guest:
+        st.caption("저장 버튼을 누르면 현재 로그인 계정의 선택 기업에만 결과를 저장합니다. 기존 분석 행은 삭제하거나 수정하지 않습니다.")
     if st.button("재무분석 결과 Supabase에 저장", disabled=is_guest):
         if not company_id:
             st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
@@ -131,7 +152,7 @@ if financial_result:
                 st.error("재무분석 결과 저장에 실패했습니다.")
                 st.exception(e)
 else:
-    st.info("B 담당자의 재무 분석 결과가 아직 없습니다.")
+    st.info("재무분석 결과가 없습니다. 위 입력창에서 원본 수치를 확인한 뒤 B 재무분석을 실행해 주세요.")
 
 st.divider()
 
