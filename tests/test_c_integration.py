@@ -43,6 +43,23 @@ class CIntegrationTests(unittest.TestCase):
         self.assertEqual(len(result["document_verifications"]), 2)
         self.assertEqual(result["document_verifications"][0]["item"], "신규 수주 근거")
 
+    def test_unverified_plan_is_not_declared_existing_risk(self):
+        sample = {
+            "risk_factors": [{
+                "item": "매출 실현 및 고객 확보",
+                "reason": "자료에 계획이 있어 실제 이행 수준을 확인할 필요가 있습니다.",
+                "verification_needed": True,
+            }, {
+                "item": "매출 편중",
+                "reason": "특정 거래처 매출 편중이 자료에서 확인됨",
+                "verification_needed": True,
+            }],
+        }
+        split_risk_and_verification(sample)
+        self.assertEqual([x["item"] for x in sample["risk_factors"]], ["매출 편중"])
+        self.assertEqual([x["item"] for x in sample["document_verifications"]],
+                         ["매출 실현 및 고객 확보"])
+
     def test_specific_questions_and_semantic_dedup(self):
         revised = make_question_specific("향후 매출 성장 가능성은 어느 정도입니까?")
         self.assertIn("수주잔고", revised)
