@@ -442,3 +442,11 @@
 
 
 - **홍보 실제 공개 게시 기록:** PR #31 병합 후 [GitHub Issue #32](https://github.com/shk4065/HYU-AI-Credit-Analysis/issues/32)를 공개하여 비로그인 체험 참여와 비식별 의견을 요청함. **실제 외부 커뮤니티·지인에게 메시지를 보내거나 외부 이용자 접속/피드백을 확인하지는 않았음.** 따라서 '공개 GitHub 이슈 게시 완료 / 참여 성과 확인 전'으로 구분.
+
+
+## 2026-11-29 — 요청 후속: Supabase 유출 비밀번호 방어 및 보고서 경고 UI 실행 검증
+
+- 운영 Supabase 보안 Advisor 조회: `auth_leaked_password_protection` 경고 `WARN`, **비활성화** 재확인. Supabase 공식 문서에서 **Pro 이상 유료 기능**임을 확인; 현재 프로젝트의 실제 요금제는 연결된 조회 도구로 확인 불가. 비용/프로젝트 설정/계정/DB는 수정하지 않음. 관리자 직접 확인 경로: Authentication → Sign In / Providers → Email.
+- 기존 보고서 코드의 `st.warning`과 `st.download_button`을 호출하는 **실제 `app_pages/report.py` 실행 테스트** `tests/test_report_warning_page_execution.py` 추가. 가상 제이브이엠 직원 317, 2023/2024 재무·실사 미확인·오탈자/메모·과거 계획·오래된 AI 의견 사례를 넣고 4개 경고와 보고서 TXT 본문 자동 생성 확인. Gemini/Supabase 연동은 테스트에서 차단해 실데이터 무변경.
+- 실제 사용자 배포 웹탭 `/report`는 읽기 전용 연결에서 `Manage app`만 추출돼 **운영 브라우저의 실제 경고 화면은 직접 확인할 수 없었음**. GH CI 실행은 통과했으나 실제 브라우저와 동일하다고 주장하지 않음.
+- 관련 [PR #34](https://github.com/shk4065/HYU-AI-Credit-Analysis/pull/34) 및 [최종 후속 검증 기록](FINAL_PASSWORD_AND_REPORT_VERIFICATION_2026-11-29.md). 실제 브라우저 화면 확인과 요금제 확인만 보류.
