@@ -54,7 +54,7 @@ def quality_warnings(report_text, inspection_result=None, current_year=2026):
     text = report_text or ""
     inspection = inspection_result if isinstance(inspection_result, dict) else {}
     if "실사실제" in text:
-        warnings.append("본문에 '실사실제' 중복 표현이 있습니다. 수정 후 제출하세요.")
+        warnings.append("본문에 '실사실제' 중복 오탈자가 있습니다. 수정 후 제출하세요.")
     notes = str(inspection.get("additional_notes") or "").strip().casefold()
     if notes in ("ㅇㅇ", "test", "테스트", "테스트중", "asdf", "abc"):
         warnings.append("현장실사 메모에 테스트용 문구가 남아 있습니다.")
