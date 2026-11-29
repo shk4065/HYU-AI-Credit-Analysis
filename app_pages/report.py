@@ -311,3 +311,10 @@ st.download_button(
     mime="text/plain",
     type="primary"
 )
+
+# Show the optional survey after report output; never pass report text or user data.
+st.divider()
+st.subheader("📝 사용 후 만족도 조사")
+st.write("서비스를 체험해 주셔서 감사합니다. 약 3분 동안 사용 경험과 개선 의견을 남겨주시면 도움이 됩니다.")
+st.link_button("Google Forms 설문 참여하기 ↗", "https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform", use_container_width=True)
+st.caption("선택 참여 · Google Forms가 새 화면에서 열립니다. 기업자료·분석 결과는 자동 전송하지 않습니다.")
