@@ -5,7 +5,16 @@ import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
 from analysis_modules.c_review import ASSESSMENT_CRITERIA
-from financial_entry_ui import render_financial_entry
+# Streamlit pulls GitHub updates without always restarting its Python process.
+# Explicitly refresh these pure modules to avoid using stale imported functions.
+import importlib
+import analysis_modules.financial_autofill as financial_autofill
+import financial_entry_ui
+# Reload only on a version mismatch. Reloading on every Streamlit widget
+# rerun could interfere with concurrent app sessions.
+if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-11-29-geometry-v4":
+    importlib.reload(financial_autofill)
+    importlib.reload(financial_entry_ui)
 
 def _gemini_settings():
     """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
@@ -101,7 +110,10 @@ st.divider()
 # 재무 분석 결과 (B 담당)
 st.subheader("② 재무 분석 결과")
 st.caption("B팀의 재무비율·위험요인 계산 모듈을 연결했습니다. 입력·계산 결과는 별도 저장 버튼을 누르기 전까지 DB에 저장되지 않습니다.")
-render_financial_entry(company_id, company_info.get("company_name", ""))
+st.caption("실행 중인 재무 자동 추출 버전: " + str(
+    getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", "이전 버전")
+))
+financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
 if financial_result:
     indicators = financial_result.get("indicators", {})
     col1, col2 = st.columns(2)
