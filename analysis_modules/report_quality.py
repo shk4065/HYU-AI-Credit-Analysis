@@ -65,4 +65,19 @@ def quality_warnings(report_text, inspection_result=None, current_year=2026):
         )
     if "AI 종합 검토의견 생성 당시 자료" in text:
         warnings.append("저장된 AI 검토의견과 최신 입력정보가 달라 재검토가 필요합니다.")
+    if re.search(r"유동자산.*현금\s*및\s*현금성자산과\s*단기금융상품을\s*모두\s*포함", text):
+        warnings.append(
+            "공시 MD&A의 오기(유동자산 총계를 현금성자산+단기금융상품 합계로 잘못 서술한 문구)가 "
+            "그대로 인용되었습니다. 재무상태표 주석 기준으로 수정이 필요합니다."
+        )
+    if "93%" in text and ("72.9" in text or "73%" in text):
+        warnings.append(
+            "보고서 내에 상이한 매출 비중 수치(개요 93% vs 실적표 72.9%)가 혼재되어 있습니다. "
+            "재무제표 및 매출실적표 기준으로 통일했는지 확인하세요."
+        )
+    if any(k in text for k in ("수치 불일치", "원문 상이", "합계 불일치", "오기")):
+        warnings.append(
+            "원본 공시서류 자체에 수치 불일치 또는 오기가 감지되었습니다. "
+            "재무제표 본문 및 감사보고서 주석 수치를 최우선 기준으로 대조하세요."
+        )
     return warnings
