@@ -439,3 +439,6 @@
 6. **보안·운영 — 실 설정 읽기 전용 재점검.** Supabase 프로젝트 ACTIVE_HEALTHY, 8개 public RLS ON, owner 없는 기업 0. 보안 Advisor에 유출 비밀번호 차단 기능 **OFF 경고 1건** 지속. 사용자 제공 구 배포 로그에 Python 3.14(로컬/CI 3.12) 및 `KeyError financial_entry_ui` 기록이 있었으나 이후 갱신·실사용 성공, 현재 오류로 단정 불가. Streamlit 공식 절전·Python 설정 문서 참조 `docs/RELEASE_SECURITY_OPERATIONS_2026-11-29.md`. **프로젝트 DB/인증 설정/기존 저장값은 변경하지 않음.**
 - 코드 테스트 및 제출 참고: `tests/test_public_financial_source_audit.py`, `tests/test_final_report_quality.py`, `tests/test_guest_demo_final_qa.py`. GitHub PR: **#31** (최종 QA).
 - **남은 검증:** CI 통과 후 앱의 새 보고서 문구 확인, 실제 다른 계정 격리, 관리자 Auth 보호 설정 검토, 홍보를 실제 공유한 날짜·링크·받은 피드백 기록. **자동 테스트 성공을 외부 사용자 체험 성공으로 간주하지 않음.**
+
+
+- **홍보 실제 공개 게시 기록:** PR #31 병합 후 [GitHub Issue #32](https://github.com/shk4065/HYU-AI-Credit-Analysis/issues/32)를 공개하여 비로그인 체험 참여와 비식별 의견을 요청함. **실제 외부 커뮤니티·지인에게 메시지를 보내거나 외부 이용자 접속/피드백을 확인하지는 않았음.** 따라서 '공개 GitHub 이슈 게시 완료 / 참여 성과 확인 전'으로 구분.
