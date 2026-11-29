@@ -73,6 +73,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_public_financial_source_audit.py' -v
       - name: Verify report provenance and quality warnings
         run: python -m unittest discover -s tests -p 'test_final_report_quality.py' -v
+      - name: Execute the actual report page and check live warning and TXT output
+        run: python -m unittest discover -s tests -p 'test_report_warning_page_execution.py' -v
       - name: Audit non-logged-in guest no-save and download guards
         run: python -m unittest discover -s tests -p 'test_guest_demo_final_qa.py' -v
       - name: Ensure B module is wired and guest data is not persisted
