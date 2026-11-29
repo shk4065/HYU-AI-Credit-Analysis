@@ -57,6 +57,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_financial_geometry.py' -v
       - name: Test official-style DART 3-year financial statements and page continuations
         run: python -m unittest discover -s tests -p 'test_dart_three_year.py' -v
+      - name: Ensure C rubric examples are not shown as verified weaknesses
+        run: python -m unittest discover -s tests -p 'test_c_rubric_echo.py' -v
       - name: Test C document isolation and fresh B result provenance
         run: python -m unittest discover -s tests -p 'test_company_source_isolation.py' -v
       - name: Ensure B module is wired and guest data is not persisted

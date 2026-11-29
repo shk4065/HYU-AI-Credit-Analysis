@@ -49,6 +49,8 @@ def rubric_prompt():
             f"강점 판단 근거 {spec['strength']}; 보완·검증 요인 {spec['caution']}"
         )
     lines += [
+        "주의: 위 보완·검증 요인(caution)은 모든 기업에 적용될 수 있는 심사 예시입니다. 이를 해당 기업의 실제 약점이나 미확인 사실처럼 그대로 복사하지 마세요.",
+        "assessment_details의 caution에는 입력자료에서 확인된 기업별 보완사항만 쓰고 그 근거를 evidence에 제시하세요. 관련 근거가 없으면 '기업별 보완요인 자료에서 확인되지 않음 — 추가 검증 필요'라고 기재하세요.",
         "자료에서 직접 확인된 사실만 강점으로 쓰세요. 출처·금액·날짜가 없으면 지어내지 말고 '자료에서 확인되지 않음'으로 적으세요.",
         "각 평가항목의 assessment_details에는 strength, caution, evidence를 문자열로 제공하세요.",
         "사업 위험은 이미 발생했거나 자료에서 확인되는 부정적 사업·재무상태(손실, 매출 편중, 유동성 부담 등)로 구분하세요.",
@@ -62,6 +64,15 @@ def rubric_prompt():
 
 def _norm(value):
     return re.sub(r"[^가-힣a-z0-9]", "", str(value or "").lower())
+
+
+def is_rubric_caution_echo(category, caution):
+    """Flag a verbatim rubric example, not a company-specific finding."""
+    spec = ASSESSMENT_CRITERIA.get(str(category or ""), {})
+    return bool(
+        spec and _norm(caution)
+        and _norm(caution) == _norm(spec.get("caution"))
+    )
 
 
 def _dict_list(value):
