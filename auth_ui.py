@@ -8,21 +8,35 @@ from auth_client import sign_in, sign_up, get_user_client, request_password_reco
 
 
 AUTH_KEYS = ("auth_access_token", "auth_refresh_token", "auth_user_id", "auth_email")
+# Clear ephemeral company-upload widgets on logout or account switch. The PDF
+# uploader must have an explicit key so that even its in-memory file bytes can
+# be discarded; no saved Supabase records are affected.
+ACCOUNT_INPUT_KEYS = (
+    "company_pdf_uploads", "company_name", "business_type",
+    "established_date", "employee_count", "business_registration_number",
+    "industry_code", "industry_name", "ksic_search",
+    "ksic_verified_selection",
+)
 
 
 def _clear_auth_state():
     """Purge authentication and all data belonging to the previous user."""
     for key in list(st.session_state):
         if (key in AUTH_KEYS
+            or key in ACCOUNT_INPUT_KEYS
+            or key in ("b_fin_candidate_preview",)
             or key in ("company_id", "company_data", "financial_data",
                        "company_analysis_result", "financial_analysis_result",
                        "inspection_results", "access_mode")
             or key.startswith(("review_opinion_", "report_editor_",
-                               "inspection_", "company_", "b_fin_"))):
+                               "inspection_", "company_", "b_fin_",
+                               "c_analysis_source_"))):
             st.session_state.pop(key, None)
     # Remove any client from the legacy cached implementation.
     st.session_state.pop("_supabase_client", None)
     st.session_state.pop("_supabase_client_identity", None)
+    # Never return a newly signed-out account to the previous sign-up/guest view.
+    st.session_state["auth_view"] = "로그인"
 
 
 def render_login():
