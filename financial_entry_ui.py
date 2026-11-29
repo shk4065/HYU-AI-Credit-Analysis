@@ -40,8 +40,15 @@ def _cached_pdf_draft(company_id):
     digest = fingerprint.hexdigest()
     key = "b_fin_" + str(company_id) + "_pdf_draft"
     record = st.session_state.get(key, {})
-    if record.get("fingerprint") != digest:
-        record = {"fingerprint": digest, "draft": extract_financial_draft(documents)}
+    # Recompute drafts from the updated parser even when a Streamlit session
+    # survives a code redeploy with identical PDF documents.
+    extractor_version = 2
+    if record.get("fingerprint") != digest or record.get("extractor_version") != extractor_version:
+        record = {
+            "fingerprint": digest,
+            "extractor_version": extractor_version,
+            "draft": extract_financial_draft(documents),
+        }
         st.session_state[key] = record
     return record["draft"]
 
