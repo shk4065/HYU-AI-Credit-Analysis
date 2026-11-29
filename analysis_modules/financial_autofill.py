@@ -99,56 +99,113 @@ def _unit(lines):
     return None
 
 
+
 def _field_for_line(line):
-    # Find the label using compacted text, but preserve whitespace between
-    # the numeric columns. Collapsing the entire line merges 1,200 2,400.
-    raw = re.sub(r"^\s*(?:(?:[IVXⅠⅡⅢⅣⅤⅥ]+|\d+)[.)]\s*)", "", line).lstrip(" .:")
-    text = _compact(raw)
+    """Identify a statement account label even when note references follow it.
+
+    Text extraction often yields "유 동 자 산   주석 5   123  100".
+    We use compact text to identify the label but preserve numeric whitespace.
+    """
+    raw = re.sub(
+        r"^\s*(?:(?:[IVXⅠⅡⅢⅣⅤⅥ]+|\d+|[가-힣])[.)]\s*)",
+        "", line
+    ).lstrip(" .:")
+    compact = _compact(raw)
     for field, labels in _LABELS.items():
         for label in labels:
-            if text.startswith(label):
-                remainder = text[len(label):]
-                if remainder and remainder[0] not in "0123456789()-:,.":
-                    continue
-                count = 0
-                for i, character in enumerate(raw):
-                    if not character.isspace():
-                        count += 1
-                    if count == len(label):
-                        return field, raw[i + 1:]
+            if not compact.startswith(label):
+                continue
+            count = 0
+            for i, character in enumerate(raw):
+                if not character.isspace():
+                    count += 1
+                if count == len(label):
+                    remainder = raw[i + 1:].lstrip(" \t:：.")
+                    # Never match '매출' as a prefix of '매출원가', and do
+                    # not consume narrative phrases as financial rows.
+                    if remainder and not (
+                        remainder[0] in "0123456789()-−"
+                        or remainder.startswith(("주석", "註", "Note", "note"))
+                    ):
+                        continue
+                    return field, remainder
     return None, None
 
 
-def _parse_amounts(raw):
-    """Preserve raw strings; commas and parentheses are validated downstream."""
-    raw = raw.strip()
-    if not raw or not _ALLOWED_AMOUNT_LINE.fullmatch(raw):
+_AMOUNT_TOKEN = re.compile(
+    r"(?:\(\s*-?\d[\d,]*(?:\.\d+)?\s*\)|-?\d[\d,]*(?:\.\d+)?)"
+)
+_PLAIN_NUMERIC = re.compile(r"[\s()\d,.\-]+")
+_NOTE_NUMBER = r"\d{1,2}(?:\s*,\s*\d{1,2}){0,3}"
+_NOTE_EXPR = rf"(?:\(?주석\s*\(?{_NOTE_NUMBER}\)?\)?|\(?(?:Note|note)\s*\(?{_NOTE_NUMBER}\)?\)?)"
+_NOTE_ONLY = re.compile(rf"^\s*{_NOTE_EXPR}\s*$")
+# Require a whitespace separator after the reference; never swallow columns.
+_NOTE_PREFIX = re.compile(rf"^\s*{_NOTE_EXPR}(?=\s|$)\s*")
+
+
+def _amount_tokens(raw):
+    """Return amount candidates only when the whole tail is numeric.
+
+    Ignore an explicit note reference, never ignore arbitrary text or an
+    uncertain third-year amount. No value/zero is inferred from blanks/dashes.
+    """
+    raw = raw.strip().replace("−", "-")
+    raw = _NOTE_PREFIX.sub("", raw, count=1).strip()
+    if not raw or not _PLAIN_NUMERIC.fullmatch(raw):
         return []
-    amounts = _NUMBER.findall(raw)
-    if len(amounts) == 2:
-        return amounts
-    # One preceding footnote number, followed by two values.
-    if len(amounts) == 3 and re.fullmatch(r"\d{1,2}", amounts[0]):
-        return amounts[1:]
+    numbers = _AMOUNT_TOKEN.findall(raw)
+    # Ensure tokens cover the original string without textual residue.
+    residue = _AMOUNT_TOKEN.sub("", raw)
+    if residue.strip(" \t,"):
+        return []
+    if len(numbers) == 2:
+        return numbers
+    # A short standalone note number followed by two statement columns.
+    if len(numbers) == 3 and re.fullmatch(r"\d{1,2}", numbers[0]):
+        return numbers[1:]
     return []
 
 
 def _row_amounts(lines, index, remainder):
-    """Read inline columns or a few numeric-only lines that follow a label."""
-    inline = _parse_amounts(remainder)
+    """Read two year columns in the same line or separated text blocks.
+
+    Skip at most one explicit footnote line, stop before the next account,
+    and refuse 4+ numeric values rather than guessing column positions.
+    """
+    inline = _amount_tokens(remainder)
     if inline:
         return inline
+
+    raw = remainder.strip()
+    if raw and not (
+        _PLAIN_NUMERIC.fullmatch(raw)
+        or _NOTE_ONLY.fullmatch(raw)
+        or _NOTE_PREFIX.match(raw) and _PLAIN_NUMERIC.fullmatch(
+            _NOTE_PREFIX.sub("", raw, count=1)
+        )
+    ):
+        return []
+
     tokens = []
-    if remainder.strip() and _ALLOWED_AMOUNT_LINE.fullmatch(remainder):
-        tokens.extend(_NUMBER.findall(remainder))
-    for next_line in lines[index + 1:index + 7]:
+    if raw and _NOTE_PREFIX.match(raw):
+        raw = _NOTE_PREFIX.sub("", raw, count=1)
+    if raw and _PLAIN_NUMERIC.fullmatch(raw):
+        tokens.extend(_AMOUNT_TOKEN.findall(raw))
+
+    skip_note = 0
+    for next_line in lines[index + 1:index + 11]:
         line = next_line.strip()
         if not line:
             continue
-        if not _ALLOWED_AMOUNT_LINE.fullmatch(line):
+        if _NOTE_ONLY.fullmatch(line) and skip_note == 0:
+            skip_note += 1
+            continue
+        if not _PLAIN_NUMERIC.fullmatch(line):
             break
-        tokens.extend(_NUMBER.findall(line))
+        tokens.extend(_AMOUNT_TOKEN.findall(line))
         if len(tokens) > 3:
+            return []
+        if len(tokens) == 3:
             break
     if len(tokens) == 2:
         return tokens
@@ -158,7 +215,7 @@ def _row_amounts(lines, index, remainder):
 
 
 
-def _read_statement_rows(lines, kind, years, source, heading_index=0):
+def _read_statement_rows(lines, kind, years, source, heading_index=0, diagnostic=None):
     expected = (
         {"total_liabilities", "total_equity", "current_assets", "current_liabilities"}
         if kind == "balance" else {"revenue", "operating_profit"}
@@ -174,8 +231,13 @@ def _read_statement_rows(lines, kind, years, source, heading_index=0):
         field, remainder = _field_for_line(line)
         if field not in expected:
             continue
+        if diagnostic is not None:
+            diagnostic["label_rows"] += 1
+            diagnostic["labels_by_field"][field] += 1
         values = _row_amounts(lines, i, remainder)
         if not values:
+            if diagnostic is not None:
+                diagnostic["unparsed_label_rows"] += 1
             continue
         by_year = dict(zip(years, values))
         result.append({
@@ -200,7 +262,8 @@ def extract_financial_draft(documents):
     diagnostic = {
         "documents": 0, "pages": 0, "nonempty_pages": 0,
         "keyword_pages": 0, "statement_pages": 0, "eligible_pages": 0,
-        "matched_rows": 0,
+        "matched_rows": 0, "label_rows": 0, "unparsed_label_rows": 0,
+        "labels_by_field": {field: 0 for field, _ in METRIC_FIELDS},
     }
     for document in (documents or []):
         if not isinstance(document, dict):
@@ -236,7 +299,9 @@ def extract_financial_draft(documents):
                 continue
             diagnostic["eligible_pages"] += 1
             group_key = (min(years), max(years), basis, unit)
-            rows = _read_statement_rows(lines, kind, years, (name, page), heading_index)
+            rows = _read_statement_rows(
+                lines, kind, years, (name, page), heading_index, diagnostic
+            )
             diagnostic["matched_rows"] += len(rows)
             for row in rows:
                 group = grouped.setdefault(group_key, {})

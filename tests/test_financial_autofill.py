@@ -246,5 +246,115 @@ class FinancialAutofillTests(unittest.TestCase):
         self.assertIn("금액 열", draft["warnings"][0])
 
 
+    def test_dart_inline_note_reference_and_spaced_labels(self):
+        text = """
+--- statement.pdf 10페이지 ---
+연 결 재 무 상 태 표
+제 30 기 2025년 12월 31일 현재
+제 29 기 2024년 12월 31일 현재
+(단위 : 천원)
+Ⅰ. 유 동 자 산 주석 5 1,500,000 1,200,000
+Ⅱ. 유 동 부 채 (주석 4, 8) 300,000 280,000
+부채총계 (주석 12) 2,000,000 1,800,000
+자본총계 1,000,000 900,000
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["current_assets"], {
+            "previous": "1,200,000", "current": "1,500,000"
+        })
+        self.assertEqual(draft["values"]["current_liabilities"], {
+            "previous": "280,000", "current": "300,000"
+        })
+        self.assertEqual(draft["values"]["total_liabilities"], {
+            "previous": "1,800,000", "current": "2,000,000"
+        })
+        self.assertEqual(draft["diagnostic"]["label_rows"], 4)
+        self.assertEqual(draft["diagnostic"]["unparsed_label_rows"], 0)
+
+    def test_dart_note_references_on_separate_lines(self):
+        text = """
+--- statement.pdf 20페이지 ---
+연결재무상태표
+2025년 12월 31일 현재
+2024년 12월 31일 현재
+단위: 원
+유동자산
+(주석 5)
+12,340,000
+10,230,000
+유동부채
+주석(7)
+900,000
+800,000
+자본총계
+800,000
+700,000
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["current_assets"], {
+            "previous": "10,230,000", "current": "12,340,000"
+        })
+        self.assertEqual(draft["values"]["current_liabilities"], {
+            "previous": "800,000", "current": "900,000"
+        })
+
+    def test_label_detected_but_amount_format_failed_diagnostics(self):
+        text = """
+--- statement.pdf 5페이지 ---
+연결포괄손익계산서
+2025년 12월 31일
+2024년 12월 31일
+단위 : 천원
+매출액 주석 10 연결 조정으로 재기재됨
+영업이익 주석 3 상세내역 참조
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+        self.assertEqual(draft["diagnostic"]["eligible_pages"], 1)
+        self.assertEqual(draft["diagnostic"]["label_rows"], 2)
+        self.assertEqual(draft["diagnostic"]["unparsed_label_rows"], 2)
+        self.assertEqual(draft["diagnostic"]["matched_rows"], 0)
+
+    def test_no_unrelated_revenue_lines_misidentified(self):
+        text = """
+--- statement.pdf 11페이지 ---
+연결포괄손익계산서
+2025년 12월 31일
+2024년 12월 31일
+단위: 원
+매출원가 900,000 800,000
+매출채권 700,000 600,000
+매출총이익 500,000 400,000
+영업이익률 4 3
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+        self.assertEqual(draft["diagnostic"]["label_rows"], 0)
+
+    def test_uncertain_four_column_line_does_not_prefill(self):
+        text = """
+--- statement.pdf 4페이지 ---
+연결손익계산서
+2025년 2024년
+(단위 : 원)
+매출액 3 4 1000 800
+영업이익 2 5 100 80
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertFalse(draft["values"])
+        self.assertEqual(draft["diagnostic"]["unparsed_label_rows"], 2)
+
+    def test_ambiguous_parenthesized_amount_not_treated_as_footnote(self):
+        text = """
+--- statement.pdf 5페이지 ---
+연결손익계산서
+2025년 2024년
+단위: 원
+영업이익 (3) 100 200
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertNotIn("operating_profit", draft["values"])
+
+
 if __name__ == "__main__":
     unittest.main()
