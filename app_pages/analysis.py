@@ -5,6 +5,7 @@ import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
 from analysis_modules.c_review import ASSESSMENT_CRITERIA
+from analysis_modules.company_source import document_names, company_source_text, source_fingerprint
 # Streamlit pulls GitHub updates without always restarting its Python process.
 # Explicitly refresh these pure modules to avoid using stale imported functions.
 import importlib
@@ -176,10 +177,39 @@ st.subheader("③ 기업 사업 분석 결과")
 st.caption("업로드한 PDF에서 추출한 텍스트를 C 담당자의 기업분석 모듈로 분석합니다.")
 
 documents = company_data.get("documents", [])
-source_text = "\n\n".join(
-    f"자료명: {doc.get('file_name', '이름 없음')}\n{doc.get('text', '')}"
-    for doc in documents if doc.get("text", "").strip()
+source_names = document_names(documents)
+financial_pdf = st.session_state.get(f"b_fin_{company_id}_source_file")
+if len(source_names) == 1:
+    c_source_file = source_names[0]
+elif len(source_names) > 1:
+    options = ["기업분석 원본 PDF를 선택해 주세요"] + source_names
+    c_source_file = st.selectbox(
+        "C팀 기업분석 원본 PDF (서로 다른 기업 자료 혼합 방지)",
+        options,
+        index=options.index(financial_pdf) if financial_pdf in options else 0,
+        key=f"c_analysis_source_{company_id}",
+    )
+    if c_source_file == options[0]:
+        c_source_file = None
+else:
+    c_source_file = None
+
+source_text = company_source_text(documents, c_source_file)
+source_hash = source_fingerprint(c_source_file, source_text) if source_text else None
+source_matches_b = not (
+    financial_result and financial_pdf and c_source_file
+    and financial_pdf != c_source_file
 )
+if len(source_names) > 1 and not c_source_file:
+    st.warning("서로 다른 기업의 자료가 섞이지 않도록 기업분석 원본 PDF를 먼저 선택해 주세요.")
+if not source_matches_b:
+    st.error(
+        "C팀 분석 원본이 B팀 재무분석에서 선택한 PDF와 다릅니다. "
+        "B팀과 동일한 원본을 선택한 뒤 분석해야 두 기업의 자료가 섞이지 않습니다."
+    )
+if c_source_file:
+    st.caption(f"C팀 분석에 전달할 원본: {c_source_file} (이 문서의 내용만 전달)")
+
 
 gemini_key, gemini_model = _gemini_settings()
 api_key_configured = bool(gemini_key)
@@ -225,17 +255,33 @@ financial_hash = hashlib.sha256(
     json.dumps(financial_result if isinstance(financial_result, dict) else {},
                sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
 ).hexdigest()
-if company_result and financial_result and (
-    company_result.get("financial_context_fingerprint") != financial_hash
-):
-    st.warning("현재 재무분석 결과와 기존 기업분석 결과의 연계 여부가 확인되지 않습니다. "
-               "새 재무 수치를 C 분석에 반영하려면 아래 '기존 결과 무시하고 다시 분석'을 선택해 주세요. "
-               "재분석을 누르기 전에는 저장된 기존 결과를 유지합니다.")
-st.caption("저장된 기업분석 결과가 있으면 기본적으로 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
+previous_source_is_verified = bool(
+    company_result and source_hash
+    and company_result.get("source_text_fingerprint") == source_hash
+    and company_result.get("source_document_name") == c_source_file
+)
+previous_financial_is_verified = bool(
+    company_result and
+    company_result.get("financial_context_fingerprint") == financial_hash
+)
+cached_result_current = previous_source_is_verified and previous_financial_is_verified
+if company_result and not cached_result_current:
+    st.warning(
+        "기존 C팀 분석 결과는 현재 선택한 PDF 또는 최신 B 재무결과를 "
+        "반영했는지 확인되지 않습니다. 새 수치를 반영하려면 "
+        "'기존 결과 무시하고 다시 분석'을 체크해 주세요. 기존 결과는 유지됩니다."
+    )
+st.caption("검증된 동일 원본·동일 재무결과만 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
 force_analysis = st.checkbox("기존 결과 무시하고 다시 분석 (Gemini 토큰 사용 가능)", value=False)
-if st.button("기업분석 실행", type="primary", disabled=not bool(source_text.strip()) and (not company_result or force_analysis)):
-    if company_result and not force_analysis:
-        st.info("기존 기업분석 결과를 재사용했습니다. Gemini API를 호출하지 않았습니다.")
+can_run_c = bool(source_text.strip()) and source_matches_b
+if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
+    if company_result and not cached_result_current and not force_analysis:
+        st.warning(
+            "기존 분석 결과의 자료·재무 연결이 불명확합니다. "
+            "'기존 결과 무시하고 다시 분석'을 선택해 새 결과를 작성해 주세요."
+        )
+    elif company_result and not force_analysis:
+        st.info("동일 문서·동일 재무결과로 확인된 C팀 분석 결과를 재사용했습니다. Gemini API를 호출하지 않았습니다.")
     else:
         try:
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
@@ -246,6 +292,8 @@ if st.button("기업분석 실행", type="primary", disabled=not bool(source_tex
             result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
             if result.get("status") == "success":
                 result["financial_context_fingerprint"] = financial_hash
+                result["source_text_fingerprint"] = source_hash
+                result["source_document_name"] = c_source_file
                 if result.get("analysis_mode") == "gemini":
                     st.session_state["company_analysis_result"] = result
                     company_result = result
@@ -265,7 +313,7 @@ if st.button("기업분석 실행", type="primary", disabled=not bool(source_tex
             st.exception(e)
     
 if not source_text.strip():
-    st.info("분석하려면 먼저 업로드 화면에서 PDF를 업로드하고 '기업정보 및 자료 저장'을 눌러 주세요.")
+    st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
 
 # 결과 출력
 company_result = st.session_state.get("company_analysis_result", company_result)
