@@ -52,11 +52,12 @@ def _statement(lines):
     top = [_compact(line) for line in lines[:16]]
     if any("목차" in line or "....." in line or "····" in line for line in top[:8]):
         return None
-    for line in top:
-        # '주석' pages may repeat a statement name in the table of contents.
+    for line in top[:12]:
+        # A footnote-section title before the statement title ends the scan.
+        # In a real statement, the column heading '주석' may appear *after*
+        # '연결재무상태표' and must not suppress the entire financial page.
         if re.fullmatch(r"(?:연결재무제표)?(?:에대한)?주석", line):
             return None
-    for line in top[:12]:
         title = _ROW_PREFIX.sub("", line)
         for name, kind, basis in _STATEMENTS:
             if title == name or title.startswith(name + "(단위"):
