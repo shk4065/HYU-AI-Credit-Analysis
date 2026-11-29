@@ -9,6 +9,7 @@ import json
 
 import streamlit as st
 
+FINANCIAL_UI_VERSION = "2026-11-29-geometry-v4"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
