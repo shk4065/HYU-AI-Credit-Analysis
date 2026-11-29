@@ -2,7 +2,7 @@
 
 ### 🚀 [웹앱 바로 체험하기 — 클릭해서 실행](https://hyu-ai-credit-analysis.streamlit.app/)
 
-**회원가입 없이 게스트 체험 가능** · [처음 사용해 보기](#-처음-사용해-보기) · [프로젝트 개발 현황](docs/PROGRESS.md)
+**회원가입 없이 게스트 체험 가능** · [처음 사용해 보기](#-처음-사용해-보기) · [프로젝트 개발 현황](docs/PROGRESS.md) · [체험 후 만족도 설문](https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform)
 
 **사업계획서와 재무자료를 업로드하면, 기업분석부터 현장실사 준비와 검토보고서 초안까지 이어지는 웹 애플리케이션**
 
@@ -27,6 +27,8 @@
   <img alt="Database" src="https://img.shields.io/badge/Backend-Supabase-3ECF8E">
   <img alt="AI" src="https://img.shields.io/badge/AI-Gemini-4285F4">
 </p>
+
+**⭐ 프로젝트가 유용하셨나요?** GitHub 오른쪽 위의 **Star**로 관심을 표시해 주실 수 있습니다. 사용 후 불편한 점은 [3분 만족도 설문](https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform) 또는 [GitHub 피드백](https://github.com/shk4065/HYU-AI-Credit-Analysis/issues/new/choose)으로 알려주세요. 설문 참여와 Star는 모두 선택사항입니다.
 
 > **미리 알아두세요:** 본 프로젝트는 교육 목적의 프로토타입이며 신용보증기금의 공식 서비스가 아닙니다. AI 결과는 참고용 초안입니다. **신용등급, 보증 승인·거절 또는 보증한도를 자동 산정하지 않습니다.** 실제 고객사의 비공개 자료·개인정보는 허가 없이 업로드하지 마세요.
 
