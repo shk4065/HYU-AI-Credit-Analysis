@@ -5,10 +5,9 @@ counts require a dated DART "직원 등 현황" table and validate its sum row.
 The PDF filename/cover must identify the selected company to prevent
 cross-company autofills. No value is treated as independently verified.
 """
-from datetime import date
 import re
 
-from analysis_modules.employee_latest import EMPLOYEE_HEADING, REFERENCE_DATE
+from analysis_modules.staff_table_extractor import dated_staff_rows
 
 
 _COVER_COMPANY = re.compile(
@@ -49,49 +48,8 @@ def company_identity_matches(pdf_text, pdf_filename, expected_company):
     return bool(expected in filename)
 
 
-def _dated_staff_rows(pdf_text):
-    rows = []
-    for heading in EMPLOYEE_HEADING.finditer(pdf_text or ""):
-        section = pdf_text[heading.end():heading.end() + 7000]
-        reference = REFERENCE_DATE.search(section[:1300])
-        if not reference:
-            continue
-        try:
-            asof = date(*(int(v) for v in reference.groups())).isoformat()
-        except ValueError:
-            continue
-
-        # Restrict number extraction to this table, not the following
-        # remuneration/childcare sections on the same PDF page.
-        after_header = section[reference.end():]
-        next_heading = _SECTION_END.search(after_header)
-        if next_heading and next_heading.start() > 100:
-            after_header = after_header[:next_heading.start()]
-
-        counts = set()
-        for match in _STAFF_TOTAL.finditer(after_header[:5400]):
-            tenure = _AVG_TENURE.search(match.group(1))
-            if not tenure:
-                continue
-            before_average = match.group(1)[:tenure.start()]
-            nums = [int(n.replace(",", "")) for n in re.findall(
-                r"\d[\d,]*", before_average
-            )]
-            if len(nums) < 3:
-                continue
-            regular, total = nums[0], nums[-1]
-            if (1 <= regular <= total <= 1_000_000
-                    and total - regular in nums[1:-1]):
-                counts.add(total)
-        if len(counts) == 1:
-            rows.append((asof, next(iter(counts))))
-        elif len(counts) > 1:
-            rows.append((asof, None))
-        else:
-            # A dated staff heading with unreadable totals must not be
-            # silently replaced by an older or unrelated headcount.
-            rows.append((asof, None))
-    return rows
+# Shared parser supports the real multiline PyMuPDF text layout.
+_dated_staff_rows = dated_staff_rows
 
 
 def extract_pdf_profile_suggestions(pdf_text, pdf_filename, expected_company):
