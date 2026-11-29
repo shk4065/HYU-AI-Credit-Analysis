@@ -199,30 +199,27 @@ def extract_company_profile(text):
         r"업\s*종[ \t]*[:：][ \t]*([^\n]+)",
         r"사업분야[ \t]*[:：][ \t]*([^\n]+)",
         r"주요\s*사업의\s*내용[ \t]*[:：][ \t]*([^\n]+)",
-        r"당사는[ \t]*([^\n]{5,120}?)\s*등을?\s*(?:주요\s*사업으로|주력으로)\s*영위",
+        r"당사는[ \t]*([^\n]{5,100}?)\s*등을?\s*(?:주요\s*사업으로|주력으로)\s*영위",
     ])
 
-    # '주요사업의 내용' 섹션 전체(다음 소제목 전까지 최대 1200자)에서 업종 후보 추출
+    # '주요사업의 내용' 섹션에서 서술형 문장 앞부분 대신 핵심 사업분야만 정제 추출
     if not industry:
         main_biz = re.search(
-            r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용([\s\S]{0,1200}?)(?=\n[ \t]*[가-힣]\.[ \t]*|\Z)",
+            r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용([\s\S]{0,1500}?)(?=\n[ \t]*[가-힣]\.[ \t]*|\Z)",
             overview_head,
         )
         biz_block = main_biz.group(1) if main_biz else ""
-        if biz_block:
-            # 짧은 품목 나열 줄이나 '... 영위하고 있습니다' 앞구절 추출
-            m_biz = re.search(
-                r"([^\n.]{4,90}?)\s*(?:등의?\s*)?(?:개발[,·\s]*제조|제조[,·\s]*판매|개발\s*및\s*공급|개발\s*및\s*제조)[^\n.]{0,40}?(?:영위|주업으로)",
-                biz_block,
-            )
-            if m_biz:
-                industry = m_biz.group(0).strip()
+        # "당사의 주요 사업부문은 A, B 및 C로..." 패턴 처리
+        m_dept = re.search(
+            r"주요\s*사업부문은\s*([^\n.]{4,80}?)(?:으로|로|이며|이고)",
+            biz_block,
+        )
+        if m_dept:
+            items = m_dept.group(1).strip()
+            if re.search(r"로봇", items):
+                industry = f"산업용 로봇 제조업 ({items})"
             else:
-                for line in biz_block.splitlines():
-                    clean_line = line.strip(" -•·\t")
-                    if 8 <= len(clean_line) <= 65 and not re.search(r"상세한\s*내용|사업의\s*내용을\s*참조|단위\s*:", clean_line):
-                        industry = clean_line
-                        break
+                industry = f"{items} 개발 및 제조업"
 
     # 'II. 사업의 내용' 본문 또는 'I. 회사의 개요'에서 도메인 근거 기반 업종 보완
     if not industry:
@@ -252,10 +249,10 @@ def extract_company_profile(text):
     if industry and re.search(r"병원\s*/\s*약국|병원\s*및\s*약국|병원[·ㆍ]약국", industry):
         if re.search(r"자동화\s*시스템", industry) and re.search(r"소프트웨", industry):
             industry = "병원·약국 자동화 시스템 및 관련 소프트웨어 개발·제조업"
-    # '전문기업으로 ...' 등 서술형 문장은 업종으로 저장하지 않습니다.
-    if industry and re.search(r"전문기업|회사로서|기업으로서|당사는|당사는\s", industry):
+    # 서술형 문장 조각이 업종 필드에 들어가는 것을 방지합니다.
+    if industry and re.search(r"전문기업|회사로서|기업으로서|당사는|의\s*주요\s*사업부문은", industry):
         industry = ""
-    if industry and (len(industry) > 65 or industry.endswith(("소프트웨", "개발,", "생산하는"))):
+    if industry and (len(industry) > 65 or industry.endswith(("소프트웨", "개발,", "생산하는", "은", "는", "이", "가"))):
         industry = ""
 
     # 최대주주(예: 삼성전자) 설립일이 오추출되지 않도록 I. 회사의 개요 본문만 탐색합니다.
@@ -440,8 +437,17 @@ def recommend_ksic(description, entries, limit=5):
     """공식 목록 내에서만 후보를 검색합니다. 분류 확정은 담당자가 수행합니다."""
     if not description or not entries:
         return []
-    words = set(re.findall(r"[가-힣A-Za-z]{2,}", description.lower()))
-    ignored = {"관련", "사업", "기업", "전문", "주요", "제품", "서비스", "개발", "공급", "및", "하는"}
+    # 괄호와 조사(은/는/이/가/을/를/으로/로)를 제거해 핵심 어근 추출
+    cleaned = re.sub(r"[()·,]", " ", description.lower())
+    raw_words = re.findall(r"[가-힣a-z]{2,}", cleaned)
+    words = set()
+    for w in raw_words:
+        stripped = re.sub(r"(?:으로|에서|까지|부터|은|는|이|가|을|를|의|와|과|로|등)$", "", w)
+        if len(stripped) >= 2:
+            words.add(stripped)
+        if "로봇" in w:
+            words.add("로봇")
+    ignored = {"관련", "사업", "기업", "전문", "주요", "제품", "서비스", "개발", "공급", "제조업", "하는"}
     words -= ignored
     ranked = []
     for code, name in entries:
