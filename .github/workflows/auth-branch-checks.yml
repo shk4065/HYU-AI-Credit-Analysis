@@ -51,6 +51,8 @@ jobs:
           PY
       - name: Test B financial calculations and validation
         run: python -m unittest discover -s tests -p 'test_financial_integration.py' -v
+      - name: Test PDF financial-statement autofill safety and B ratio handoff
+        run: python -m unittest discover -s tests -p 'test_financial_autofill.py' -v
       - name: Ensure B module is wired and guest data is not persisted
         run: |
           python - <<'PY'
