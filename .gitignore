@@ -180,3 +180,27 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 .streamlit/secrets.toml
+
+# Security: prevent accidental commits of operational credentials and customer uploads.
+# These protections only apply to NEW untracked files, not committed history.
+.env.*
+!.env.example
+!.env.sample
+.streamlit/secrets*.toml
+.streamlit/*secret*
+*.pem
+*.p12
+*.pfx
+*.key
+credentials.json
+service-account*.json
+service_account*.json
+**/credentials.json
+**/service-account*.json
+**/service_account*.json
+uploads/
+private/
+customer_uploads/
+exports/
+*.sqlite
+*.sqlite3
