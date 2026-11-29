@@ -6,10 +6,11 @@ and never calculates ratios until the user checks the source and submits.
 from datetime import date
 import hashlib
 import json
+import re
 
 import streamlit as st
 
-FINANCIAL_UI_VERSION = "2026-11-29-geometry-v4"
+FINANCIAL_UI_VERSION = "2026-11-29-dart-three-year-v5"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
@@ -24,11 +25,17 @@ def _display_amount(record, key):
     return "" if value is None else str(value)
 
 
-def _cached_pdf_draft(company_id):
+def _cached_pdf_draft(company_id, selected_file=None):
     company = st.session_state.get("company_data") or {}
     if str(company.get("company_id")) != str(company_id):
         return None
     documents = company.get("documents") or []
+    if selected_file:
+        documents = [
+            document for document in documents
+            if isinstance(document, dict)
+            and document.get("file_name") == selected_file
+        ]
     if not documents:
         return None
     fingerprint = hashlib.sha256()
@@ -50,7 +57,7 @@ def _cached_pdf_draft(company_id):
     record = st.session_state.get(key, {})
     # Recompute drafts from the updated parser even when a Streamlit session
     # survives a code redeploy with identical PDF documents.
-    extractor_version = 4
+    extractor_version = 5
     if record.get("fingerprint") != digest or record.get("extractor_version") != extractor_version:
         record = {
             "fingerprint": digest,
@@ -95,7 +102,44 @@ def render_financial_entry(company_id, company_name):
     records_by_year = {
         row.get("year"): row for row in records if isinstance(row, dict)
     }
-    draft = _cached_pdf_draft(company_id)
+    # Different PDFs may belong to different legal entities. Never combine
+    # financial values from several companies into a single B report.
+    company = st.session_state.get("company_data") or {}
+    files = list(dict.fromkeys(
+        str(d.get("file_name"))
+        for d in company.get("documents", [])
+        if isinstance(d, dict) and d.get("file_name")
+    ))
+    source_file = files[0] if len(files) == 1 else None
+    if len(files) > 1:
+        cleaned_name = re.sub(
+            r"[^0-9a-z가-힣]", "",
+            re.sub(r"주식회사|\\(주\\)|㈜", "", str(company_name), flags=re.I).lower()
+        )
+        matches = [
+            file for file in files
+            if cleaned_name and cleaned_name in re.sub(
+                r"[^0-9a-z가-힣]", "", file.lower()
+            )
+        ]
+        options = ["재무제표 PDF를 선택해 주세요"] + files
+        source_file = st.selectbox(
+            "재무분석 원본 PDF (서로 다른 기업의 재무 수치를 혼합하지 않습니다)",
+            options, index=options.index(matches[0]) if len(matches) == 1 else 0,
+            key=f"b_fin_{scope}_source_file",
+        )
+        if source_file == options[0]:
+            source_file = None
+        last_key = f"b_fin_{scope}_last_source"
+        if last_key in st.session_state and st.session_state[last_key] != source_file:
+            # Discard only unconfirmed form widgets, not saved calculations.
+            for widget_key in list(st.session_state):
+                if widget_key.startswith((f"b_fin_{scope}_prev_", f"b_fin_{scope}_curr_")):
+                    st.session_state.pop(widget_key, None)
+            for suffix in ("previous_year", "current_year", "unit", "confirmed"):
+                st.session_state.pop(f"b_fin_{scope}_{suffix}", None)
+        st.session_state[last_key] = source_file
+    draft = _cached_pdf_draft(company_id, source_file) if source_file else None
     existing_result = st.session_state.get("financial_analysis_result") or {}
     today = date.today().year
     # Never silently overwrite a reviewer-confirmed result with a new PDF.
@@ -135,7 +179,10 @@ def render_financial_entry(company_id, company_name):
         elif draft:
             st.info("해당 PDF에서 자동 입력 가능한 2개년 재무 수치를 찾지 못했습니다. 아래에 원본 금액을 직접 입력할 수 있습니다.")
         else:
-            st.info("업로드한 PDF가 없습니다. 기업자료 업로드 화면에서 PDF를 등록해 주세요.")
+            st.info(
+                "재무분석에 사용할 PDF를 선택해 주세요."
+                if files else "기업자료 업로드 화면에서 PDF를 등록해 주세요."
+            )
 
         if draft:
             for warning in draft.get("warnings", []):
@@ -174,6 +221,10 @@ def render_financial_entry(company_id, company_name):
                 st.write(
                     f"실제 PDF 표 좌표 확인 페이지: {diagnostic.get('geometry_pages_checked', 0)}개 · "
                     f"좌표 기반 연도별 금액 후보: {diagnostic.get('geometry_rows', 0)}건"
+                )
+                st.write(
+                    f"3개년 DART 재무제표에서 최신 2개년 추출: "
+                    f"{diagnostic.get('dart_three_year_rows', 0)}건"
                 )
                 if diagnostic.get("geometry_pages_checked", 0) == 0:
                     st.info(
