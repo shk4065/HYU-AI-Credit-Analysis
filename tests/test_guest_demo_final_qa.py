@@ -68,7 +68,9 @@ class GuestDemoGuardTests(unittest.TestCase):
 
     def test_app_uses_nonprivileged_authenticated_client(self):
         client = read("supabase_client.py")
-        self.assertIn("get_user_client", client)
+        self.assertIn("get_current_user_client", client)
+        self.assertIn("if user_client is None:", client)
+        self.assertIn('raise PermissionError(', client)
         self.assertNotIn('service_role_key', client)
 
 
