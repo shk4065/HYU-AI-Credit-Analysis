@@ -136,12 +136,11 @@ _AMOUNT_TOKEN = re.compile(
     r"(?:\(\s*-?\d[\d,]*(?:\.\d+)?\s*\)|-?\d[\d,]*(?:\.\d+)?)"
 )
 _PLAIN_NUMERIC = re.compile(r"[\s()\d,.\-]+")
-_NOTE_ONLY = re.compile(
-    r"^\s*(?:(?:\(?주석\s*[\d,\s]+\)?)|(?:\(?(?:Note|note)\s*[\d,\s]+\)?))\s*$"
-)
-_NOTE_PREFIX = re.compile(
-    r"^\s*(?:\(?주석\s*[\d,\s]+\)?|\(?(?:Note|note)\s*[\d,\s]+\)?)\s*"
-)
+_NOTE_NUMBER = r"\d{1,2}(?:\s*,\s*\d{1,2}){0,3}"
+_NOTE_EXPR = rf"(?:\(?주석\s*{_NOTE_NUMBER}\)?|\(?(?:Note|note)\s*{_NOTE_NUMBER}\)?)"
+_NOTE_ONLY = re.compile(rf"^\s*{_NOTE_EXPR}\s*$")
+# Require a whitespace separator after the reference; never swallow columns.
+_NOTE_PREFIX = re.compile(rf"^\s*{_NOTE_EXPR}(?=\s|$)\s*")
 
 
 def _amount_tokens(raw):
