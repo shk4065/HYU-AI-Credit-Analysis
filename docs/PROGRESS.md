@@ -492,3 +492,27 @@
 - Social Preview용 홍보 배너 시안 생성. 실제 GitHub 저장소의 About/Topics/Homepage 설정, 프로필 저장소 고정 및 Social Preview 업로드는 관리자 웹 UI 작업이어서 수행 완료로 주장하지 않음.
 - 외부 커뮤니티 게시, 외부 사용자 수, Star 증가, Google Forms 응답 수는 미검증. 설문 결과는 추후 별도 사용자 피드백 결과와 이 통합 진행현황에만 반영하며 **B 개인 업무일지에 설문 결과를 기재하지 않음**.
 - 이번 작업에서 기존 앱 실행 코드, Supabase DB, B/C 개인 업무일지 및 기업 분석자료 변경 없음.
+
+
+---
+
+## 2026-11-29 — A 최종 공개·보안·설문·홍보 통합 업데이트
+
+**기록 범위:** 이 절은 A가 수행한 코드·문서 통합 작업과 사용자가 직접 수행·확인한 GitHub 설정을 팀 공동 진행 현황에서 볼 수 있도록 정리한 것임. B/C 개인의 신규 개발·실제 외부 홍보 실적으로 오인하지 않음.
+
+| 분야 | 완료 여부 | 실행 결과와 확인 근거 | 잔여 확인 |
+| --- | --- | --- | --- |
+| GitHub Public 공개 | **완료(사용자 직접 전환)** | 저장소 GitHub API에서 `public` 확인, 교수님·외부 방문자에게 README와 코드 공개 | 없음 |
+| 공개 전 비밀키 예방 | **자동검사 구축** | `.gitignore` 규칙 강화·`scripts/check_public_secrets.py` 작성·Actions 연결. `main` 이력 156개 변경 내용에 대표 비밀키 패턴 0건(빈 diff 4건 등 한계 기록) | 다른 브랜치/로그·운영 관리 설정은 별도 |
+| README 체험 접근성 | **완료** | 제목 직후 웹앱 실행 링크, 게스트 체험 안내·설문·Issue·자발적 Star 안내 | 사용성은 추후 실제 외부 피드백 |
+| Google Forms 설문 | **연동 완료** | `main.py` 사이드바 하단 + `app_pages/report.py` 보고서 출력 하단에 설문 링크. 사용자 배포 앱 실제 동작 확인 | 응답 건수/평균 평가는 미확인 |
+| 설문 추가 후 회귀 오류 | **수정·CI 통과** | 새 `st.link_button`을 기존 fake Streamlit 테스트가 모킹하지 않아 최초 Actions 실패 → `tests/test_report_warning_page_execution.py` 보완 후 CI 성공 | 없음(해당 테스트 기준) |
+| 홍보 글 4종 | **준비 완료** | [디스콰이엇·GeekNews·에브리타임·지인용 원고](SHARE_KIT.md) 생성 | 게시물 실제 URL은 미확인 |
+| GitHub About | **설정 완료(사용자)** | Description, Homepage(`https://hyu-ai-credit-analysis.streamlit.app/`), 총 **14개 Topics** 실조회 | 없음 |
+| Social Preview | **등록 완료(사용자 확인)** | 최초 파일 1MB 업로드 제한 → JPG 1MB 미만 압축본 제공 후 등록 완료 응답 | SNS 미리보기 반영은 별도 검사 가능 |
+| 프로필 프로젝트 고정 | **미확인** | 사용자에게 `Customize your pins` 안내 | 실제 설정 확인 필요 |
+| 실사용 홍보·설문 결과 | **아직 확인된 실적 없음** | GitHub API 확인 당시 Star **0**, 외부 게시·응답자 수 확인 전 | B 체험 모집·C 커뮤니티 게시 및 결과 취합 |
+
+**안전 기준:** 기업자료와 개인식별정보·인증키는 GitHub/Google Forms에 자동 전달하지 않음. 공식 금융기관 서비스가 아닌 교육용 프로토타입임을 고지. 기존 Supabase 테이블·보존된 사용자 결과·B/C 실제 개발기록 변경 없음.
+
+**연결 문서:** [A 11/29 개인 업무일지](personal-work/A_김서현/2026-11-29.md) · [A/B/C 통합 개발 대시보드](TEAM_IMPLEMENTATION_DASHBOARD_2026-11-29.md) · [보안 검사](PUBLICATION_SECURITY_REVIEW_2026-11-29.md) · [홍보 진행 이력](PROMOTION.md).
