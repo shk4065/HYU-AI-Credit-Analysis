@@ -10,6 +10,7 @@ from pathlib import Path
 from difflib import SequenceMatcher
 
 from supabase_client import get_supabase_client
+from analysis_modules.employee_latest import choose_latest_employee
 
 st.title("① 기업자료 업로드")
 st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
@@ -268,14 +269,40 @@ if st.button("PDF에서 기업정보 자동 추출"):
     else:
         ordered = sorted(documents, key=lambda d: (0 if "사업보고서" in d["file_name"] else 1, d["file_name"]))
         profile = {key: "" for key in ("company_name", "business_type", "established_date", "employee_count", "business_registration_number")}
-        for doc in ordered:
-            candidates = extract_company_profile(doc["text"])
+        profiles = [(doc, extract_company_profile(doc["text"])) for doc in ordered]
+        # The first non-empty field is acceptable for stable fields such as
+        # company name, but NOT for annual employee headcount.
+        for doc, candidates in profiles:
             for key, value in candidates.items():
-                if value and not profile[key]:
+                if key != "employee_count" and value and not profile[key]:
                     profile[key] = value
+
+        employee_choice = choose_latest_employee(profiles)
+        if employee_choice["count"]:
+            profile["employee_count"] = employee_choice["count"]
         for key, value in profile.items():
             if value:
                 st.session_state[key] = value
+        if employee_choice["status"] == "selected":
+            st.caption(
+                f"직원 수: {employee_choice['count']}명 · 기준일: "
+                f"{employee_choice['reference_date']} · 출처: "
+                f"{employee_choice['source_file']} (담당자 확인 필요)"
+            )
+        elif employee_choice["status"] == "selected_undated":
+            st.warning(
+                "직원 수의 기준일이 확인되지 않습니다. "
+                "추출된 직원 수를 원문과 비교한 뒤 저장해 주세요."
+            )
+        elif employee_choice["status"] == "ambiguous":
+            st.warning(
+                "최신 직원 현황의 인원 수가 누락되었거나 문서 간 불일치합니다. "
+                "이전 연도 직원 수로 자동 대체하지 않습니다. "
+                "원본 사업보고서에서 확인 후 직접 입력해 주세요."
+            )
+            # An old auto-filled value from a previous upload must not be
+            # silently kept when no safe headcount can be selected.
+            st.session_state["employee_count"] = ""
         found = [key for key, value in profile.items() if value]
         if found:
             st.success(f"기업정보 {len(found)}개 항목의 후보를 추출했습니다. 원문과 대조해 주세요.")
