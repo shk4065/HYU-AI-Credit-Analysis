@@ -5,6 +5,7 @@ and never calculates ratios until the user checks the source and submits.
 """
 from datetime import date
 import hashlib
+import json
 
 import streamlit as st
 
@@ -37,12 +38,18 @@ def _cached_pdf_draft(company_id):
         fingerprint.update(b"\0")
         fingerprint.update(str(document.get("text") or "").encode("utf-8"))
         fingerprint.update(b"\0")
+        # The same PDF can have additional spatial coordinates computed on
+        # a new upload; they must invalidate an earlier text-only draft.
+        fingerprint.update(json.dumps(
+            document.get("geometry_rows") or [], ensure_ascii=False,
+            sort_keys=True, default=str,
+        ).encode("utf-8"))
     digest = fingerprint.hexdigest()
     key = "b_fin_" + str(company_id) + "_pdf_draft"
     record = st.session_state.get(key, {})
     # Recompute drafts from the updated parser even when a Streamlit session
     # survives a code redeploy with identical PDF documents.
-    extractor_version = 3
+    extractor_version = 4
     if record.get("fingerprint") != digest or record.get("extractor_version") != extractor_version:
         record = {
             "fingerprint": digest,
@@ -163,6 +170,16 @@ def render_financial_entry(company_id, company_name):
                     f"재무 항목명 인식: {diagnostic.get('label_rows', 0)}건 · "
                     f"항목명 인식 후 금액 형식 읽기 실패: {diagnostic.get('unparsed_label_rows', 0)}건"
                 )
+                st.write(
+                    f"실제 PDF 표 좌표 확인 페이지: {diagnostic.get('geometry_pages_checked', 0)}개 · "
+                    f"좌표 기반 연도별 금액 후보: {diagnostic.get('geometry_rows', 0)}건"
+                )
+                if diagnostic.get("geometry_pages_checked", 0) == 0:
+                    st.info(
+                        "현재 등록된 문서는 PDF의 행·열 좌표 데이터가 없습니다. "
+                        "① 기업자료 업로드에서 원본 PDF를 다시 올려 기업자료를 "
+                        "준비하면 좌표 기반 추출도 진행됩니다."
+                    )
                 by_field = diagnostic.get("labels_by_field") or {}
                 st.caption(
                     "항목별 인식: " + ", ".join(
