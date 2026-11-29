@@ -170,5 +170,81 @@ class FinancialAutofillTests(unittest.TestCase):
         self.assertEqual(extract_financial_draft([{"text": "", "file_name": "empty.pdf"}])["values"], {})
 
 
+    def test_delayed_statement_title_after_annual_report_headers(self):
+        """A real PDF may have a long auditor/company heading before table."""
+        prefix = "\n".join("주식회사 가상제조의 사업과 연결재무제표에 대한 공시" for _ in range(22))
+        text = f"""
+--- test.pdf 27페이지 ---
+{prefix}
+연 결 재 무 상 태 표
+2025년 12월 31일 현재
+2024년 12월 31일 현재
+(단위 : 원)
+유동자산 9,500 8,400
+유동부채 2,500 2,000
+부채총계 4,000 3,500
+자본총계 5,000 4,900
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["total_equity"], {
+            "previous": "4,900", "current": "5,000"
+        })
+        self.assertEqual(draft["sources"]["total_equity"]["page"], 27)
+        self.assertEqual(draft["diagnostic"]["statement_pages"], 1)
+        self.assertEqual(draft["diagnostic"]["matched_rows"], 4)
+
+    def test_fiscal_dates_in_dotted_format(self):
+        text = """
+--- test.pdf 3페이지 ---
+연결손익계산서
+2025. 12. 31
+2024. 12. 31
+단위 : 천원
+매출액 100 90
+영업이익 10 9
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["revenue"], {
+            "previous": "90", "current": "100"
+        })
+
+    def test_diagnostics_distinguish_missing_financial_table(self):
+        text = """
+--- business.pdf 1페이지 ---
+사업계획서
+현재 매출 전망과 재무상태표에 관해 내부 검토가 진행 중입니다.
+2025년 2024년
+단위: 천원
+매출액 50 40
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+        self.assertEqual(draft["diagnostic"]["documents"], 1)
+        self.assertEqual(draft["diagnostic"]["keyword_pages"], 1)
+        self.assertEqual(draft["diagnostic"]["statement_pages"], 0)
+        self.assertIn("본문 제목", draft["warnings"][0])
+
+    def test_diagnostics_report_no_documents(self):
+        draft = extract_financial_draft([])
+        self.assertEqual(draft["diagnostic"]["documents"], 0)
+        self.assertIn("전달된 PDF 문서", draft["warnings"][0])
+
+    def test_diagnostics_can_find_title_but_no_values(self):
+        text = """
+--- test.pdf 10페이지 ---
+연결재무상태표
+2025년 12월 31일 현재
+2024년 12월 31일 현재
+단위: 원
+자산 및 부채의 상세 내용은 별첨을 참조해 주세요.
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+        self.assertEqual(draft["diagnostic"]["statement_pages"], 1)
+        self.assertEqual(draft["diagnostic"]["eligible_pages"], 1)
+        self.assertEqual(draft["diagnostic"]["matched_rows"], 0)
+        self.assertIn("금액 열", draft["warnings"][0])
+
+
 if __name__ == "__main__":
     unittest.main()
