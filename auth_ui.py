@@ -30,7 +30,7 @@ def _clear_auth_state():
                        "inspection_results", "access_mode")
             or key.startswith(("review_opinion_", "report_editor_",
                                "inspection_", "company_", "b_fin_",
-                               "c_analysis_source_"))):
+                               "c_analysis_source_", "profile_edit_"))):
             st.session_state.pop(key, None)
     # Remove any client from the legacy cached implementation.
     st.session_state.pop("_supabase_client", None)
