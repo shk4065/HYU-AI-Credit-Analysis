@@ -302,7 +302,7 @@ def extract_financial_draft(documents):
                 skipped["unknown_unit"] += 1
                 continue
             diagnostic["eligible_pages"] += 1
-            group_key = (min(years), max(years), basis, unit)
+            group_key = (min(years), max(years), basis, unit, name)
             rows = _read_statement_rows(
                 lines, kind, years, (name, page), heading_index, diagnostic
             )
@@ -318,7 +318,7 @@ def extract_financial_draft(documents):
             document.get("text") or "", name
         ):
             key = (row["previous_year"], row["current_year"],
-                   row["basis"], row["unit"])
+                   row["basis"], row["unit"], name)
             grouped.setdefault(key, {}).setdefault(row["field"], []).append({
                 "field": row["field"],
                 "previous": row["previous"],
@@ -355,7 +355,7 @@ def extract_financial_draft(documents):
                     continue
             except (TypeError, ValueError):
                 continue
-            grouping = (older, newer, basis, unit)
+            grouping = (older, newer, basis, unit, name)
             grouped.setdefault(grouping, {}).setdefault(field, []).append({
                 "field": field,
                 "previous": str(previous),
@@ -418,9 +418,9 @@ def extract_financial_draft(documents):
         )
         return base
 
-    previous_year, current_year, basis, unit = chosen
+    previous_year, current_year, basis, unit, source_file = chosen
     base.update({"previous_year": previous_year, "current_year": current_year,
-                 "basis": basis, "unit": unit})
+                 "basis": basis, "unit": unit, "source_file": source_file})
     for field, _ in METRIC_FIELDS:
         rows = grouped[chosen].get(field, [])
         if not rows:
