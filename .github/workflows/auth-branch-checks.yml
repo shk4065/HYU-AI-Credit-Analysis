@@ -67,6 +67,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_latest_employee.py' -v
       - name: Verify minimal, owner-scoped company profile edits without PDF reupload
         run: python -m unittest discover -s tests -p 'test_saved_company_profile_edit.py' -v
+      - name: Test single-PDF company basics prefill and manual review before saving
+        run: python -m unittest discover -s tests -p 'test_company_one_pdf_prefill.py' -v
       - name: Ensure B module is wired and guest data is not persisted
         run: |
           python - <<'PY'
