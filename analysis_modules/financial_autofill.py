@@ -263,13 +263,14 @@ def extract_financial_draft(documents):
         "documents": 0, "pages": 0, "nonempty_pages": 0,
         "keyword_pages": 0, "statement_pages": 0, "eligible_pages": 0,
         "matched_rows": 0, "label_rows": 0, "unparsed_label_rows": 0,
-        "geometry_rows": 0,
+        "geometry_rows": 0, "geometry_pages_checked": 0,
         "labels_by_field": {field: 0 for field, _ in METRIC_FIELDS},
     }
     for document in (documents or []):
         if not isinstance(document, dict):
             continue
         diagnostic["documents"] += 1
+        diagnostic["geometry_pages_checked"] += int(document.get("geometry_pages_checked") or 0)
         name = str(document.get("file_name") or "PDF")[:120]
         for page, text in _pages(document.get("text") or ""):
             diagnostic["pages"] += 1
