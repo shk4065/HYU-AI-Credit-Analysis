@@ -1,0 +1,174 @@
+"""Automated draft extraction checks: all inputs are synthetic and public-safe."""
+import unittest
+
+from analysis_modules.financial_autofill import extract_financial_draft
+from analysis_modules.financial_integration import build_financial_payload, run_confirmed_financial_analysis
+
+
+def document(text, name="가상기업_재무제표.pdf"):
+    return {"file_name": name, "text": text}
+
+
+BALANCE = """
+--- 가상기업_재무제표.pdf 4페이지 ---
+연결재무상태표
+2025년 12월 31일 현재
+2024년 12월 31일 현재
+(단위 : 천원)
+자산
+유동자산 300 400
+부채
+유동부채 100 200
+부채총계 1,000 900
+자본총계 500 600
+"""
+
+INCOME = """
+--- 가상기업_재무제표.pdf 5페이지 ---
+연결포괄손익계산서
+제 24 (당) 기 2025년 1월 1일부터 2025년 12월 31일까지
+제 23 (전) 기 2024년 1월 1일부터 2024년 12월 31일까지
+(단위: 천원)
+매출액 11 1,200 1,000
+영업이익(손실) (30) 100
+"""
+
+
+class FinancialAutofillTests(unittest.TestCase):
+    def test_two_year_consolidated_prefill_and_b_ratios(self):
+        draft = extract_financial_draft([document(BALANCE + INCOME)])
+        self.assertEqual((draft["previous_year"], draft["current_year"]), (2024, 2025))
+        self.assertEqual(draft["basis"], "연결")
+        self.assertEqual(draft["unit"], "천원")
+        self.assertEqual(draft["values"]["revenue"], {"previous": "1,000", "current": "1,200"})
+        self.assertEqual(draft["values"]["operating_profit"], {"previous": "100", "current": "(30)"})
+        self.assertEqual(draft["values"]["total_liabilities"], {"previous": "900", "current": "1,000"})
+        self.assertEqual(draft["sources"]["revenue"]["page"], 5)
+        # Reviewer confirmation is still required by the UI before the adapter is called.
+        previous_values = {key: value["previous"] for key, value in draft["values"].items()}
+        current_values = {key: value["current"] for key, value in draft["values"].items()}
+        payload = build_financial_payload(
+            company_id="test", company_name="가상기업",
+            previous_year=draft["previous_year"], current_year=draft["current_year"],
+            unit=draft["unit"], previous_values=previous_values, current_values=current_values,
+        )
+        result = run_confirmed_financial_analysis(payload)
+        self.assertEqual(result["indicators"]["revenue_growth_rate"], 20.0)
+        self.assertEqual(result["indicators"]["operating_margin"], -2.5)
+        self.assertIn("영업손실 발생", [risk["result"] for risk in result["risk_factors"]])
+
+    def test_reversed_year_column_order(self):
+        text = """
+--- test.pdf 1페이지 ---
+연결손익계산서
+2024년 12월 31일
+2025년 12월 31일
+(단위 : 원)
+매출액 800 1,200
+영업이익 100 200
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["revenue"], {"previous": "800", "current": "1,200"})
+
+    def test_numeric_columns_on_separate_lines(self):
+        text = """
+--- test.pdf 1페이지 ---
+연결재무상태표
+제 32 기 2025년 12월 31일
+제 31 기 2024년 12월 31일
+단위: 백만원
+유동자산
+7
+300
+250
+유동부채
+150
+130
+부채총계
+990
+810
+자본총계
+500
+460
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"]["current_assets"], {"previous": "250", "current": "300"})
+        self.assertEqual(draft["values"]["total_equity"], {"previous": "460", "current": "500"})
+        self.assertEqual(draft["unit"], "백만원")
+
+    def test_notes_and_contents_are_not_used(self):
+        text = """
+--- test.pdf 1페이지 ---
+목차
+연결재무상태표 .................................... 5
+2025년 2024년
+단위: 천원
+부채총계 999,999 888,888
+
+--- test.pdf 2페이지 ---
+연결재무제표 주석
+연결재무상태표
+2025년 2024년
+단위: 천원
+부채총계 777,777 666,666
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+
+    def test_bare_statement_without_reporting_basis_is_not_merged(self):
+        text = """
+--- test.pdf 1페이지 ---
+재무상태표
+2025년 12월 31일
+2024년 12월 31일
+단위: 원
+부채총계 900 800
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["values"], {})
+        self.assertGreater(draft["skipped"]["unknown_basis"], 0)
+
+    def test_conflicting_amount_not_prefilled(self):
+        text = BALANCE + """
+--- 가상기업_재무제표.pdf 6페이지 ---
+연결재무상태표
+2025년 12월 31일
+2024년 12월 31일
+단위: 천원
+부채총계 2,000 900
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertNotIn("total_liabilities", draft["values"])
+        self.assertTrue(any("total_liabilities" in warning for warning in draft["warnings"]))
+        self.assertIn("total_equity", draft["values"])
+
+    def test_year_or_unit_missing_leaves_fields_blank(self):
+        doc = """
+--- test.pdf 1페이지 ---
+연결재무상태표
+당기 2025년 12월 31일
+유동자산 999 888
+"""
+        draft = extract_financial_draft([document(doc)])
+        self.assertFalse(draft["values"])
+
+    def test_does_not_merge_units_between_income_and_balance(self):
+        mismatch = INCOME.replace("단위: 천원", "단위: 백만원")
+        draft = extract_financial_draft([document(BALANCE + mismatch)])
+        self.assertTrue(draft["values"])
+        # Never combine 1000 KRW and 1000 million KRW just because years match.
+        self.assertFalse("revenue" in draft["values"] and "total_liabilities" in draft["values"])
+
+    def test_no_cross_year_pair_mixing(self):
+        other = INCOME.replace("2025년", "2023년").replace("2024년", "2022년")
+        draft = extract_financial_draft([document(BALANCE + other)])
+        self.assertTrue(draft["values"])
+        self.assertFalse("revenue" in draft["values"] and "total_liabilities" in draft["values"])
+
+    def test_empty_document_is_safe(self):
+        self.assertEqual(extract_financial_draft([])["values"], {})
+        self.assertEqual(extract_financial_draft([{"text": "", "file_name": "empty.pdf"}])["values"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()
