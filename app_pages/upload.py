@@ -164,14 +164,25 @@ def find_information(text, patterns):
 
 
 def _company_overview_slice(text):
-    """최대주주·계열회사·타법인출자 섹션 이전의 'I. 회사의 개요' 구간만 잘라 반환."""
-    head = (text or "")[:18000]
-    cutoff = len(head)
-    for marker in ("최대주주", "계열회사", "타법인출자", "종속기업", "주주에 관한 사항"):
-        idx = head.find(marker)
-        if 0 < idx < cutoff:
-            cutoff = idx
-    return head[:cutoff]
+    """목차를 제외하고 'I. 회사의 개요' 본문 구간만 정확히 추출합니다."""
+    full = text or ""
+    # 목차(점선 '.....'이 포함된 줄) 이후의 실제 'I. 회사의 개요' 시작점 찾기
+    body_start = 0
+    for m in re.finditer(r"(?m)^[ \t]*(?:I|Ⅰ)\.[ \t]*회사의[ \t]*개요[ \t]*$", full):
+        body_start = m.start()
+        break
+    chunk = full[body_start:body_start + 35000]
+    # 본문 내 'II. 사업의 내용'이나 '최대주주에 관한 사항' 대단원 제목 직전까지만 자름
+    cutoff = len(chunk)
+    for marker_pat in (
+        r"(?m)^[ \t]*(?:II|Ⅱ)\.[ \t]*사업의[ \t]*내용",
+        r"(?m)^[ \t]*(?:VII|Ⅶ)\.[ \t]*주주에[ \t]*관한[ \t]*사항",
+        r"(?m)^[ \t]*1\.[ \t]*최대주주\s*현황",
+    ):
+        m = re.search(marker_pat, chunk)
+        if m and 0 < m.start() < cutoff:
+            cutoff = m.start()
+    return chunk[:cutoff]
 
 
 def extract_company_profile(text):
@@ -229,13 +240,14 @@ def extract_company_profile(text):
     if industry and (len(industry) > 65 or industry.endswith(("소프트웨", "개발,", "생산하는"))):
         industry = ""
 
-    # 최대주주(예: 삼성전자) 설립일이 오추출되지 않도록 I. 회사의 개요 구간만 탐색합니다.
+    # 최대주주(예: 삼성전자) 설립일이 오추출되지 않도록 I. 회사의 개요 본문만 탐색합니다.
     overview_head = _company_overview_slice(text)
     established = find_information(overview_head, [
-        r"(?:당사는|회사는|주식회사\s*[가-힣A-Za-z0-9()㈜]+\s*(?:은|는))[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
-        r"(?:당사는|회사는)[ \t]*(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[^\n]{0,60}설립",
-        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,45}법인전환",
+        r"(?:당사는|회사는|주식회사\s*[가-힣A-Za-z0-9()㈜]+\s*(?:은|는))[\s\S]{0,40}?(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[\s\S]{0,40}?설립",
+        r"(?:당사는|회사는)[\s\S]{0,40}?(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[\s\S]{0,40}?설립",
+        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[\s\S]{0,40}?법인전환",
         r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2}\s*일?)",
+        r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)\s*설립",
     ])
     employee = find_information(text, [
         r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
