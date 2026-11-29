@@ -166,13 +166,11 @@ def find_information(text, patterns):
 def _company_overview_slice(text):
     """목차를 제외하고 'I. 회사의 개요' 본문 구간만 정확히 추출합니다."""
     full = text or ""
-    # 목차(점선 '.....'이 포함된 줄) 이후의 실제 'I. 회사의 개요' 시작점 찾기
     body_start = 0
     for m in re.finditer(r"(?m)^[ \t]*(?:I|Ⅰ)\.[ \t]*회사의[ \t]*개요[ \t]*$", full):
         body_start = m.start()
         break
     chunk = full[body_start:body_start + 35000]
-    # 본문 내 'II. 사업의 내용'이나 '최대주주에 관한 사항' 대단원 제목 직전까지만 자름
     cutoff = len(chunk)
     for marker_pat in (
         r"(?m)^[ \t]*(?:II|Ⅱ)\.[ \t]*사업의[ \t]*내용",
@@ -194,31 +192,52 @@ def extract_company_profile(text):
         r"당사의\s*명칭은\s*[\"“]?([^\"\n”]+)",
     ])
     name = name.strip(' "\u201c\u201d') if name else ""
-    industry = find_information(text, [
-        r"업종[ \t]*[:：][ \t]*([^\n]+)",
+
+    overview_head = _company_overview_slice(text)
+
+    industry = find_information(overview_head, [
+        r"업\s*종[ \t]*[:：][ \t]*([^\n]+)",
         r"사업분야[ \t]*[:：][ \t]*([^\n]+)",
         r"주요\s*사업의\s*내용[ \t]*[:：][ \t]*([^\n]+)",
         r"당사는[ \t]*([^\n]{5,120}?)\s*등을?\s*(?:주요\s*사업으로|주력으로)\s*영위",
     ])
-    # '주요사업의 내용'이 독립된 제목인 경우 첫 문단을 후보로 사용합니다.
+
+    # '주요사업의 내용' 섹션 전체(다음 소제목 전까지 최대 1200자)에서 업종 후보 추출
     if not industry:
-        m = re.search(r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용[ \t]*\n[ \t]*([^\n]{12,180})", text)
-        if m:
-            industry = m.group(1).strip()
-    # 업종은 '사업의 개요'와 본문에서 근거가 확인된 경우에만 보완합니다.
+        main_biz = re.search(
+            r"(?m)^[ \t]*[가-힣]\.[ \t]*주요\s*사업의\s*내용([\s\S]{0,1200}?)(?=\n[ \t]*[가-힣]\.[ \t]*|\Z)",
+            overview_head,
+        )
+        biz_block = main_biz.group(1) if main_biz else ""
+        if biz_block:
+            # 짧은 품목 나열 줄이나 '... 영위하고 있습니다' 앞구절 추출
+            m_biz = re.search(
+                r"([^\n.]{4,90}?)\s*(?:등의?\s*)?(?:개발[,·\s]*제조|제조[,·\s]*판매|개발\s*및\s*공급|개발\s*및\s*제조)[^\n.]{0,40}?(?:영위|주업으로)",
+                biz_block,
+            )
+            if m_biz:
+                industry = m_biz.group(0).strip()
+            else:
+                for line in biz_block.splitlines():
+                    clean_line = line.strip(" -•·\t")
+                    if 8 <= len(clean_line) <= 65 and not re.search(r"상세한\s*내용|사업의\s*내용을\s*참조|단위\s*:", clean_line):
+                        industry = clean_line
+                        break
+
+    # 'II. 사업의 내용' 본문 또는 'I. 회사의 개요'에서 도메인 근거 기반 업종 보완
     if not industry:
         overview = re.search(
-            r"(?:II|Ⅱ)\.\s*사업의\s*내용[\s\S]{0,2500}?1\.\s*사업의\s*개요([\s\S]{0,5500})",
+            r"(?:II|Ⅱ)\.\s*사업의\s*내용[\s\S]{0,3500}?1\.\s*사업의\s*개요([\s\S]{0,8000})",
             text,
         )
-        overview_text = overview.group(1) if overview else ""
+        scan_text = (overview.group(1) if overview else "") + "\n" + overview_head
         if (
-            re.search(r"의료\s*인공지능|의료영상", overview_text)
-            and re.search(r"소프트웨어|솔루션", overview_text)
+            re.search(r"의료\s*인공지능|의료영상", scan_text)
+            and re.search(r"소프트웨어|솔루션", scan_text)
         ):
             industry = "의료 인공지능 소프트웨어 개발 및 공급업"
-        elif re.search(r"협동로봇|보행로봇|이족보행", overview_text):
-            industry = "산업용 로봇(협동로봇·보행로봇 등) 개발 및 제조업"
+        elif re.search(r"협동로봇|보행로봇|이족보행|초정밀지향마운트", scan_text):
+            industry = "산업용 로봇 제조업 (협동로봇·보행로봇 등)"
         else:
             primary = re.search(
                 r"([^\n.]{5,90}?)\s*(?:개발\s*및\s*서비스\s*공급|개발\s*및\s*공급|개발\s*및\s*제조)을?\s*주\s*업으로",
@@ -229,7 +248,6 @@ def extract_company_profile(text):
 
     industry = re.sub(r"^(?:당사(?: 및 주요 종속회사)?는?\s*)?(?:사업 구조상\s*)?", "", industry).strip()
 
-    # 업종 필드에 서술형 회사 소개가 들어가는 것을 방지합니다.
     # 병원·약국 자동화 사업은 사업내용을 근거로 짧은 업종명으로 정리합니다.
     if industry and re.search(r"병원\s*/\s*약국|병원\s*및\s*약국|병원[·ㆍ]약국", industry):
         if re.search(r"자동화\s*시스템", industry) and re.search(r"소프트웨", industry):
@@ -241,7 +259,6 @@ def extract_company_profile(text):
         industry = ""
 
     # 최대주주(예: 삼성전자) 설립일이 오추출되지 않도록 I. 회사의 개요 본문만 탐색합니다.
-    overview_head = _company_overview_slice(text)
     established = find_information(overview_head, [
         r"(?:당사는|회사는|주식회사\s*[가-힣A-Za-z0-9()㈜]+\s*(?:은|는))[\s\S]{0,40}?(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[\s\S]{0,40}?설립",
         r"(?:당사는|회사는)[\s\S]{0,40}?(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[\s\S]{0,40}?설립",
