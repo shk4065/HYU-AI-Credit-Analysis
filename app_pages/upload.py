@@ -48,23 +48,45 @@ if uploaded_files:
             )
 
             document_text = ""
+            # Keep only a tiny list of statement-candidate pages for the
+            # coordinate-aware parser; never retain raw PDF bytes in the DB.
+            geometry_page_candidates = []
 
             for page_number, page in enumerate(pdf_document):
                 page_text = page.get_text("text", sort=True)
+                # Actual amounts may be printed in separate PDF columns and
+                # disappear from the row-based text representation.
+                if any(term in re.sub(r"\\s+", "", page_text) for term in (
+                    "재무상태표", "포괄손익계산서", "손익계산서"
+                )):
+                    if len(geometry_page_candidates) < 200:
+                        geometry_page_candidates.append((page_number + 1, page_text))
                 document_text += (
                     f"\n\n--- {uploaded_file.name} "
                     f"{page_number + 1}페이지 ---\n"
                 )
                 document_text += page_text
 
-            pdf_document.close()
+            # Only structured numeric candidates go to the current session.
+            # Extraction issues never prevent basic PDF upload.
+            geometry_rows = []
+            try:
+                from analysis_modules.financial_geometry import extract_geometry_rows_from_document
+                geometry_rows = extract_geometry_rows_from_document(
+                    pdf_document, geometry_page_candidates, uploaded_file.name
+                )
+            except (ValueError, RuntimeError, TypeError):
+                pass
+            finally:
+                pdf_document.close()
 
             all_text += document_text
 
             documents.append({
                 "file_name": uploaded_file.name,
                 "document_type": classify_document(uploaded_file.name),
-                "text": document_text
+                "text": document_text,
+                "geometry_rows": geometry_rows,
             })
 
         except Exception as e:
