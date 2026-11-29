@@ -306,7 +306,7 @@ class FinancialAutofillTests(unittest.TestCase):
 2024년 12월 31일
 단위 : 천원
 매출액 주석 10 연결 조정으로 재기재됨
-영업이익 별도재무제표와 다름
+영업이익 주석 3 상세내역 참조
 """
         draft = extract_financial_draft([document(text)])
         self.assertEqual(draft["values"], {})
