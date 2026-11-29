@@ -53,5 +53,12 @@ pages = [
     )
 ]
 
+# Optional, external anonymous survey. Never transmit session/enterprise data.
+with st.sidebar:
+    st.divider()
+    st.markdown("#### 📝 사용자 만족도 조사")
+    st.caption("이용 중 불편했거나 개선할 점이 있다면 알려주세요. (약 3분, 선택 참여)")
+    st.link_button("설문 참여하기 ↗", "https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform", use_container_width=True)
+
 page = st.navigation(pages)
 page.run()
