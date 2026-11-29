@@ -4,7 +4,7 @@ from datetime import datetime
 import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
-from analysis_modules.c_review import ASSESSMENT_CRITERIA, build_inspection_report_section
+from analysis_modules.c_review import ASSESSMENT_CRITERIA, build_inspection_report_section, is_rubric_caution_echo
 from supabase_client import get_supabase_client
 
 is_guest = st.session_state.get("access_mode") == "guest"
@@ -185,9 +185,29 @@ def assessment_details_text(details):
             continue
         lines.append(f"{spec['label']}")
         lines.append(f"  확인된 강점: {item.get('strength') or '자료에서 확인되지 않음'}")
-        lines.append(f"  보완·검증 요인: {item.get('caution') or '자료에서 확인되지 않음'}")
-        lines.append(f"  자료 근거: {item.get('evidence') or '자료에서 확인되지 않음'}")
+        caution = str(item.get("caution") or "").strip()
+        if is_rubric_caution_echo(key, caution):
+            lines.append("  기업별 확인된 약점: 이 평가 기준만으로는 확인되지 않음")
+            lines.append(f"  일반 검증 예시(미확인): {caution}")
+            lines.append(f"  강점 관련 자료 근거: {item.get('evidence') or '자료에서 확인되지 않음'}")
+        else:
+            lines.append(f"  보완·검증 요인: {caution or '자료에서 확인되지 않음'}")
+            lines.append(f"  자료 근거: {item.get('evidence') or '자료에서 확인되지 않음'}")
     return "\n".join(lines) if lines else "세부 평가자료 없음"
+
+
+def format_indicator_percent(value):
+    """Show a financial ratio with its percent unit in the downloaded report."""
+    if value is None or value == "" or value == "분석 자료 없음":
+        return "분석 자료 없음"
+    if isinstance(value, bool):
+        return "분석 자료 없음"
+    if isinstance(value, (int, float)):
+        return f"{value:.2f}%"
+    string = str(value).strip()
+    if not string:
+        return "분석 자료 없음"
+    return string if string.endswith("%") else string + "%"
 
 
 report_text = f"""
@@ -203,10 +223,10 @@ AI 기업진단 지원 서비스
 직원 수: {company_info.get("employee_count", "미입력")}
 
 2. 재무 분석 결과
-매출액 증가율: {indicators.get("revenue_growth_rate", "분석 자료 없음")}
-영업이익률: {indicators.get("operating_margin", "분석 자료 없음")}
-부채비율: {indicators.get("debt_ratio", "분석 자료 없음")}
-유동비율: {indicators.get("current_ratio", "분석 자료 없음")}
+매출액 증가율: {format_indicator_percent(indicators.get("revenue_growth_rate"))}
+영업이익률: {format_indicator_percent(indicators.get("operating_margin"))}
+부채비율: {format_indicator_percent(indicators.get("debt_ratio"))}
+유동비율: {format_indicator_percent(indicators.get("current_ratio"))}
 
 재무 위험요인
 {list_text(financial_result.get("risk_factors", []))}
@@ -244,10 +264,23 @@ report_text += f"""
 """
 
 inspection_answers = inspection_result.get("answers", [])
+inspection_answers = inspection_answers if isinstance(inspection_answers, list) else []
+inspection_answers = [item for item in inspection_answers if isinstance(item, dict)]
+reviewer_confirmed = sum(
+    1 for item in inspection_answers if item.get("status") == "확인 완료"
+)
 
 st.subheader("③ 보고서 초안 확인")
 if inspection_answers:
-    st.success(f"현장실사 결과 {len(inspection_answers)}건이 보고서 초안에 반영되었습니다.")
+    st.success(
+        f"현장실사 질문별 입력 기록 {len(inspection_answers)}건 반영 · "
+        f"담당자 입력 기준 확인 완료 {reviewer_confirmed}건 · "
+        f"미확인 및 기타 상태 {len(inspection_answers) - reviewer_confirmed}건"
+    )
+    if reviewer_confirmed == 0:
+        st.info("현장실사 증빙 확인 완료로 인정된 항목은 없습니다. 사전 질문·답변은 미확인 상태로 표시됩니다.")
+    else:
+        st.caption("확인 완료는 담당자가 선택한 상태이며 제출 증빙을 시스템이 독립 검증했다는 뜻은 아닙니다.")
 else:
     st.warning("저장된 현장실사 답변은 없지만, 기업분석에서 도출한 사전 확인 질문과 추가 요청자료는 보고서에 포함됩니다. 확인 상태는 미확인으로 표시합니다.")
 if not financial_result:
