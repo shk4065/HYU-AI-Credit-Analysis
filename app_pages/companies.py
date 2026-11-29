@@ -1,7 +1,12 @@
 """Browse previously saved companies without exposing internal UUIDs."""
 import streamlit as st
+import hashlib
+import fitz
 
 from company_selector import load_company
+from analysis_modules.company_pdf_profile import (
+    extract_pdf_profile_suggestions, safe_apply_pdf_suggestions,
+)
 from supabase_client import get_supabase_client
 from analysis_modules.company_profile_edit import (
     PROFILE_FIELDS, prepare_company_profile_patch, has_edit_conflict,
@@ -70,13 +75,98 @@ with st.expander("기업 기본정보 수정 (PDF 재업로드 불필요)", expa
     )
     base = {key: selected.get(key) for key in PROFILE_FIELDS}
     epoch = st.session_state.get("profile_edit_epoch", 0)
+
+    # This optional PDF is used ONLY for provisional form suggestions.
+    # Never INSERT/UPDATE it in the stored documents table.
+    st.caption(
+        "새 사업보고서 PDF **한 개만** 선택하면 직원 현황의 기준일과 인원 수를 "
+        "자동 추출해 아래 수정칸에 입력합니다. 업로드만으로 DB는 바뀌지 않습니다."
+    )
+    pdf_file = st.file_uploader(
+        "새 PDF 하나로 기업정보 자동 채우기 (선택)",
+        type=["pdf"],
+        accept_multiple_files=False,
+        key=f"profile_edit_{choice}_single_pdf",
+    )
+    pdf_marker = f"profile_edit_{choice}_last_pdf_hash"
+    pdf_preview = f"profile_edit_{choice}_pdf_preview"
+    if pdf_file is None:
+        st.session_state.pop(pdf_marker, None)
+        st.session_state.pop(pdf_preview, None)
+    else:
+        try:
+            pdf_bytes = pdf_file.getvalue()
+            if len(pdf_bytes) > 40 * 1024 * 1024:
+                raise ValueError("PDF 크기가 40MB를 초과합니다. 더 작은 사업보고서를 사용해 주세요.")
+            digest = hashlib.sha256(pdf_bytes).hexdigest()
+            if st.session_state.get(pdf_marker) != digest:
+                with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
+                    if pdf.needs_pass:
+                        raise ValueError("암호화된 PDF는 분석할 수 없습니다.")
+                    if len(pdf) > 1200:
+                        raise ValueError("PDF 페이지가 너무 많습니다. 1,200페이지 이하 자료를 사용해 주세요.")
+                    pdf_text = "\n".join(page.get_text("text") for page in pdf)
+                candidate = extract_pdf_profile_suggestions(
+                    pdf_text, pdf_file.name, selected.get("company_name") or ""
+                )
+                proposed = safe_apply_pdf_suggestions(base, candidate)
+                for field, value in proposed.items():
+                    widget_key = f"profile_edit_{choice}_{epoch}_{field}"
+                    st.session_state[widget_key] = value
+                st.session_state[pdf_preview] = {
+                    "status": candidate["status"],
+                    "staff_reference_date": candidate["staff_reference_date"],
+                    "employee_count": candidate["fields"].get("employee_count"),
+                    "updated_fields": tuple(proposed),
+                    "source_file": pdf_file.name,
+                    "note": candidate.get("note") or "",
+                }
+                st.session_state[pdf_marker] = digest
+
+            summary = st.session_state.get(pdf_preview) or {}
+            if summary.get("status") == "wrong_company":
+                st.error(
+                    "선택한 기업과 PDF의 회사명이 일치하지 않습니다. "
+                    "다른 기업의 정보가 섞이지 않도록 자동 입력하지 않았습니다."
+                )
+            elif summary.get("updated_fields"):
+                st.success("PDF에서 확인한 후보를 수정칸에 자동 입력했습니다. 원문과 대조 후 저장해 주세요.")
+                if summary.get("employee_count"):
+                    st.caption(
+                        f"직원 수 후보: {summary['employee_count']}명 · "
+                        f"직원 현황 기준일: {summary.get('staff_reference_date') or '확인 불가'} · "
+                        f"PDF: {summary.get('source_file')}"
+                    )
+            else:
+                st.info(
+                    "이 PDF에서는 새로 입력할 수 있는 확실한 기본정보를 찾지 못했습니다. "
+                    "기존 값은 유지하며, 필요한 항목을 직접 입력할 수 있습니다."
+                )
+            if summary.get("note"):
+                st.caption(summary["note"])
+        except (ValueError, RuntimeError, fitz.FileDataError) as exc:
+            st.warning(f"PDF 자동 입력을 완료하지 못했습니다: {exc}")
+        except Exception as exc:
+            st.error(
+                "PDF 처리 중 오류가 발생했습니다. PDF 내용을 저장하지 않았습니다."
+            )
+            st.caption(f"오류 유형: {type(exc).__name__}")
+
+    # Initialize form values before creating any Streamlit widgets.
+    # New uploads change only candidate fields; manual edits in other
+    # fields survive reruns.
+    for field in PROFILE_FIELDS:
+        widget_key = f"profile_edit_{choice}_{epoch}_{field}"
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = str(base.get(field) or "")
+
     with st.form(f"company_profile_edit_{choice}"):
         edited = {}
         labels = {
             "company_name": "기업명",
             "industry": "업종",
             "establishment_date": "설립일",
-            "employee_count": "직원 수 (기준연도는 원본 사업보고서에서 확인)",
+            "employee_count": "직원 수 (PDF 후보 자동 입력 후 직접 수정 가능)",
             "business_registration_number": "사업자등록번호 (선택)",
             "industry_code": "KSIC 산업분류 코드 (선택)",
             "industry_name": "KSIC 산업분류명 (선택)",
@@ -84,7 +174,6 @@ with st.expander("기업 기본정보 수정 (PDF 재업로드 불필요)", expa
         for field in PROFILE_FIELDS:
             edited[field] = st.text_input(
                 labels[field],
-                value=str(base.get(field) or ""),
                 key=f"profile_edit_{choice}_{epoch}_{field}",
             )
         submitted = st.form_submit_button(
