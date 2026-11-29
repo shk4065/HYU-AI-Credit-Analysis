@@ -367,10 +367,17 @@ def extract_financial_draft(documents):
                 "연결포괄손익계산서 본문이 있는지 확인해 주세요. 사업계획서·IR 자료만으로는 "
                 "재무 금액을 자동 추출할 수 없습니다."
             )
+        elif diagnostic["eligible_pages"] > 0:
+            message = (
+                "회계연도·기준·단위를 확인한 재무제표는 있으나 "
+                "전기·당기 금액 열을 읽지 못했습니다. "
+                "① 기업자료 업로드에서 원본 PDF를 다시 올려 "
+                "좌표 추출을 수행한 다음 진단 수치를 확인해 주세요."
+            )
         elif sum(skipped.values()):
             message = "재무제표 제목은 찾았지만 연결/별도 기준, 2개년 연도 또는 금액 단위가 불명확해 자동 입력을 보류했습니다."
         else:
-            message = "재무제표 제목과 연도·단위는 찾았지만 6개 항목의 전기·당기 금액 열을 인식하지 못했습니다."
+            message = "재무제표 본문에서 금액 열을 확인하지 못했습니다. 원본 PDF 표 형식을 확인해 주세요."
         base["warnings"].append(message)
         return base
 
