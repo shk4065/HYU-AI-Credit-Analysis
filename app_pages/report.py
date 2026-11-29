@@ -4,6 +4,10 @@ from datetime import datetime
 import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
+from analysis_modules.report_quality import (
+    financial_basis_note, employee_reference_note,
+    stale_opinion_note, quality_warnings,
+)
 from analysis_modules.c_review import ASSESSMENT_CRITERIA, build_inspection_report_section, is_rubric_caution_echo
 from supabase_client import get_supabase_client
 
@@ -151,10 +155,10 @@ st.divider()
 indicators = financial_result.get("indicators", {})
 business = company_result.get("business_analysis", {})
 
-def list_text(items):
+def list_text(items, empty_message="분석 결과 없음"):
     """분석 결과의 문자열·구조화된 위험요인을 보고서 문장으로 변환합니다."""
     if not items:
-        return "- 분석 결과 없음"
+        return "- " + empty_message
     if isinstance(items, (str, dict)):
         items = [items]
 
@@ -173,7 +177,7 @@ def list_text(items):
                 lines.append("  검증 상태: 추가 확인 필요")
         elif str(item).strip():
             lines.append(f"- {item}")
-    return "\n".join(lines) if lines else "- 분석 결과 없음"
+    return "\n".join(lines) if lines else "- " + empty_message
 
 def assessment_details_text(details):
     if not isinstance(details, dict) or not details:
@@ -221,18 +225,21 @@ AI 기업진단 지원 서비스
 업종: {company_info.get("industry", "미입력")}
 설립일: {company_info.get("establishment_date", "미입력")}
 직원 수: {company_info.get("employee_count", "미입력")}
+직원 수 기준일: {employee_reference_note(company_info)}
 
 2. 재무 분석 결과
+재무 수치 출처·연도: {financial_basis_note(financial_result)}
+※ 연결/별도 기준, 원본 금액, 회계연도와 AI 해석은 담당자가 원본 자료와 대조해야 합니다.
 매출액 증가율: {format_indicator_percent(indicators.get("revenue_growth_rate"))}
 영업이익률: {format_indicator_percent(indicators.get("operating_margin"))}
 부채비율: {format_indicator_percent(indicators.get("debt_ratio"))}
 유동비율: {format_indicator_percent(indicators.get("current_ratio"))}
 
 재무 위험요인
-{list_text(financial_result.get("risk_factors", []))}
+{list_text(financial_result.get("risk_factors", []), "자동 탐지된 위험요인 없음 — 위험이 없다는 의미는 아님")}
 
 추가 확인사항
-{list_text(financial_result.get("additional_checks", []))}
+{list_text(financial_result.get("additional_checks", []), "자동 생성된 확인사항 없음 — 추가 확인이 불필요하다는 의미는 아님")}
 
 3. 기업 사업 분석
 제품 및 서비스: {business.get("products_services", "분석 자료 없음")}
@@ -242,7 +249,7 @@ AI 기업진단 지원 서비스
 성장 가능성: {business.get("growth_prospects", "분석 자료 없음")}
 
 사업 위험요인
-{list_text(company_result.get("risk_factors", []))}
+{list_text(company_result.get("risk_factors", []), "자동 탐지된 사업 위험요인 없음 — 사업 위험이 없다는 의미는 아님")}
 
 자료 검증사항 (아직 확인되지 않은 계획·계약·증빙)
 {list_text(company_result.get("document_verifications", []))}
@@ -257,6 +264,7 @@ report_text += "\n\n" + build_inspection_report_section(company_result, inspecti
 report_text += f"""
 
 5. 종합 검토 의견
+{stale_opinion_note(has_opinion, cached_opinion)}
 {opinion}
 
 ※ 본 문서는 검토 지원용 초안이며 최종 보증 여부나 신용등급을
@@ -271,6 +279,8 @@ reviewer_confirmed = sum(
 )
 
 st.subheader("③ 보고서 초안 확인")
+for issue in quality_warnings(report_text, inspection_result):
+    st.warning("보고서 품질 확인: " + issue)
 if inspection_answers:
     st.success(
         f"현장실사 질문별 입력 기록 {len(inspection_answers)}건 반영 · "
