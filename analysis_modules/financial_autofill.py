@@ -137,7 +137,7 @@ _AMOUNT_TOKEN = re.compile(
 )
 _PLAIN_NUMERIC = re.compile(r"[\s()\d,.\-]+")
 _NOTE_NUMBER = r"\d{1,2}(?:\s*,\s*\d{1,2}){0,3}"
-_NOTE_EXPR = rf"(?:\(?주석\s*{_NOTE_NUMBER}\)?|\(?(?:Note|note)\s*{_NOTE_NUMBER}\)?)"
+_NOTE_EXPR = rf"(?:\(?주석\s*\(?{_NOTE_NUMBER}\)?\)?|\(?(?:Note|note)\s*\(?{_NOTE_NUMBER}\)?\)?)"
 _NOTE_ONLY = re.compile(rf"^\s*{_NOTE_EXPR}\s*$")
 # Require a whitespace separator after the reference; never swallow columns.
 _NOTE_PREFIX = re.compile(rf"^\s*{_NOTE_EXPR}(?=\s|$)\s*")
