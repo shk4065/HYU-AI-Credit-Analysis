@@ -4,7 +4,7 @@ import json
 import streamlit as st
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
-from analysis_modules.c_review import ASSESSMENT_CRITERIA
+from analysis_modules.c_review import ASSESSMENT_CRITERIA, is_rubric_caution_echo
 from analysis_modules.company_source import document_names, company_source_text, source_fingerprint
 # Streamlit pulls GitHub updates without always restarting its Python process.
 # Explicitly refresh these pure modules to avoid using stale imported functions.
@@ -346,7 +346,15 @@ if company_result:
                 continue
             st.write(f"**{spec['label']}**")
             st.write(f"확인된 강점: {item.get('strength') or '자료에서 확인되지 않음'}")
-            st.write(f"보완·검증 요인: {item.get('caution') or '자료에서 확인되지 않음'}")
+            caution = str(item.get("caution") or "").strip()
+            if is_rubric_caution_echo(key, caution):
+                st.write(
+                    "보완·검증 요인: 해당 기업에서 확인된 약점이 아니라 "
+                    "C팀 평가 기준에 포함된 일반 검증 예시입니다."
+                )
+                st.caption("검증 예시(미확인): " + caution)
+            else:
+                st.write(f"보완·검증 요인: {caution or '자료에서 확인되지 않음'}")
             if item.get("evidence"):
                 st.caption("자료 근거: " + str(item["evidence"]))
 
