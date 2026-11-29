@@ -1,4 +1,3 @@
-
 import streamlit as st
 import fitz
 import re
@@ -164,6 +163,17 @@ def find_information(text, patterns):
     return ""
 
 
+def _company_overview_slice(text):
+    """최대주주·계열회사·타법인출자 섹션 이전의 'I. 회사의 개요' 구간만 잘라 반환."""
+    head = (text or "")[:18000]
+    cutoff = len(head)
+    for marker in ("최대주주", "계열회사", "타법인출자", "종속기업", "주주에 관한 사항"):
+        idx = head.find(marker)
+        if 0 < idx < cutoff:
+            cutoff = idx
+    return head[:cutoff]
+
+
 def extract_company_profile(text):
     # 공시문서의 띄어 쓴 표지 항목, 회사개요 서술형 문장을 모두 처리합니다.
     name = find_information(text, [
@@ -177,7 +187,7 @@ def extract_company_profile(text):
         r"업종[ \t]*[:：][ \t]*([^\n]+)",
         r"사업분야[ \t]*[:：][ \t]*([^\n]+)",
         r"주요\s*사업의\s*내용[ \t]*[:：][ \t]*([^\n]+)",
-        r"당사는[ \t]*([^\n]{5,120}?)\s*등을?\s*주요\s*사업으로\s*영위",
+        r"당사는[ \t]*([^\n]{5,120}?)\s*등을?\s*(?:주요\s*사업으로|주력으로)\s*영위",
     ])
     # '주요사업의 내용'이 독립된 제목인 경우 첫 문단을 후보로 사용합니다.
     if not industry:
@@ -196,9 +206,11 @@ def extract_company_profile(text):
             and re.search(r"소프트웨어|솔루션", overview_text)
         ):
             industry = "의료 인공지능 소프트웨어 개발 및 공급업"
+        elif re.search(r"협동로봇|보행로봇|이족보행", overview_text):
+            industry = "산업용 로봇(협동로봇·보행로봇 등) 개발 및 제조업"
         else:
             primary = re.search(
-                r"([^\n.]{5,90}?)\s*(?:개발\s*및\s*서비스\s*공급|개발\s*및\s*공급)을?\s*주\s*업으로",
+                r"([^\n.]{5,90}?)\s*(?:개발\s*및\s*서비스\s*공급|개발\s*및\s*공급|개발\s*및\s*제조)을?\s*주\s*업으로",
                 text,
             )
             if primary:
@@ -217,11 +229,13 @@ def extract_company_profile(text):
     if industry and (len(industry) > 65 or industry.endswith(("소프트웨", "개발,", "생산하는"))):
         industry = ""
 
-    established = find_information(text, [
-        r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2})",
-        r"당사는[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
-        r"당사는[ \t]*(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[^\n]{0,60}설립",
+    # 최대주주(예: 삼성전자) 설립일이 오추출되지 않도록 I. 회사의 개요 구간만 탐색합니다.
+    overview_head = _company_overview_slice(text)
+    established = find_information(overview_head, [
+        r"(?:당사는|회사는|주식회사\s*[가-힣A-Za-z0-9()㈜]+\s*(?:은|는))[ \t]*(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,60}설립",
+        r"(?:당사는|회사는)[ \t]*(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})[^\n]{0,60}설립",
         r"(\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[^\n]{0,45}법인전환",
+        r"설립(?:일|연월일|일자)[ \t]*[:：][ \t]*(\d{4}[.\-/년 ]+\s*\d{1,2}[.\-/월 ]+\s*\d{1,2}\s*일?)",
     ])
     employee = find_information(text, [
         r"(?:직원|종업원)[ \t]*수[ \t]*[:：][ \t]*([\d,]+)[ \t]*명?",
@@ -251,7 +265,7 @@ def extract_company_profile(text):
                     break
             if employee:
                 break
-    registration = find_information(text, [
+    registration = find_information(overview_head, [
         r"사업자\s*등록\s*번호[ \t]*[:：][ \t]*(\d{3}[- ]?\d{2}[- ]?\d{5})",
     ])
     return {
