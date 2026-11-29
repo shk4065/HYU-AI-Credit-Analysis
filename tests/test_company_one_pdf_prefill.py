@@ -34,6 +34,87 @@ JVM_2023_REPORT = JVM_2024_REPORT.replace(
     "합계 307 - 10 - 317 9.9", "합계 293 - 27 - 320 8.8"
 ).replace("2025.03.21", "2024.03.21")
 
+JVM_REAL_FITZ_LINEWISE = """목                 차
+회      사      명 :
+(주)제이브이엠
+전자공시시스템 dart.fss.or.kr
+4. 직원 등 현황
+5. 직원의 육아휴직 등 현황
+(1) 육아지원제도 사용 현황
+(기준일 : 2024년 12월 31일)
+선임
+전강진
+(기준일 :
+2024년 12월 31일
+)
+(단위 : 백만원)
+직원
+소속 외
+근로자
+비고
+사업부문
+성별
+직 원 수
+평 균
+근속연수
+연간급여
+총 액
+1인평균
+급여액
+남
+여
+계
+기간의 정함이
+없는 근로자
+기간제
+근로자
+합 계
+전체
+(단시간
+근로자)
+전체
+(단시간
+근로자)
+병원/약국자동화
+남
+274
+-
+10
+-
+284
+9.5
+16,642
+59
+병원/약국자동화
+여
+33
+-
+-
+-
+33
+12.8
+1,504
+46
+합 계
+307
+-
+10
+-
+317
+9.9
+18,146
+57
+-
+구분
+당기(제29기)
+전기(제28기)
+"""
+JVM_REAL_FITZ_LINEWISE_2023 = JVM_REAL_FITZ_LINEWISE.replace(
+    "2024년 12월 31일", "2023년 12월 31일"
+).replace(
+    "307\n-\n10\n-\n317\n9.9", "293\n-\n27\n-\n320\n8.8"
+)
+
 LUNIT_REPORT = JVM_2024_REPORT.replace("(주)제이브이엠", "주식회사 루닛")
 
 
@@ -65,6 +146,33 @@ class SinglePdfProfileTests(unittest.TestCase):
             prepare_company_profile_patch(self.base, submitted),
             {"employee_count": "317"},
         )
+
+    def test_actual_pymupdf_one_cell_per_line_staff_total(self):
+        # Captured layout from user's 2025-03-21 JVM annual report:
+        # headings can precede the staff table, and values are multiline.
+        candidate = extract_pdf_profile_suggestions(
+            JVM_REAL_FITZ_LINEWISE,
+            "[제이브이엠]사업보고서(2025.03.21)(1).pdf",
+            "(주)제이브이엠",
+        )
+        self.assertEqual(candidate["status"], "found")
+        self.assertEqual(candidate["fields"]["employee_count"], "317")
+        self.assertEqual(candidate["staff_reference_date"], "2024-12-31")
+
+    def test_actual_pymupdf_2023_and_2024_three_pdfs_choose_latest(self):
+        from analysis_modules.employee_latest import choose_latest_employee
+        docs = [
+            ({"file_name": "[제이브이엠]사업보고서(2024.03.21).pdf",
+              "text": JVM_REAL_FITZ_LINEWISE_2023}, {"employee_count": ""}),
+            ({"file_name": "[제이브이엠]사업보고서(2025.03.21).pdf",
+              "text": JVM_REAL_FITZ_LINEWISE}, {"employee_count": ""}),
+            ({"file_name": "감사보고서(2026.03.25).pdf",
+              "text": "연결재무제표 감사보고서"}, {"employee_count": ""}),
+        ]
+        selected = choose_latest_employee(docs)
+        self.assertEqual(selected["status"], "selected")
+        self.assertEqual(selected["count"], "317")
+        self.assertEqual(selected["reference_date"], "2024-12-31")
 
     def test_old_jvm_2023_pdf_is_dated_not_guessed_2024(self):
         c = extract_pdf_profile_suggestions(
