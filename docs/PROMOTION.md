@@ -115,3 +115,23 @@ GitHub의 Star 수는 아래 페이지에서 제출 직전에 확인할 수 있�
 - **다음 설정 작업:** GitHub About 영역의 Description·Homepage·Topics 입력, 프로필 저장소 고정, Settings의 Social Preview 이미지 업로드. 해당 설정은 사용자의 GitHub UI에서 처리해야 하므로 **이번에 완료로 기록하지 않음**.
 - **외부 홍보 실행 여부:** 디스콰이엇·GeekNews·에브리타임에 직접 게시한 내역은 아직 없음. 실제 게시·조회·Star·설문 응답 건수는 증빙 확보 후 업데이트.
 - **안전 수칙:** 공개·가상·이용 허가된 자료만 테스트, 비공개 고객자료·개인정보·API 키 업로드 금지. 본 프로젝트는 공식 금융기관 서비스가 아닌 대학 교육용 시제품.
+
+
+### 2026-11-29 — 공개 후 GitHub 홍보 설정 실제 완료 확인(추가)
+
+| 항목 | 상태 | 확인 방법 |
+| --- | --- | --- |
+| 저장소 Public | **완료** | GitHub API `visibility=public` 확인 |
+| About Description | **완료** | GitHub API에서 기업진단 웹앱 설명 저장 확인 |
+| About Website/Homepage | **완료** | `https://hyu-ai-credit-analysis.streamlit.app/` 연결 메타데이터 확인 |
+| Topics | **완료** | GitHub API에 `python`, `streamlit`, `supabase`, `gemini` 등 **14개 등록** 확인 |
+| Social Preview | **완료(사용자 보고)** | 기존 이미지 1MB 초과로 업로드 실패 → JPG 1MB 미만 압축본 사용하여 사용자가 등록 완료 확인 |
+| README 및 설문 유도 | **완료** | 웹앱 직행, Google Forms, GitHub 피드백, 자발적 Star 안내 삽입 |
+| B·C 홍보 실행 | **미확인** | 소개글 4종은 `SHARE_KIT.md`에 준비했으나 외부 게시 URL·실제 설문 집계는 아직 확인되지 않음 |
+| GitHub 프로필 핀 | **미확인** | 고정 방법 안내했으나 완료 증거 미제공 |
+
+**사용 후 설문 연결:** Streamlit 사이드바와 보고서 다운로드 화면 하단 모두 기존 Google Forms에 연결. 사용자가 배포 화면에서 정상 동작을 직접 확인. 설문 응답은 확인되지 않았으므로 임의 기입하지 않음.
+
+**조회 당시 GitHub Star:** **0개** (추후 값 변경 가능). 
+**내부 기록 갱신:** A 개인일지, `PROGRESS.md`, A·B·C 통합 대시보드 동시 갱신. B와 C 개인 원본일지는 건드리지 않음.
+
