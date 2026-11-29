@@ -355,6 +355,21 @@ class FinancialAutofillTests(unittest.TestCase):
         draft = extract_financial_draft([document(text)])
         self.assertNotIn("operating_profit", draft["values"])
 
+    def test_eligible_financial_pages_get_specific_warning_not_basis_only(self):
+        text = """
+--- test.pdf 9페이지 ---
+연결재무상태표
+2025년 12월 31일
+2024년 12월 31일
+단위: 원
+매출액 2025년/2024년 숫자 분리로 추출 불가
+"""
+        draft = extract_financial_draft([document(text)])
+        self.assertEqual(draft["diagnostic"]["eligible_pages"], 1)
+        self.assertTrue(draft["warnings"])
+        self.assertIn("금액 열", draft["warnings"][0])
+
+
 
 if __name__ == "__main__":
     unittest.main()
