@@ -40,8 +40,15 @@ def _cached_pdf_draft(company_id):
     digest = fingerprint.hexdigest()
     key = "b_fin_" + str(company_id) + "_pdf_draft"
     record = st.session_state.get(key, {})
-    if record.get("fingerprint") != digest:
-        record = {"fingerprint": digest, "draft": extract_financial_draft(documents)}
+    # Recompute drafts from the updated parser even when a Streamlit session
+    # survives a code redeploy with identical PDF documents.
+    extractor_version = 2
+    if record.get("fingerprint") != digest or record.get("extractor_version") != extractor_version:
+        record = {
+            "fingerprint": digest,
+            "extractor_version": extractor_version,
+            "draft": extract_financial_draft(documents),
+        }
         st.session_state[key] = record
     return record["draft"]
 
@@ -131,6 +138,31 @@ def render_financial_entry(company_id, company_name):
                     "자동 후보 제외: 기준 불명 " + str(skipped.get("unknown_basis", 0)) +
                     "건 · 연도 불명 " + str(skipped.get("unknown_year", 0)) +
                     "건 · 단위 불명 " + str(skipped.get("unknown_unit", 0)) + "건"
+                )
+            diagnostic = draft.get("diagnostic") or {}
+            with st.expander("PDF 자동 추출 진단 (개인정보·원문 미표시)"):
+                st.write(
+                    f"전달 문서: {diagnostic.get('documents', 0)}개 · "
+                    f"텍스트 페이지: {diagnostic.get('nonempty_pages', 0)} / {diagnostic.get('pages', 0)}개"
+                )
+                st.write(
+                    f"재무제표 키워드가 포함된 페이지: {diagnostic.get('keyword_pages', 0)}개 · "
+                    f"정식 재무제표 제목 인식: {diagnostic.get('statement_pages', 0)}개"
+                )
+                st.write(
+                    f"회계연도·기준·단위가 일치한 페이지: {diagnostic.get('eligible_pages', 0)}개 · "
+                    f"금액 열 추출: {diagnostic.get('matched_rows', 0)}건"
+                )
+                st.write(
+                    f"제목은 찾았지만 제외한 페이지: 연결/별도 불명 "
+                    f"{skipped.get('unknown_basis', 0)}개, "
+                    f"연도 불명 {skipped.get('unknown_year', 0)}개, "
+                    f"단위 불명 {skipped.get('unknown_unit', 0)}개"
+                )
+                st.caption(
+                    "재무제표 키워드 페이지가 0개면 업로드 자료가 재무제표 본문을 포함하는지 확인해 주세요. "
+                    "키워드 페이지는 있지만 제목 인식이 0개라면 해당 PDF 표 레이아웃을 "
+                    "추가 지원해야 할 수 있습니다. 보안상 원문과 재무 금액은 진단에 표시하지 않습니다."
                 )
 
         st.caption(

@@ -47,48 +47,52 @@ def _pages(text):
     return [(int(chunks[i]), chunks[i + 1]) for i in range(1, len(chunks) - 1, 2)]
 
 
+
 def _statement(lines):
-    """Only recognize an actual standalone statement title near the top."""
-    top = [_compact(line) for line in lines[:16]]
-    if any("목차" in line or "....." in line or "····" in line for line in top[:8]):
+    """Recognize standalone financial statement headings even after long headers.
+
+    Return (kind, basis, heading_line_number) or None. A prose reference to
+    a table does not qualify; company and period headers may precede the title.
+    """
+    top = [_compact(line) for line in lines[:65]]
+    if any("목차" in line or re.search(r"[.·]{5,}", line) for line in top[:14]):
         return None
-    for line in top[:12]:
-        # A footnote-section title before the statement title ends the scan.
-        # In a real statement, the column heading '주석' may appear *after*
-        # '연결재무상태표' and must not suppress the entire financial page.
+    for index, line in enumerate(top):
         if re.fullmatch(r"(?:연결재무제표)?(?:에대한)?주석", line):
             return None
         title = _ROW_PREFIX.sub("", line)
+        title = re.sub(r"^(?:[가-힣]|\(\d+\))[.)]", "", title)
         for name, kind, basis in _STATEMENTS:
-            if title == name or title.startswith(name + "(단위"):
-                return kind, basis
+            if title == name or re.fullmatch(
+                re.escape(name) + r"\((?:단위|제\d+기)[^)]{0,30}\)", title
+            ):
+                return kind, basis, index
     return None
 
 
+
 def _years(lines):
-    """Find 2 reporting years in the heading, not anywhere in the narrative."""
+    """Identify two adjacent statement reporting years from its header."""
     seen = []
-    for line in lines[:38]:
+    for line in lines[:85]:
         compact = _compact(line)
         if not ("년" in compact or "당기" in compact or "전기" in compact
-                or re.fullmatch(r"(?:20\d{2}){2}", compact)
-                or re.fullmatch(r"20\d{2}", compact)):
+                or ("제" in compact and "기" in compact)
+                or re.search(r"20\d{2}[./-]\d{1,2}", compact)
+                or re.fullmatch(r"(?:20\d{2}){1,2}", compact)):
             continue
         for raw in _YEAR.findall(line):
             year = int(raw)
-            if year > date.today().year or year < 2000:
-                continue
-            if year not in seen:
+            if 2000 <= year <= date.today().year and year not in seen:
                 seen.append(year)
         if len(seen) >= 2:
             break
-    if len(seen) != 2 or abs(seen[0] - seen[1]) != 1:
-        return None
-    return seen
+    return seen if len(seen) == 2 and abs(seen[0] - seen[1]) == 1 else None
+
 
 
 def _unit(lines):
-    for line in lines[:45]:
+    for line in lines[:100]:
         match = _UNIT.search(_compact(line))
         if match:
             return match.group(1)
@@ -153,14 +157,20 @@ def _row_amounts(lines, index, remainder):
     return []
 
 
-def _read_statement_rows(lines, kind, years, source):
+
+def _read_statement_rows(lines, kind, years, source, heading_index=0):
     expected = (
         {"total_liabilities", "total_equity", "current_assets", "current_liabilities"}
         if kind == "balance" else {"revenue", "operating_profit"}
     )
     current_year, previous_year = max(years), min(years)
     result = []
-    for i, line in enumerate(lines):
+    for i in range(heading_index + 1, len(lines)):
+        line = lines[i]
+        if i > heading_index + 15 and re.fullmatch(
+            r"(?:연결재무제표)?(?:에대한)?주석(?:사항)?", _compact(line)
+        ):
+            break
         field, remainder = _field_for_line(line)
         if field not in expected:
             continue
@@ -184,31 +194,50 @@ def extract_financial_draft(documents):
     text with --- filename N페이지 --- boundaries, so no PDF file or
     credential is persisted and no new database tables are required.
     """
+
     grouped = {}
     skipped = {"unknown_basis": 0, "unknown_year": 0, "unknown_unit": 0}
+    diagnostic = {
+        "documents": 0, "pages": 0, "nonempty_pages": 0,
+        "keyword_pages": 0, "statement_pages": 0, "eligible_pages": 0,
+        "matched_rows": 0,
+    }
     for document in (documents or []):
         if not isinstance(document, dict):
             continue
+        diagnostic["documents"] += 1
         name = str(document.get("file_name") or "PDF")[:120]
         for page, text in _pages(document.get("text") or ""):
+            diagnostic["pages"] += 1
             lines = [x.strip() for x in text.splitlines() if x.strip()]
+            if not lines:
+                continue
+            diagnostic["nonempty_pages"] += 1
+            if any(keyword in _compact(text) for keyword in (
+                "재무상태표", "포괄손익계산서", "손익계산서"
+            )):
+                diagnostic["keyword_pages"] += 1
             statement = _statement(lines)
             if not statement:
                 continue
-            kind, basis = statement
+            diagnostic["statement_pages"] += 1
+            kind, basis, heading_index = statement
             if basis == "확인 필요":
                 skipped["unknown_basis"] += 1
                 continue
-            years = _years(lines)
+            header_lines = lines[heading_index:heading_index + 100]
+            years = _years(header_lines)
             if not years:
                 skipped["unknown_year"] += 1
                 continue
-            unit = _unit(lines)
+            unit = _unit(header_lines)
             if not unit:
                 skipped["unknown_unit"] += 1
                 continue
+            diagnostic["eligible_pages"] += 1
             group_key = (min(years), max(years), basis, unit)
-            rows = _read_statement_rows(lines, kind, years, (name, page))
+            rows = _read_statement_rows(lines, kind, years, (name, page), heading_index)
+            diagnostic["matched_rows"] += len(rows)
             for row in rows:
                 group = grouped.setdefault(group_key, {})
                 group.setdefault(row["field"], []).append(row)
@@ -217,13 +246,30 @@ def extract_financial_draft(documents):
         "previous_year": None, "current_year": None,
         "basis": None, "unit": None, "values": {},
         "sources": {}, "warnings": [], "skipped": skipped,
+        "diagnostic": diagnostic,
         "verified": False,
     }
+
+
+
     if not grouped:
-        base["warnings"].append(
-            "연결/별도 기준, 2개 회계연도, 금액 단위가 표시된 재무제표에서 확정 가능한 두 열을 찾지 못했습니다. 원본을 확인하고 직접 입력해 주세요."
-        )
+        if diagnostic["documents"] == 0:
+            message = "선택한 기업에 전달된 PDF 문서가 없습니다. ① 기업자료 업로드에서 파일을 등록해 주세요."
+        elif diagnostic["nonempty_pages"] == 0:
+            message = "PDF 텍스트가 비어 있습니다. 스캔 PDF이거나 추출된 텍스트가 저장되지 않았는지 확인해 주세요."
+        elif diagnostic["statement_pages"] == 0:
+            message = (
+                "재무제표 본문 제목을 인식하지 못했습니다. 업로드한 PDF에 실제 연결재무상태표·"
+                "연결포괄손익계산서 본문이 있는지 확인해 주세요. 사업계획서·IR 자료만으로는 "
+                "재무 금액을 자동 추출할 수 없습니다."
+            )
+        elif sum(skipped.values()):
+            message = "재무제표 제목은 찾았지만 연결/별도 기준, 2개년 연도 또는 금액 단위가 불명확해 자동 입력을 보류했습니다."
+        else:
+            message = "재무제표 제목과 연도·단위는 찾았지만 6개 항목의 전기·당기 금액 열을 인식하지 못했습니다."
+        base["warnings"].append(message)
         return base
+
 
     # Never merge separate and consolidated statements or mixed reporting units.
     ranked = []
