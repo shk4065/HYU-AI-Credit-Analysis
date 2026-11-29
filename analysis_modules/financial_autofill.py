@@ -95,16 +95,22 @@ def _unit(lines):
 
 
 def _field_for_line(line):
-    text = _ROW_PREFIX.sub("", _compact(line)).lstrip(".:")
-    # '유동자산' must not match '유동자산처분이익' etc.
+    # Find the label using compacted text, but preserve whitespace between
+    # the numeric columns. Collapsing the entire line merges 1,200 2,400.
+    raw = re.sub(r"^\s*(?:(?:[IVXⅠⅡⅢⅣⅤⅥ]+|\d+)[.)]\s*)", "", line).lstrip(" .:")
+    text = _compact(raw)
     for field, labels in _LABELS.items():
         for label in labels:
             if text.startswith(label):
                 remainder = text[len(label):]
-                if not remainder or remainder[0] in "0123456789()-:,.":
-                    # Permit '영업손실' to be recognized as operating_profit,
-                    # but never guess the accounting sign from the label alone.
-                    return field, remainder
+                if remainder and remainder[0] not in "0123456789()-:,.":
+                    continue
+                count = 0
+                for i, character in enumerate(raw):
+                    if not character.isspace():
+                        count += 1
+                    if count == len(label):
+                        return field, raw[i + 1:]
     return None, None
 
 
