@@ -7,6 +7,7 @@ import re
 from datetime import date
 
 from analysis_modules.financial_integration import METRIC_FIELDS
+from analysis_modules.dart_three_year import extract_three_year_statement_rows
 
 
 _PAGES = re.compile(r"(?m)^\s*---\s*.+?\s+(\d+)페이지\s*---\s*$")
@@ -264,6 +265,7 @@ def extract_financial_draft(documents):
         "keyword_pages": 0, "statement_pages": 0, "eligible_pages": 0,
         "matched_rows": 0, "label_rows": 0, "unparsed_label_rows": 0,
         "geometry_rows": 0, "geometry_pages_checked": 0,
+        "dart_three_year_rows": 0,
         "labels_by_field": {field: 0 for field, _ in METRIC_FIELDS},
     }
     for document in (documents or []):
@@ -308,6 +310,23 @@ def extract_financial_draft(documents):
             for row in rows:
                 group = grouped.setdefault(group_key, {})
                 group.setdefault(row["field"], []).append(row)
+
+        # DART statements often have three year columns and continue on the
+        # next PDF page. Extract the latest two explicitly-labelled years.
+        # Keep these provisional values in the existing review flow.
+        for row in extract_three_year_statement_rows(
+            document.get("text") or "", name
+        ):
+            key = (row["previous_year"], row["current_year"],
+                   row["basis"], row["unit"])
+            grouped.setdefault(key, {}).setdefault(row["field"], []).append({
+                "field": row["field"],
+                "previous": row["previous"],
+                "current": row["current"],
+                "source": (name, row["page"]),
+                "method": "dart_three_year_columns",
+            })
+            diagnostic["dart_three_year_rows"] += 1
 
         # Geometry candidates were computed at upload from the original PDF.
         # Only match a clear basis/unit/year pair and preserve the original
