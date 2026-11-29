@@ -158,6 +158,9 @@ publishable_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"
 
 **[비로그인 데모 체험 안내](docs/DEMO_TEST_GUIDE.md)**에 따라 공개·가상 자료만으로 서비스를 사용해 볼 수 있습니다. 이용 후 [GitHub 체험 피드백 양식](https://github.com/shk4065/HYU-AI-Credit-Analysis/issues/new/choose)에서 사용하기 어려웠던 점이나 잘못된 재무/AI 표현을 비식별로 알려주세요. 외부 체험 완료 인원, Star 증가, 후기는 **확인한 경우에만** [홍보 기록](docs/PROMOTION.md)에 남깁니다.
 
+
+**최종 관리자·보고서 품질 점검:** 운영 Supabase에서 유출 비밀번호 차단 비활성화 경고를 확인했습니다(해당 기능은 Supabase Pro 이상에서 제공). 보고서의 오탈자·테스트 메모·과거 계획·오래된 AI 의견 경고는 **실제 페이지 코드를 실행하는 안전한 자동 테스트에 통과**했지만, 연결된 사용자 배포 브라우저의 보고서 본문은 직접 볼 수 없어 **최종 실화면 검증을 완료했다고 주장하지 않습니다**. 자세한 내용은 [보안 설정·보고서 경고 검증](docs/FINAL_PASSWORD_AND_REPORT_VERIFICATION_2026-11-29.md)에 있습니다.
+
 ## 👥 개발 역할
 
 3인 팀이 역할을 나누어 개발했습니다.
