@@ -63,6 +63,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_company_source_isolation.py' -v
       - name: Test final report financial units and unverified review state
         run: python -m unittest discover -s tests -p 'test_report_clarity.py' -v
+      - name: Verify newest business-year employee headcount across multiple DART PDFs
+        run: python -m unittest discover -s tests -p 'test_latest_employee.py' -v
       - name: Ensure B module is wired and guest data is not persisted
         run: |
           python - <<'PY'
