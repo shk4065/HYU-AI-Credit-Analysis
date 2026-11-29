@@ -12,7 +12,7 @@ VIII. 임원 및 직원 등에 관한 사항
 4. 직원 등 현황
 (기준일 : {employee_year}년 12월 31일)
 사업부문 성별 직원수 평균 근속연수 급여액
-합계 307 - 10 - {employee_count} 9.9 18,146 57
+합계 {employee_count - 10} - 10 - {employee_count} 9.9 18,146 57
 """
     return {"file_name": f"[{company}]사업보고서({filed}).pdf", "text": text}
 
@@ -52,8 +52,12 @@ class LatestEmployeeReportTests(unittest.TestCase):
         self.assertIsNone(employee_reference_date(self.audit["text"]))
 
     def test_newest_staff_table_unreadable_blocks_stale_older_count(self):
+        broken = dict(self.new, text=self.new["text"].replace(
+            "합계 307 - 10 - 317 9.9 18,146 57",
+            "합계 307 - 10 - [읽을 수 없음] 9.9 18,146 57",
+        ))
         selected = choose_latest_employee([
-            (self.old, profile(320)), (self.new, profile(""))
+            (self.old, profile(320)), (broken, profile(""))
         ])
         self.assertEqual(selected["status"], "ambiguous")
         self.assertIsNone(selected["count"])
@@ -79,6 +83,11 @@ class LatestEmployeeReportTests(unittest.TestCase):
         result = choose_latest_employee([(one, profile(11)), (two, profile(12))])
         self.assertEqual(result["status"], "ambiguous")
         self.assertIsNone(result["count"])
+
+    def test_dated_staff_table_overrides_bad_profile_regex_candidate(self):
+        # The true DART employee table is authoritative for this field.
+        result = choose_latest_employee([(self.new, profile(1000))])
+        self.assertEqual(result["count"], "317")
 
     def test_ui_uses_date_based_choice_not_first_employee_count(self):
         code = (Path(__file__).resolve().parents[1] / "app_pages" / "upload.py").read_text(encoding="utf-8")
