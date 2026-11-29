@@ -81,7 +81,7 @@ def fake_streamlit_page(session):
     streamlit = ModuleType("streamlit")
     streamlit.session_state = session
     streamlit.secrets = {}
-    rendered = {"warnings": [], "info": [], "downloads": [], "areas": []}
+    rendered = {"warnings": [], "info": [], "downloads": [], "areas": [], "survey_links": []}
 
     def make_collector(section):
         def collect(*args, **kwargs):
@@ -92,6 +92,7 @@ def fake_streamlit_page(session):
     streamlit.warning = make_collector("warnings")
     streamlit.info = make_collector("info")
     streamlit.download_button = make_collector("downloads")
+    streamlit.link_button = make_collector("survey_links")
     streamlit.text_area = lambda label, value="", **kw: (
         rendered["areas"].append((label, value, kw)) or value
     )
@@ -130,6 +131,9 @@ class ReportWarningExecutionSmokeTests(TestCase):
         self.assertTrue(any("2025년 상반기" in text for text in warnings))
         self.assertTrue(any("최신 입력정보" in text for text in warnings))
 
+        survey_links = rendered["survey_links"]
+        self.assertEqual(len(survey_links), 1)
+        self.assertIn("docs.google.com/forms/", survey_links[0][0][1])
         downloaded = rendered["downloads"]
         self.assertEqual(len(downloaded), 1)
         self.assertEqual(downloaded[0][1]["label"], "보고서 초안 다운로드")
