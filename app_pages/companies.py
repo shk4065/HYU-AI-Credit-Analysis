@@ -98,7 +98,9 @@ with st.expander("기업 기본정보 수정 (PDF 재업로드 불필요)", expa
             pdf_bytes = pdf_file.getvalue()
             if len(pdf_bytes) > 40 * 1024 * 1024:
                 raise ValueError("PDF 크기가 40MB를 초과합니다. 더 작은 사업보고서를 사용해 주세요.")
-            digest = hashlib.sha256(pdf_bytes).hexdigest()
+            # Version the temporary result cache: the same PDF may have
+            # failed with an older parser before a hot-reload/deployment.
+            digest = hashlib.sha256(b"staff-table-layout-v2|" + pdf_bytes).hexdigest()
             if st.session_state.get(pdf_marker) != digest:
                 with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
                     if pdf.needs_pass:
