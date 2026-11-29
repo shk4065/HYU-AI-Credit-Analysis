@@ -18,6 +18,8 @@
   <a href="docs/TEAM_IMPLEMENTATION_DASHBOARD_2026-11-29.md"><b>👥 A·B·C 한눈에 보기</b></a>
   &nbsp;·&nbsp;
   <a href="docs/PROMOTION.md"><b>홍보 과정</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/SHARE_KIT.md"><b>📣 프로젝트 공유하기</b></a>
 </p>
 
 <p align="center">
