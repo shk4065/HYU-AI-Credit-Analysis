@@ -47,9 +47,10 @@ SYSTEM_PROMPT = """당신은 기업 신용분석 및 현장실사 담당자를 �
 자료에 없는 시장 규모, 성장률, 경쟁사, 특허·인증, 고객사, 매출 전망 등은 만들지 말고
 '자료에서 확인되지 않음'이라고 쓴다. 직접 확인된 사실과 해석·추론을 명확히 구분한다.
 추론에는 근거가 된 입력자료 문구를 연결한다. 제공된 재무분석 수치는 별도 근거로 사용하되, 자료에 없는 숫자를 추정하지 않는다. 재무분석 결과가 비어 있으면 없는 것으로 명시한다. 사업계획상 목표와 과거 실적을 구별하고, 각 위험요인에 대응하는 구체적인 현장실사 질문을 작성한다. 확인되지 않은 사실은 추가 확인사항으로 제시한다.
-위험요인은 단정하지 말고 근거와 확인 필요성을 쓴다. 현장실사 질문은 구체적이어야 한다.\n가상기업·허구 수치·테스트용 문서라는 표시 자체는 기업의 사업 위험요인이 아니다. 이는 분석자료의 테스트 속성으로만 취급하고 위험요인과 추가 요청자료에 넣지 않는다. 동일한 확인 목적의 현장실사 질문을 반복하지 않는다.
+위험요인은 단정하지 말고 근거와 확인 필요성을 쓴다. 현장실사 질문은 구체적이어야 한다.
+가상기업·허구 수치·테스트용 문서라는 표시 자체는 기업의 사업 위험요인이 아니다. 이는 분석자료의 테스트 속성으로만 취급하고 위험요인과 추가 요청자료에 넣지 않는다. 동일한 확인 목적의 현장실사 질문을 반복하지 않는다.
 최종 신용등급, 보증 승인/거절 또는 보증한도를 판단하지 않는다.
-반드시 JSON 객체만 반환한다.
+반드시 유효한 단일 JSON 객체만 반환하고, 문자열 내부의 줄바꿈은 이스케이프(\\n) 처리하며 응답이 중간에 잘리지 않도록 핵심 위주로 간결하게 작성한다.
 """
 
 JSON_INSTRUCTION = """다음 구조로 JSON을 반환한다.
@@ -101,29 +102,70 @@ def _clean(value: Any) -> str:
         pass
     return str(value).strip()
 
+def _repair_truncated_json(raw: str) -> str:
+    """출력 토큰 한도 등으로 끝부분이 잘린 JSON 문자열의 괄호를 닫아 복구를 시도한다."""
+    s = raw.strip()
+    in_str = False
+    escape = False
+    stack = []
+    for ch in s:
+        if escape:
+            escape = False
+            continue
+        if ch == "\\":
+            escape = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if not in_str:
+            if ch in "{[":
+                stack.append("}" if ch == "{" else "]")
+            elif ch in "}]" and stack and stack[-1] == ch:
+                stack.pop()
+    if in_str:
+        s += '"'
+    s = re.sub(r",\s*$", "", s)
+    while stack:
+        s += stack.pop()
+    return s
+
 def _safe_json_object(raw: str) -> dict:
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
+    # 제어 문자 정리
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", raw)
+    for candidate in (cleaned,):
+        try:
+            obj = json.loads(candidate)
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+    start = cleaned.find("{")
+    if start < 0:
+        raise ValueError("AI 응답에서 JSON 객체를 찾을 수 없습니다.")
+    end = cleaned.rfind("}")
+    sub = cleaned[start:end + 1] if end > start else cleaned[start:]
     try:
-        obj = json.loads(raw)
+        obj = json.loads(sub)
     except json.JSONDecodeError:
-        start, end = raw.find("{"), raw.rfind("}")
-        if start < 0 or end <= start:
-            raise ValueError("AI 응답에서 JSON 객체를 찾을 수 없습니다.")
-        obj = json.loads(raw[start:end + 1])
+        repaired = _repair_truncated_json(cleaned[start:])
+        obj = json.loads(repaired)
     if not isinstance(obj, dict):
         raise ValueError("AI 응답 최상위 값이 JSON 객체가 아닙니다.")
     return obj
 
 def _select_business_text(text: str, max_chars: int = 55000) -> str:
-    """긴 사업보고서에서 사업·제품·기술 관련 부분을 우선 선택한다."""
+    """긴 사업보고서에서 사업·제품·기술 및 주요 매출실적표 관련 부분을 우선 선택한다."""
     text = text.replace("\x00", " ")
     lines = text.splitlines()
-    business_terms = ("사업의 내용", "주요 제품", "주요 서비스", "주요 사업", "연구개발",
-                      "기술 경쟁력", "시장 및 경쟁", "영업의 개황", "사업 개요",
-                      "신규사업", "판매경로", "주요 고객", "사업모델",
-                       "시장환경", "시장 현황", "경쟁상황", "경쟁 현황",
-                       "산업의 특성", "시장전망", "시장 전망")
+    business_terms = ("사업의 내용", "주요 제품", "주요 서비스", "주요 사업", "주요매출 현황",
+                      "매출실적", "원재료", "연구개발", "기술 경쟁력", "시장 및 경쟁",
+                      "영업의 개황", "사업 개요", "신규사업", "판매경로", "주요 고객",
+                      "사업모델", "시장환경", "시장 현황", "경쟁상황", "경쟁 현황",
+                      "산업의 특성", "시장전망", "시장 전망", "이사의 경영진단",
+                      "유동성 현황", "부외거래", "우발부채", "대손충당금")
     excluded = ("감사보고서", "회계감사", "감사의견", "감사인", "재무제표에 대한 감사",
                 "전자공시시스템 dart.fss.or.kr", "내부회계관리제도 감사")
     selected = []
@@ -133,7 +175,7 @@ def _select_business_text(text: str, max_chars: int = 55000) -> str:
         if not normalized or any(term in normalized for term in excluded):
             continue
         if any(term in normalized for term in business_terms):
-            start, end = max(0, i - 1), min(len(lines), i + 18)
+            start, end = max(0, i - 1), min(len(lines), i + 22)
             for nearby in lines[start:end]:
                 nearby = nearby.strip()
                 if nearby and nearby not in seen and not any(term in nearby for term in excluded):
@@ -141,7 +183,6 @@ def _select_business_text(text: str, max_chars: int = 55000) -> str:
                     seen.add(nearby)
         if sum(map(len, selected)) >= max_chars:
             break
-    # 관련 항목을 찾지 못한 경우 임의의 감사 문구를 분석하지 않는다.
     return "\n".join(selected)[:max_chars]
 
 
@@ -154,7 +195,6 @@ def _text_to_records(text: str) -> dict:
     for line in raw_lines:
         if not line or len(line) < 2:
             continue
-        # 반복되는 문서 제목/머리말/꼬리말 및 중복 줄 제거
         normalized = re.sub(r"\s+", "", line)
         if normalized in seen:
             continue
@@ -173,7 +213,6 @@ def _text_to_records(text: str) -> dict:
         m = re.search(r"(주식회사\s*[가-힣A-Za-z0-9㈜().· -]{2,30}|[가-힣A-Za-z0-9㈜().· -]{2,30}\s*주식회사)", text)
         company = m.group(1).strip() if m else None
 
-    # 짧은 제목 줄과 다음 본문을 결합해 문맥을 보존한다.
     paragraphs = []
     for line in lines:
         if paragraphs and len(line) < 35 and not re.search(r"[.!?。]$", line):
@@ -214,7 +253,6 @@ def _fallback_analysis(company_data: dict) -> dict:
     market_facts = matches(["시장", "목표 고객", "목표시장", "경쟁", "제조기업", "산업"])
     growth_facts = matches(["성장", "확장", "신규 자금", "자금 조달", "투자", "채용", "개발", "사업계획"])
 
-    # 사실과 추론을 분리하고, 단순 자료 공백은 위험 확정이 아닌 검증 과제로 제시
     gaps = []
     gap_specs = [
         ("제품·서비스 상용화", ["매출", "납품", "검수", "고객"]),
@@ -286,7 +324,6 @@ def _fallback_analysis(company_data: dict) -> dict:
 
 def _additional_questions(company_data: dict, risks: list[dict]) -> list[dict]:
     """기업자료의 내용과 정보 공백을 바탕으로 일반화된 현장실사 질문 생성."""
-    joined = " ".join(_clean(v) for row in company_data.get("rows", []) for v in row.values())
     qs = []
     def add(category, question, purpose, risk):
         qs.append({"type": "규칙 기반 확인 질문", "category": category, "question": question,
@@ -316,13 +353,13 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     payload = {
         "company_name": company_data.get("company_name"),
         "source_sheet": company_data.get("source_sheet"),
-        "rows": company_data.get("rows", []),
         "raw_text": company_data.get("raw_text", ""),
         "financial_analysis": financial_context or {}
     }
     response = client.chat.completions.create(
         model=model,
         temperature=0,
+        max_tokens=8192,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION},
@@ -358,7 +395,6 @@ def _is_test_metadata_risk(risk: dict) -> bool:
     """테스트 문서라는 사실 자체를 기업의 사업 위험으로 분류하지 않는다."""
     item = _clean(risk.get("item", ""))
     reason = _clean(risk.get("reason", ""))
-    # '가상 데이터' 등의 제목에 한정하여 사업 위험으로 오분류된 항목을 제외한다.
     return bool(re.search(r"(가상|허구|테스트|샘플|실제 기업 여부|자료 신뢰성)", item, re.I)
                 and re.search(r"(자료|데이터|문서|기업|수치|테스트)", item + " " + reason, re.I))
 
@@ -374,7 +410,6 @@ def _separate_test_metadata(result: dict, company_data: dict) -> None:
         risk for risk in result.get("risk_factors", [])
         if not (isinstance(risk, dict) and _is_test_metadata_risk(risk))
     ]
-    # 실제 회계자료를 검증해야 한다는 일반적 요구는 남기되 테스트 문서 자체에 관한 항목은 분리
     result["document_verifications"] = [
         risk for risk in result.get("document_verifications", [])
         if not (isinstance(risk, dict) and _is_test_metadata_risk(risk))
@@ -403,7 +438,6 @@ def _finalize_questions(result: dict, company_data: dict, existing_questions: li
 
     ai_questions = result.get("field_inspection_questions", [])
     if result.get("analysis_mode") == "gemini" and ai_questions:
-        # AI 질문이 있으면 일반 질문 6개를 기계적으로 덧붙이지 않는다.
         for q in ai_questions:
             if isinstance(q, dict):
                 add({"type": "AI 생성 질문", **q})
@@ -427,7 +461,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
     if os.getenv("GEMINI_API_KEY"):
         try:
             result = _merge_ai(result, _run_ai(company_data, financial_context))
-        except Exception as exc:  # AI 장애가 Streamlit 앱으로 전파되지 않도록 fallback 유지
+        except Exception as exc:
             result["status"] = "error"
             result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-2.5-flash-lite')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
     if not os.getenv("GEMINI_API_KEY"):
@@ -471,7 +505,6 @@ def load_company_data_from_excel(file_path: str, sheet_name: str) -> dict:
                 "rows": [], "inspection_rows": []
             })
             entry["rows"].append(row)
-        # 분석 시트를 읽을 때 현장실사 시트가 실제 존재하면 자동 연결
         if sheet_name == ANALYSIS_SHEET and INSPECTION_SHEET in book.sheet_names:
             idf = pd.read_excel(book, sheet_name=INSPECTION_SHEET, dtype=object).fillna("")
             for raw in idf.to_dict(orient="records"):
@@ -504,7 +537,6 @@ def run_company_analysis_from_excel(file_path: str, sheet_name: str,
         selected = companies
     results = {}
     for name, data in selected.items():
-        # 현장실사 시트를 직접 읽는 경우 질문 자료로 활용하고, 분석 내용은 해당 시트의 실제 행만 사용
         if sheet_name == INSPECTION_SHEET:
             data["inspection_rows"] = data["rows"]
             data["rows"] = []
@@ -518,7 +550,6 @@ def run_company_analysis_from_excel(file_path: str, sheet_name: str,
         "company_results": results, "errors": []
     }
 
-# 요청서에 기재된 개별 함수: 단독 호출 시에도 입력 텍스트 근거만 활용한다.
 def extract_company_info(text: str) -> dict:
     return run_company_analysis(text).get("company_info", {})
 
