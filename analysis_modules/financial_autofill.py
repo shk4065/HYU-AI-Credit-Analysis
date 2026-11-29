@@ -263,6 +263,7 @@ def extract_financial_draft(documents):
         "documents": 0, "pages": 0, "nonempty_pages": 0,
         "keyword_pages": 0, "statement_pages": 0, "eligible_pages": 0,
         "matched_rows": 0, "label_rows": 0, "unparsed_label_rows": 0,
+        "geometry_rows": 0,
         "labels_by_field": {field: 0 for field, _ in METRIC_FIELDS},
     }
     for document in (documents or []):
@@ -306,6 +307,43 @@ def extract_financial_draft(documents):
             for row in rows:
                 group = grouped.setdefault(group_key, {})
                 group.setdefault(row["field"], []).append(row)
+
+        # Geometry candidates were computed at upload from the original PDF.
+        # Only match a clear basis/unit/year pair and preserve the original
+        # document/page for the reviewer's manual source confirmation.
+        for row in (document.get("geometry_rows") or []):
+            if not isinstance(row, dict):
+                continue
+            field = row.get("field")
+            if field not in dict(METRIC_FIELDS):
+                continue
+            basis, unit = row.get("basis"), row.get("unit")
+            if basis not in ("연결", "별도") or unit not in ("원", "천원", "백만원"):
+                continue
+            try:
+                older = int(row.get("previous_year"))
+                newer = int(row.get("current_year"))
+                if not (2000 <= older < newer <= date.today().year and newer - older == 1):
+                    continue
+                from analysis_modules.financial_integration import parse_financial_amount
+                previous = row.get("previous")
+                current = row.get("current")
+                if parse_financial_amount(previous) is None or parse_financial_amount(current) is None:
+                    continue
+                page_num = int(row.get("page"))
+                if page_num < 1:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            grouping = (older, newer, basis, unit)
+            grouped.setdefault(grouping, {}).setdefault(field, []).append({
+                "field": field,
+                "previous": str(previous),
+                "current": str(current),
+                "source": (name, page_num),
+                "method": "pdf_word_coordinates",
+            })
+            diagnostic["geometry_rows"] += 1
 
     base = {
         "previous_year": None, "current_year": None,
