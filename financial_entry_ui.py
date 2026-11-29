@@ -42,7 +42,7 @@ def _cached_pdf_draft(company_id):
     record = st.session_state.get(key, {})
     # Recompute drafts from the updated parser even when a Streamlit session
     # survives a code redeploy with identical PDF documents.
-    extractor_version = 2
+    extractor_version = 3
     if record.get("fingerprint") != digest or record.get("extractor_version") != extractor_version:
         record = {
             "fingerprint": digest,
@@ -159,6 +159,29 @@ def render_financial_entry(company_id, company_name):
                     f"연도 불명 {skipped.get('unknown_year', 0)}개, "
                     f"단위 불명 {skipped.get('unknown_unit', 0)}개"
                 )
+                st.write(
+                    f"재무 항목명 인식: {diagnostic.get('label_rows', 0)}건 · "
+                    f"항목명 인식 후 금액 형식 읽기 실패: {diagnostic.get('unparsed_label_rows', 0)}건"
+                )
+                by_field = diagnostic.get("labels_by_field") or {}
+                st.caption(
+                    "항목별 인식: " + ", ".join(
+                        f"{label} {by_field.get(field, 0)}건"
+                        for field, label in METRIC_FIELDS
+                    )
+                )
+                if (diagnostic.get("eligible_pages", 0) > 0
+                        and diagnostic.get("label_rows", 0) == 0):
+                    st.warning(
+                        "연도·단위까지 확인했으나 주요 재무 항목명을 인식하지 못했습니다. "
+                        "해당 PDF의 표 항목명이 여러 열이나 글자 단위로 분리됐을 수 있습니다."
+                    )
+                elif (diagnostic.get("label_rows", 0) > 0
+                      and diagnostic.get("matched_rows", 0) == 0):
+                    st.warning(
+                        "재무 항목명은 찾았으나 두 회계연도의 금액 열을 읽지 못했습니다. "
+                        "주석 열·숫자 줄바꿈 등 PDF 표 배치를 더 확인해야 합니다."
+                    )
                 st.caption(
                     "재무제표 키워드 페이지가 0개면 업로드 자료가 재무제표 본문을 포함하는지 확인해 주세요. "
                     "키워드 페이지는 있지만 제목 인식이 0개라면 해당 PDF 표 레이아웃을 "
