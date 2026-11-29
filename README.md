@@ -11,6 +11,8 @@
   &nbsp;·&nbsp;
   <a href="docs/PROGRESS.md"><b>개발 현황</b></a>
   &nbsp;·&nbsp;
+  <a href="docs/TEAM_IMPLEMENTATION_DASHBOARD_2026-11-29.md"><b>👥 A·B·C 한눈에 보기</b></a>
+  &nbsp;·&nbsp;
   <a href="docs/PROMOTION.md"><b>홍보 과정</b></a>
 </p>
 
@@ -160,6 +162,14 @@ publishable_key = "YOUR_SUPABASE_PUBLISHABLE_KEY"
 
 
 **최종 관리자·보고서 품질 점검:** 운영 Supabase에서 유출 비밀번호 차단 비활성화 경고를 확인했습니다(해당 기능은 Supabase Pro 이상에서 제공). 보고서의 오탈자·테스트 메모·과거 계획·오래된 AI 의견 경고는 **실제 페이지 코드를 실행하는 안전한 자동 테스트에 통과**했지만, 연결된 사용자 배포 브라우저의 보고서 본문은 직접 볼 수 없어 **최종 실화면 검증을 완료했다고 주장하지 않습니다**. 자세한 내용은 [보안 설정·보고서 경고 검증](docs/FINAL_PASSWORD_AND_REPORT_VERIFICATION_2026-11-29.md)에 있습니다.
+
+## 🗂️ A·B·C 고민·오류·해결·검증을 한눈에 보기
+
+> [**2026-11-29 통합 구현 대시보드**](docs/TEAM_IMPLEMENTATION_DASHBOARD_2026-11-29.md)에서 **전체 6단계 구현 상태·담당자별 실제 기여·오류가 났던 지점·원인·수정 PR·실사용 검증 결과·남은 한계**를 바로 비교할 수 있습니다.
+>
+> 개인 업무일지: [A — 11월 29일](docs/personal-work/A_김서현/2026-11-29.md) · [B — 직접 11월 22일](docs/personal-work/B_박채영/2026-11-22_B팀_재무분석_개발일지.md) / [후속 통합 11월 29일](docs/personal-work/B_박채영/2026-11-29.md) · [C — 직접 11월 23일](docs/personal-work/C_김수정/2026-11-23.md) / [후속 통합 11월 29일](docs/personal-work/C_김수정/2026-11-29.md).
+>
+> B와 C의 11월 29일 문서는 **A가 원저자의 기록과 코드 통합 결과를 대조하여 작성한 기술 현황**입니다. B/C 개인이 29일 직접 작성했거나 그날 A의 PR을 개발했다는 뜻은 아닙니다.
 
 ## 👥 개발 역할
 
