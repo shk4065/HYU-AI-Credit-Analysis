@@ -255,7 +255,7 @@ class SinglePdfProfileTests(unittest.TestCase):
     def test_pdf_auto_candidate_processed_only_when_uploaded_bytes_change(self):
         ui = (ROOT / "app_pages" / "companies.py").read_text(encoding="utf-8")
         self.assertIn("st.session_state.get(pdf_marker) != digest", ui)
-        self.assertIn("hashlib.sha256(pdf_bytes)", ui)
+        self.assertIn('hashlib.sha256(b"staff-table-layout-v2|" + pdf_bytes)', ui)
         self.assertIn("for field in PROFILE_FIELDS:", ui)
 
 
