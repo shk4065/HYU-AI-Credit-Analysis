@@ -56,7 +56,7 @@ if uploaded_files:
                 page_text = page.get_text("text", sort=True)
                 # Actual amounts may be printed in separate PDF columns and
                 # disappear from the row-based text representation.
-                if any(term in re.sub(r"\\s+", "", page_text) for term in (
+                if any(term in re.sub(r"\s+", "", page_text) for term in (
                     "재무상태표", "포괄손익계산서", "손익계산서"
                 )):
                     if len(geometry_page_candidates) < 200:
@@ -87,6 +87,7 @@ if uploaded_files:
                 "document_type": classify_document(uploaded_file.name),
                 "text": document_text,
                 "geometry_rows": geometry_rows,
+                "geometry_pages_checked": len(geometry_page_candidates),
             })
 
         except Exception as e:
