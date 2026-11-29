@@ -10,8 +10,11 @@ from analysis_modules.c_review import ASSESSMENT_CRITERIA
 import importlib
 import analysis_modules.financial_autofill as financial_autofill
 import financial_entry_ui
-importlib.reload(financial_autofill)
-importlib.reload(financial_entry_ui)
+# Reload only on a version mismatch. Reloading on every Streamlit widget
+# rerun could interfere with concurrent app sessions.
+if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-11-29-geometry-v4":
+    importlib.reload(financial_autofill)
+    importlib.reload(financial_entry_ui)
 
 def _gemini_settings():
     """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
