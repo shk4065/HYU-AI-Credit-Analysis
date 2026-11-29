@@ -69,6 +69,12 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_saved_company_profile_edit.py' -v
       - name: Test single-PDF company basics prefill and manual review before saving
         run: python -m unittest discover -s tests -p 'test_company_one_pdf_prefill.py' -v
+      - name: Recalculate four financial ratios against public DART source figures
+        run: python -m unittest discover -s tests -p 'test_public_financial_source_audit.py' -v
+      - name: Verify report provenance and quality warnings
+        run: python -m unittest discover -s tests -p 'test_final_report_quality.py' -v
+      - name: Audit non-logged-in guest no-save and download guards
+        run: python -m unittest discover -s tests -p 'test_guest_demo_final_qa.py' -v
       - name: Ensure B module is wired and guest data is not persisted
         run: |
           python - <<'PY'
