@@ -33,7 +33,8 @@ def classify_document(file_name):
 uploaded_files = st.file_uploader(
     "기업 관련 PDF 파일을 업로드하세요.",
     type=["pdf"],
-    accept_multiple_files=True
+    accept_multiple_files=True,
+    key="company_pdf_uploads",
 )
 
 all_text = ""
