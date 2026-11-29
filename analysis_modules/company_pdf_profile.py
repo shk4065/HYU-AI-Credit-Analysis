@@ -22,9 +22,13 @@ _SECTION_END = re.compile(
 _REGISTRATION = re.compile(
     r"사업자\s*등록\s*번호\s*[:：]?\s*(\d{3}[- ]?\d{2}[- ]?\d{5})"
 )
-_ESTABLISHED = re.compile(
+_ESTABLISHED_LABEL = re.compile(
     r"(?:설립(?:연월일|일자|일))\s*[:：]\s*"
-    r"((?:19|20)\d{2}[.\/년-]\s*\d{1,2}[.\/월-]\s*\d{1,2}(?:일)?)"
+    r"((?:19|20)\d{2}[.\/년-]\s*\d{1,2}[.\/월-]\s*\d{1,2}\s*일?)"
+)
+_ESTABLISHED_NARRATIVE = re.compile(
+    r"(?:당사는|회사는|주식회사\s*[가-힣A-Za-z0-9()㈜]+\s*(?:은|는))\s*"
+    r"((?:19|20)\d{2}년\s*\d{1,2}월\s*\d{1,2}일)\s*(?:에\s*)?설립"
 )
 
 
@@ -50,6 +54,25 @@ def company_identity_matches(pdf_text, pdf_filename, expected_company):
 
 # Shared parser supports the real multiline PyMuPDF text layout.
 _dated_staff_rows = dated_staff_rows
+
+
+def _extract_own_establishment_date(text):
+    """Extract the company's own founding date, ignoring parent/affiliate dates."""
+    head = (text or "")[:15000]
+    # 1순위: '당사는 2011년 2월 9일 설립...' 형태의 본문 서술 우선 매칭
+    narrative = _ESTABLISHED_NARRATIVE.search(head)
+    if narrative:
+        return narrative.group(1).strip()
+    # 2순위: 최대주주/계열사 섹션 이전 영역에서만 '설립일자 :' 라벨 매칭
+    cutoff = len(head)
+    for marker in ("최대주주", "계열회사", "타법인출자", "종속기업"):
+        idx = head.find(marker)
+        if 0 < idx < cutoff:
+            cutoff = idx
+    founded = _ESTABLISHED_LABEL.search(head[:cutoff])
+    if founded:
+        return founded.group(1).strip()
+    return None
 
 
 def extract_pdf_profile_suggestions(pdf_text, pdf_filename, expected_company):
@@ -80,9 +103,9 @@ def extract_pdf_profile_suggestions(pdf_text, pdf_filename, expected_company):
     reg = _REGISTRATION.search(header)
     if reg:
         fields["business_registration_number"] = re.sub(r"\D", "", reg.group(1))
-    founded = _ESTABLISHED.search(header)
-    if founded:
-        fields["establishment_date"] = founded.group(1).strip()
+    founded_date = _extract_own_establishment_date(pdf_text)
+    if founded_date:
+        fields["establishment_date"] = founded_date
 
     return {
         "status": (
