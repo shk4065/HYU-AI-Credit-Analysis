@@ -1,8 +1,14 @@
-"""Streamlit form connecting verified two-year data to B's financial module."""
+"""PDF-autofilled, reviewer-confirmed financial input for B team's analyzer.
+
+Autofill only prepares a provisional draft. It never writes to Supabase,
+and never calculates ratios until the user checks the source and submits.
+"""
 from datetime import date
+import hashlib
 
 import streamlit as st
 
+from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
     UNITS,
@@ -16,32 +22,134 @@ def _display_amount(record, key):
     return "" if value is None else str(value)
 
 
+def _cached_pdf_draft(company_id):
+    company = st.session_state.get("company_data") or {}
+    if str(company.get("company_id")) != str(company_id):
+        return None
+    documents = company.get("documents") or []
+    if not documents:
+        return None
+    fingerprint = hashlib.sha256()
+    for document in documents:
+        if not isinstance(document, dict):
+            continue
+        fingerprint.update(str(document.get("file_name") or "").encode("utf-8"))
+        fingerprint.update(b"\0")
+        fingerprint.update(str(document.get("text") or "").encode("utf-8"))
+        fingerprint.update(b"\0")
+    digest = fingerprint.hexdigest()
+    key = "b_fin_" + str(company_id) + "_pdf_draft"
+    record = st.session_state.get(key, {})
+    if record.get("fingerprint") != digest:
+        record = {"fingerprint": digest, "draft": extract_financial_draft(documents)}
+        st.session_state[key] = record
+    return record["draft"]
+
+
+def _prefill_value(field, year_type, record, draft, use_autofill):
+    if isinstance(record, dict) and record.get(field) is not None:
+        return _display_amount(record, field)
+    if use_autofill and draft:
+        return str(draft.get("values", {}).get(field, {}).get(year_type, ""))
+    return ""
+
+
+def _reload_pdf_into_fields(scope, draft):
+    """Explicit overwrite only; called from a button before form widgets render."""
+    st.session_state[f"b_fin_{scope}_previous_year"] = draft["previous_year"]
+    st.session_state[f"b_fin_{scope}_current_year"] = draft["current_year"]
+    st.session_state[f"b_fin_{scope}_unit"] = draft["unit"]
+    for field, _ in METRIC_FIELDS:
+        values = draft.get("values", {}).get(field, {})
+        st.session_state[f"b_fin_{scope}_prev_{field}"] = str(values.get("previous", ""))
+        st.session_state[f"b_fin_{scope}_curr_{field}"] = str(values.get("current", ""))
+    st.session_state[f"b_fin_{scope}_confirmed"] = False
+
+
 def render_financial_entry(company_id, company_name):
-    """Calculate in the current browser session. Never write to Supabase here."""
+    """Autofill review fields without modifying stored data or running AI."""
     if not company_id:
         st.info("먼저 기업자료를 등록하거나 저장된 기업을 선택해 주세요.")
         return
 
+    scope = str(company_id)
     current_data = st.session_state.get("financial_data") or {}
-    if current_data.get("company_id") != company_id:
+    if str(current_data.get("company_id")) != scope:
         current_data = {}
     records = current_data.get("financials") or []
     records_by_year = {
         row.get("year"): row for row in records if isinstance(row, dict)
     }
+    draft = _cached_pdf_draft(company_id)
+    existing_result = st.session_state.get("financial_analysis_result") or {}
     today = date.today().year
-    start_previous = records[0].get("year", today - 2) if len(records) >= 2 else today - 2
-    start_current = records[1].get("year", today - 1) if len(records) >= 2 else today - 1
-    default_unit = current_data.get("unit", "천원")
-    if default_unit not in UNITS:
-        default_unit = "천원"
+    # Never silently overwrite a reviewer-confirmed result with a new PDF.
+    use_autofill = bool(draft and draft.get("values") and not records and not existing_result)
 
-    with st.expander("재무비율 계산 — B팀 모듈 연결", expanded=not bool(st.session_state.get("financial_analysis_result"))):
-        st.caption("원본 재무제표에서 확인한 2개년 수치를 입력하세요. "
-                   "연결/별도 기준과 금액 단위는 반드시 두 연도에서 같아야 합니다. "
-                   "빈칸은 0원이 아닌 미확인 값으로 처리합니다.")
-        st.info("PDF의 자동 추출 금액은 검증 전 후보입니다. 숫자를 자동으로 확정하거나 저장하지 않습니다.")
-        scope = str(company_id)
+    with st.expander("재무비율 계산 — B팀 모듈 연결", expanded=not bool(existing_result)):
+        if draft and draft.get("values"):
+            st.success(
+                f"PDF에서 재무 수치 {len(draft['values'])}개 항목의 전기·당기 후보를 자동 추출했습니다. "
+                "**미검증 값**이므로 원본과 비교해 주세요."
+            )
+            st.caption(
+                f"자동 탐색 기준: {draft['basis']}재무제표 · "
+                f"{draft['previous_year']}년 / {draft['current_year']}년 · 단위 {draft['unit']}"
+            )
+            preview = []
+            for field, label in METRIC_FIELDS:
+                values = draft["values"].get(field, {})
+                source = draft.get("sources", {}).get(field, {})
+                preview.append({
+                    "항목": label,
+                    "전기(미검증)": values.get("previous", "확인 필요"),
+                    "당기(미검증)": values.get("current", "확인 필요"),
+                    "근거 PDF": source.get("file", ""),
+                    "페이지": source.get("page", ""),
+                })
+            st.dataframe(preview, hide_index=True, use_container_width=True)
+            if existing_result or records:
+                st.info(
+                    "이미 확인·입력한 재무값이 있어 자동으로 덮어쓰지 않았습니다. "
+                    "PDF 후보로 교체하려면 아래 버튼을 직접 눌러 주세요."
+                )
+            if st.button("PDF 추출값으로 입력칸 다시 채우기", key=f"b_fin_{scope}_reload_pdf"):
+                _reload_pdf_into_fields(scope, draft)
+                st.warning("입력칸을 미검증 PDF 값으로 교체했습니다. 기존 분석 결과는 자동 변경되지 않습니다. 원본 확인 후 다시 분석해 주세요.")
+                st.rerun()
+        elif draft:
+            st.info("해당 PDF에서 자동 입력 가능한 2개년 재무 수치를 찾지 못했습니다. 아래에 원본 금액을 직접 입력할 수 있습니다.")
+        else:
+            st.info("업로드한 PDF가 없습니다. 기업자료 업로드 화면에서 PDF를 등록해 주세요.")
+
+        if draft:
+            for warning in draft.get("warnings", []):
+                st.caption("확인 필요: " + warning)
+            skipped = draft.get("skipped", {})
+            if sum(skipped.values()):
+                st.caption(
+                    "자동 후보 제외: 기준 불명 " + str(skipped.get("unknown_basis", 0)) +
+                    "건 · 연도 불명 " + str(skipped.get("unknown_year", 0)) +
+                    "건 · 단위 불명 " + str(skipped.get("unknown_unit", 0)) + "건"
+                )
+
+        st.caption(
+            "원본 재무제표에서 전기·당기, 연결/별도 기준, 단위와 금액을 반드시 확인하세요. "
+            "빈칸은 0원이 아닌 미확인 값으로 처리합니다."
+        )
+        st.info("PDF 금액은 자동 입력된 **임시 초안**입니다. 확인 체크 및 'B 재무분석 실행' 전에는 계산·저장되지 않습니다.")
+
+        start_previous = records[0].get("year", today - 2) if len(records) >= 2 else today - 2
+        start_current = records[1].get("year", today - 1) if len(records) >= 2 else today - 1
+        if use_autofill:
+            start_previous = draft["previous_year"]
+            start_current = draft["current_year"]
+        default_unit = current_data.get("unit", "천원")
+        if use_autofill:
+            default_unit = draft["unit"]
+        if default_unit not in UNITS:
+            default_unit = "천원"
+
         with st.form("b_financial_form_" + scope):
             col_prev, col_curr = st.columns(2)
             with col_prev:
@@ -67,12 +175,14 @@ def render_financial_entry(company_id, company_name):
             for field, label in METRIC_FIELDS:
                 with col_prev:
                     previous_values[field] = st.text_input(
-                        f"전기 {label}", value=_display_amount(previous, field),
+                        f"전기 {label}",
+                        value=_prefill_value(field, "previous", previous, draft, use_autofill),
                         placeholder="예: 1,200", key=f"b_fin_{scope}_prev_{field}",
                     )
                 with col_curr:
                     current_values[field] = st.text_input(
-                        f"당기 {label}", value=_display_amount(current, field),
+                        f"당기 {label}",
+                        value=_prefill_value(field, "current", current, draft, use_autofill),
                         placeholder="예: 1,350", key=f"b_fin_{scope}_curr_{field}",
                     )
             reviewed = st.checkbox(
@@ -97,8 +207,6 @@ def render_financial_entry(company_id, company_name):
                 st.error(str(exc))
                 return
 
-            # Keep both results only in the current session until the user
-            # explicitly chooses the existing DB save button.
             st.session_state["financial_data"] = payload
             st.session_state["financial_analysis_result"] = result
             st.success("B팀 재무분석을 완료했습니다. 저장하려면 아래 별도 저장 버튼을 눌러 주세요.")
