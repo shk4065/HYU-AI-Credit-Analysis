@@ -17,6 +17,43 @@ render_recovery_overlay()
 st.markdown(
     """
     <style>
+    /* An unmistakable login-or-demo landing, outside the hidden sidebar. */
+    .st-key-auth_welcome_choices [data-testid="stButton"] button {
+        width: 100%;
+        min-height: 126px;
+        border-radius: 18px;
+        padding: 24px 20px;
+        font-size: 1.5rem;
+        font-weight: 750;
+        line-height: 1.4;
+        white-space: normal;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+    }
+    .st-key-auth_welcome_choices [data-testid="stButton"] button p {
+        font-size: inherit;
+        font-weight: inherit;
+        line-height: inherit;
+    }
+    .st-key-auth_welcome_choices [data-testid="stCaptionContainer"] {
+        text-align: center;
+    }
+    @media screen and (max-width: 760px) {
+        .st-key-auth_welcome_choices [data-testid="stHorizontalBlock"] {
+            flex-direction: column !important;
+            align-items: stretch !important;
+        }
+        .st-key-auth_welcome_choices [data-testid="stHorizontalBlock"] > * {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            flex: 1 1 100% !important;
+        }
+        .st-key-auth_welcome_choices [data-testid="stButton"] button {
+            min-height: 106px;
+            font-size: 1.32rem;
+            padding: 20px 16px;
+        }
+    }
     /* Finance grids are efficient on desktop; phones show the same values
        as vertical cards, avoiding tiny horizontal-scrolling tables. */
     [class*="st-key-financial_amount_mobile_"] { display: none !important; }
@@ -81,12 +118,13 @@ st.markdown(
 )
 
 st.title("AI 기업진단 지원 서비스")
-st.caption("기업자료 분석 및 현장실사 준비를 지원하는 서비스")
+st.caption("재무·기업분석부터 현장실사, 검토보고서 초안까지")
 
 mode, user_client = render_auth_choice()
 st.session_state["access_mode"] = mode
 if mode == "pending":
-    st.info("로그인 또는 회원가입을 진행해 주세요.")
+    # Do not show app navigation or database-connected pages before choosing
+    # guest mode or completing verified Supabase login.
     st.stop()
 if mode == "guest":
     st.info("비로그인 체험: 분석 자료는 현재 브라우저 세션에서만 유지되며 DB에 저장되지 않습니다.")
