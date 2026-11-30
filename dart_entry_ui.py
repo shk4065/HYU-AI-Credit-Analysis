@@ -23,9 +23,8 @@ def _directory(api_key):
 
 
 def render_dart_import(scope, company_name, reload_fields):
-    with st.expander("🏦 Open DART 공시 재무정보 불러오기 (선택)", expanded=False):
-        st.caption("금융감독원 Open DART의 사업보고서 연결/별도 재무정보를 조회합니다. "
-                   "기존 PDF·분석 결과는 자동 변경하지 않고, 확인 전 입력 후보로만 표시합니다.")
+    with st.expander("DART 재무정보 조회", expanded=False):
+        st.caption("공시에서 전기·당기 금액을 가져옵니다. 확인하기 전에는 분석값을 바꾸지 않습니다.")
         try:
             api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
         except Exception:
@@ -89,15 +88,14 @@ def render_dart_import(scope, company_name, reload_fields):
         confirmation = st.session_state.get(f"dart_confirmed_{scope}")
         current_confirmed = is_dart_review_complete(confirmation, draft, b_result, scope)
         if current_confirmed:
-            st.info("원본 대조: 담당자 확인 체크 완료 · B 재무분석: 현재 DART 금액 기준 실행 완료")
+            st.info("원본 확인 완료 · 이 금액으로 재무분석 완료")
         elif (isinstance(b_result, dict) and b_result.get("status") == "success"
               and str(b_result.get("company_scope")) == scope):
-            st.caption("원본 대조: 현재 DART 조회값에 대한 확인 전 · B 재무분석: 별도 결과 있음")
+            st.caption("원본 확인 전 · 이전 재무분석 결과가 있습니다")
         else:
-            st.caption("원본 대조: 확인 전 · B 재무분석: 현재 DART 조회값으로 아직 실행하지 않음")
+            st.caption("원본 확인 전 · 재무분석 대기")
         st.caption(
-            "**금액은 보기 쉽게 억·만·조 원으로 요약해 표시합니다.** "
-            "'약'은 표시용 반올림이며 B 계산에는 정확한 원 단위 금액만 사용됩니다."
+            "금액은 읽기 쉬운 단위로 표시됩니다. 실제 계산에는 원본 금액을 사용합니다."
         )
         st.dataframe([
             {"항목": name,
@@ -122,18 +120,15 @@ def render_dart_import(scope, company_name, reload_fields):
         for warning in draft.get("warnings", []):
             st.warning(warning)
         st.caption(
-            "공시 내용·정정 여부·연도·기업명·연결/별도 기준을 원문과 대조해 주세요. "
-            "원본 대조 완료 표시는 담당자가 수치를 확인하고 B 분석을 실행한 경우에만 적용됩니다. "
-            "빈칸은 0원으로 대체하지 않습니다."
+            "원본 공시와 금액·연도를 확인해 주세요. 비어 있는 금액은 0원으로 처리하지 않습니다."
         )
-        if st.button("DART 후보를 B 입력칸에 가져오기 (확정 아님)", key=f"dart_apply_{scope}"):
+        if st.button("조회한 금액을 입력칸에 반영", key=f"dart_apply_{scope}"):
             st.session_state[f"dart_applied_{scope}"] = {
                 "draft": draft, "draft_fingerprint": fingerprint(draft)
             }
             st.session_state.pop(f"dart_confirmed_{scope}", None)
             reload_fields(scope, draft)
-            st.warning("기존 입력칸을 DART 후보로 교체했습니다. 원본 확인 체크 후 B 재무분석을 다시 실행해야 합니다. "
-                       "기존 저장 결과는 자동 변경되지 않습니다.")
+            st.warning("입력칸에 조회값을 반영했습니다. 원본을 확인한 후 재무비율을 다시 계산해 주세요.")
             st.rerun()
 
 
@@ -195,6 +190,5 @@ def render_guest_dart_start():
                 "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
             }
             st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
-            st.success("비로그인 기업 체험이 준비되었습니다. 왼쪽에서 '기업분석 결과' → "
-                       "'B 재무비율 계산' → 'Open DART 공시 재무정보 불러오기'를 열어 주세요.")
+            st.success("체험을 시작할 수 있습니다. 왼쪽 ‘분석 결과’에서 재무정보를 조회해 주세요.")
             st.info("데이터는 브라우저 세션에서만 유지되며 Supabase에는 저장하지 않았습니다.")
