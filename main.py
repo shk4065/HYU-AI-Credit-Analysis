@@ -38,17 +38,17 @@ pages = [
     )] if mode == "signed_in" else []),
     st.Page(
         "app_pages/analysis.py",
-        title="기업분석 결과",
+        title="분석 결과",
         icon="📊"
     ),
     st.Page(
         "app_pages/inspection.py",
-        title="현장실사 입력",
+        title="현장실사",
         icon="📋"
     ),
     st.Page(
         "app_pages/report.py",
-        title="보고서 출력",
+        title="보고서",
         icon="📄"
     )
 ]
