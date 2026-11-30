@@ -161,7 +161,7 @@ def render_guest_dart_start():
         if not api_key:
             st.info("현재 DART API가 준비되지 않았습니다. PDF 직접 업로드 방식은 이용할 수 있습니다.")
             return
-        query = st.text_input("체험할 공시 기업명", placeholder="예: 루닛, 제이브이엠",
+        query = st.text_input("체험할 공시 기업명", placeholder="예: 삼성전자, 현대자동차",
                               key="guest_dart_company_query")
         if st.button("DART 기업 찾기", key="guest_dart_search_button"):
             try:
