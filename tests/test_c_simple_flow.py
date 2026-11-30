@@ -1,0 +1,60 @@
+"""Client-facing C analysis flow: one next action, no repeated helper paragraphs.
+
+Static, no external Gemini or DART calls; confirms existing provenance and
+user-triggered AI invocation are preserved by the UI refactor.
+"""
+import ast
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+ANALYSIS = (ROOT / "app_pages/analysis.py").read_text(encoding="utf-8")
+SOURCE = (ROOT / "dart_disclosure_ui.py").read_text(encoding="utf-8")
+
+
+class SimpleCFlowTests(unittest.TestCase):
+    def test_official_dart_is_default_and_fallbacks_remain_available(self):
+        ast.parse(SOURCE)
+        self.assertIn('options = ["DART 사업보고서"]', SOURCE)
+        self.assertIn('options.append("업로드 PDF")', SOURCE)
+        self.assertIn('options.append("재무정보만")', SOURCE)
+        self.assertIn('key=f"c_dart_source_choice_v2_{scope}"', SOURCE)
+        self.assertIn('key=f"c_dart_annual_filing_v2_{scope}"', SOURCE)
+        self.assertNotIn("**분석 자료 선택**", SOURCE)
+        self.assertNotIn("사업내용을 가져오면 기업분석을 시작할 수 있습니다.", SOURCE)
+
+    def test_import_is_one_step_and_report_metadata_is_optional(self):
+        self.assertIn('"① 사업내용 가져오기"', SOURCE)
+        self.assertIn('with st.expander("공시 원문·상세정보"', SOURCE)
+        self.assertIn('st.success("① 사업내용 준비 완료")', SOURCE)
+        self.assertIn('st.link_button("DART 공시 원문 열기"', SOURCE)
+        self.assertIn("existing.get(\"rcept_no\") == picked[\"rcept_no\"]", SOURCE)
+        self.assertIn('download_business_source(', SOURCE)
+        self.assertIn("expected_year=expected_year", SOURCE)
+        self.assertIn('if not source:', SOURCE)
+        self.assertIn('return {"mode": "dart", "document": source}', SOURCE)
+
+    def test_c_action_is_clear_with_no_duplicate_empty_state_notices(self):
+        ast.parse(ANALYSIS)
+        self.assertIn('st.subheader("② 기업분석")', ANALYSIS)
+        self.assertIn('"② AI 기업분석 실행"', ANALYSIS)
+        self.assertIn('disabled=not can_run_c', ANALYSIS)
+        self.assertIn('use_container_width=True', ANALYSIS)
+        self.assertIn('with st.expander("다시 분석·AI 설정"', ANALYSIS)
+        self.assertLess(ANALYSIS.index('"② AI 기업분석 실행"'), ANALYSIS.index('with st.expander("다시 분석·AI 설정"'))
+        self.assertNotIn("아직 기업분석 결과가 없습니다.", ANALYSIS)
+        self.assertNotIn("분석 버튼을 다시 누르더라도 원본이 같으면 기존 결과를 재사용합니다.", ANALYSIS)
+        self.assertNotIn("사업보고서를 선택한 다음 위의", ANALYSIS)
+        self.assertIn("source_text_fingerprint", ANALYSIS)
+        self.assertIn("financial_context_fingerprint", ANALYSIS)
+
+    def test_ai_request_is_user_triggered_and_review_reuse_is_safe(self):
+        self.assertIn('if (not company_result or force_analysis) and st.button(', ANALYSIS)
+        self.assertIn("run_company_analysis(source_text, financial_context=financial_result", ANALYSIS)
+        self.assertIn('st.session_state["company_analysis_result"] = result', ANALYSIS)
+        self.assertIn('if company_result and not cached_result_current and not force_analysis:', ANALYSIS)
+        self.assertIn('if financial_only_mode:', ANALYSIS)
+
+
+if __name__ == "__main__":
+    unittest.main()
