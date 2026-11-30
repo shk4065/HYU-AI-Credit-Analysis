@@ -27,7 +27,7 @@ def _clear_auth_state():
             or key in ("b_fin_candidate_preview",)
             or key in ("company_id", "company_data", "financial_data",
                        "company_analysis_result", "financial_analysis_result",
-                       "inspection_results", "access_mode")
+                       "inspection_results", "access_mode", "upload_next_ready_scope")
             or key.startswith(("review_opinion_", "report_editor_",
                                "inspection_", "company_", "b_fin_",
                                "c_analysis_source_", "profile_edit_",
