@@ -35,6 +35,8 @@ jobs:
           PY
       - name: Test C assessment, risk separation and report follow-through
         run: python -m unittest discover -s tests -p 'test_c_integration.py' -v
+      - name: Test Gemini malformed JSON recovery and bounded retry safety
+        run: python -m unittest discover -s tests -p 'test_gemini_json_recovery.py' -v
       - name: Test existing C postprocessing compatibility
         run: python -m unittest discover -s tests -p 'test_gemini_postprocessing.py' -v
       - name: Check B-to-C and report wiring without database writes
