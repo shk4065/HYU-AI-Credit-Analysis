@@ -1,9 +1,11 @@
 """Offline Open DART adapter tests; no API key, network or database access."""
 import unittest
+import io
+import zipfile
 from unittest.mock import patch
 
 from analysis_modules.dart_api import (
-    DartError, _amount, search_corporations, make_draft, fetch_annual_draft,
+    DartError, _amount, search_corporations, make_draft, fetch_annual_draft, corporation_codes,
 )
 
 CODE = "01234567"
@@ -16,6 +18,28 @@ def row(account_id, name, prev, curr, **extra):
 
 
 class DartFinancialImportTests(unittest.TestCase):
+
+    def test_corporation_list_larger_than_http_limit(self):
+        # ZIP is small, its uncompressed XML deliberately exceeds the fake
+        # 250-byte HTTP limit. This previously failed before any search.
+        xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+               '<result><list><corp_code>01234567</corp_code><corp_name>루닛</corp_name>'
+               '<stock_code>328130</stock_code></list>' + (' ' * 2048) +
+               '<list><corp_code>12345678</corp_code><corp_name>제이브이엠</corp_name>'
+               '<stock_code>054950</stock_code></list></result>').encode("utf-8")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("CORPCODE.xml", xml)
+        with patch("analysis_modules.dart_api._get", return_value=buf.getvalue()):
+            with patch("analysis_modules.dart_api.MAX_BYTES", 250):
+                rows = corporation_codes("dummy")
+        self.assertEqual([r["corp_name"] for r in rows], ["루닛", "제이브이엠"])
+
+    def test_dart_xml_error_gives_safe_message(self):
+        with patch("analysis_modules.dart_api._get", return_value=b"<result><status>010</status></result>"):
+            with self.assertRaisesRegex(DartError, "인증키"):
+                corporation_codes("dummy")
+
     def test_company_search_exact_first(self):
         choices = [{"corp_name": "루닛헬스", "corp_code": "11111111", "stock_code": ""},
                    {"corp_name": "루닛", "corp_code": CODE, "stock_code": "328130"}]
