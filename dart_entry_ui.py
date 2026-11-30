@@ -1,0 +1,93 @@
+"""Optional Open DART source selector for the existing B review form.
+
+No DB writes and no automatic acceptance of figures. Available after a
+company has been selected or prepared through the existing upload flow.
+"""
+import re
+from datetime import date
+
+import streamlit as st
+from analysis_modules.dart_api import DartError, corporation_codes, search_corporations, fetch_annual_draft
+from analysis_modules.financial_integration import METRIC_FIELDS
+
+
+def _name(s):
+    return re.sub(r"[^0-9a-z가-힣]", "", re.sub(r"주식회사|㈜|\(주\)", "", str(s or ""), flags=re.I).lower())
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _directory(api_key):
+    return corporation_codes(api_key)
+
+
+def render_dart_import(scope, company_name, reload_fields):
+    with st.expander("🏦 Open DART 공시 재무정보 불러오기 (선택)", expanded=False):
+        st.caption("금융감독원 Open DART의 사업보고서 연결/별도 재무정보를 조회합니다. "
+                   "기존 PDF·분석 결과는 자동 변경하지 않고, 확인 전 입력 후보로만 표시합니다.")
+        try:
+            api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
+        except Exception:
+            api_key = ""
+        if not api_key:
+            st.info("현재 DART API 인증키가 설정되지 않았습니다. "
+                    "관리자가 Streamlit Secrets에 DART_API_KEY를 등록하면 사용할 수 있습니다. "
+                    "기존 PDF 업로드와 재무분석은 그대로 이용 가능합니다.")
+            st.link_button("Open DART 인증키 발급", "https://opendart.fss.or.kr/")
+            return
+
+        search_key = f"dart_search_{scope}"
+        query = st.text_input("DART 기업 검색", value=str(company_name or ""),
+                              key=search_key, help="공시대상 기업명으로 검색합니다.")
+        if st.button("공시 기업 검색", key=f"dart_lookup_{scope}"):
+            try:
+                options = search_corporations(_directory(api_key), query)
+                st.session_state[f"dart_matches_{scope}"] = options
+                if not options:
+                    st.info("일치하는 공시 기업이 없습니다. 이름을 바꾸거나 PDF 직접 업로드를 이용해 주세요.")
+            except DartError as error:
+                st.error(str(error))
+        matches = st.session_state.get(f"dart_matches_{scope}", [])
+        if not matches:
+            return
+        choices = [f"{r['corp_name']} · {r['corp_code']} ({r['stock_code'] or '비상장'})" for r in matches]
+        label = st.selectbox("검색 결과에서 분석할 법인을 정확히 선택하세요", choices,
+                             key=f"dart_match_{scope}")
+        selected = matches[choices.index(label)]
+        if _name(selected["corp_name"]) != _name(company_name):
+            st.warning("현재 선택된 기업명과 DART 법인명이 다릅니다. 다른 기업 재무정보가 섞이지 않도록 불러오기를 차단했습니다.")
+            return
+        year = st.selectbox("사업보고서 회계연도", list(range(date.today().year - 1, 2014, -1)),
+                            key=f"dart_year_{scope}")
+        basis = st.radio("재무제표 기준", ["연결(CFS)", "별도(OFS)"], horizontal=True,
+                         key=f"dart_basis_{scope}")
+        fs_div = "CFS" if basis.startswith("연결") else "OFS"
+        if st.button("DART 재무정보 조회", key=f"dart_fetch_{scope}"):
+            try:
+                draft = fetch_annual_draft(api_key, selected["corp_code"], year, fs_div)
+                st.session_state[f"dart_draft_{scope}"] = {
+                    "draft": draft, "corp_code": selected["corp_code"], "year": year, "basis": fs_div
+                }
+            except DartError as error:
+                st.session_state.pop(f"dart_draft_{scope}", None)
+                st.warning(str(error))
+        current = st.session_state.get(f"dart_draft_{scope}", {})
+        if (current.get("corp_code") != selected["corp_code"] or
+                current.get("year") != year or current.get("basis") != fs_div):
+            return
+        draft = current.get("draft", {})
+        st.success(f"DART {year} 사업보고서 · {draft.get('basis')}재무제표 · 단위 원 (미검증)")
+        st.dataframe([
+            {"항목": name, "전기": draft["values"].get(field, {}).get("previous", "확인 필요"),
+             "당기": draft["values"].get(field, {}).get("current", "확인 필요"),
+             "근거 계정명": draft.get("sources", {}).get(field, {}).get("page", "")}
+            for field, name in METRIC_FIELDS
+        ], hide_index=True, use_container_width=True)
+        for warning in draft.get("warnings", []):
+            st.warning(warning)
+        st.caption("공시 내용·정정 여부·연도·기업명·연결/별도 기준을 원문과 확인해 주세요. "
+                   "빈칸은 0원으로 대체하지 않습니다. 확인한 값만 계산에 사용합니다.")
+        if st.button("DART 후보를 B 입력칸에 가져오기 (확정 아님)", key=f"dart_apply_{scope}"):
+            reload_fields(scope, draft)
+            st.warning("기존 입력칸을 DART 후보로 교체했습니다. 원본 확인 체크 후 B 재무분석을 다시 실행해야 합니다. "
+                       "기존 저장 결과는 자동 변경되지 않습니다.")
+            st.rerun()
