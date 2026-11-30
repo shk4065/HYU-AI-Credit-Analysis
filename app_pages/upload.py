@@ -653,8 +653,9 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
             "company_name": company_name.strip(),
             "currency": "KRW", "unit": "원", "financials": [],
         }
-        st.success("체험용 자료가 준비되었습니다. 왼쪽 메뉴의 ‘분석 결과’로 이동해 주세요.")
-        st.info("브라우저 세션 종료 시 체험 데이터는 사라질 수 있습니다. Supabase에는 저장하지 않았습니다.")
+        st.success("체험용 자료가 준비되었습니다. 다음 단계로 진행해 주세요.")
+        st.page_link("app_pages/analysis.py", label="다음: 분석 결과", icon="📊")
+        st.caption("체험 자료는 현재 세션에만 유지되며 Supabase에 저장하지 않습니다.")
         st.stop()
 
     if not company_name.strip():
