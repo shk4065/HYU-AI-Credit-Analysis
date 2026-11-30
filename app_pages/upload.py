@@ -18,24 +18,72 @@ if st.session_state.get("access_mode") == "guest":
     # company selections are NOT modified by choosing an entry method.
     guest_upload_method = st.session_state.get("guest_upload_method")
     if guest_upload_method not in ("dart", "pdf"):
-        col_dart, col_pdf = st.columns(2)
-        with col_dart:
-            if st.button(
-                "DART 공시로 시작 (PDF 불필요)",
-                key="guest_method_choose_dart",
-                use_container_width=True,
-                type="primary",
-            ):
-                st.session_state["guest_upload_method"] = "dart"
-                st.rerun()
-        with col_pdf:
-            if st.button(
-                "PDF 파일로 시작",
-                key="guest_method_choose_pdf",
-                use_container_width=True,
-            ):
-                st.session_state["guest_upload_method"] = "pdf"
-                st.rerun()
+        # Style only these two initial guest choices. The large click targets
+        # work with both keyboard focus and touch; all other app buttons keep
+        # their original dimensions and behavior.
+        st.markdown(
+            """
+            <style>
+            .st-key-guest_start_banner_cards [data-testid="stButton"] button {
+                min-height: 176px;
+                width: 100%;
+                padding: 28px 24px;
+                border-radius: 18px;
+                font-size: 1.45rem;
+                font-weight: 750;
+                line-height: 1.5;
+                white-space: normal;
+                transition: transform 0.15s ease, box-shadow 0.15s ease;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+            }
+            .st-key-guest_start_banner_cards [data-testid="stButton"] button p {
+                font-size: inherit;
+                font-weight: inherit;
+                line-height: inherit;
+                white-space: normal;
+            }
+            .st-key-guest_start_banner_cards [data-testid="stButton"] button:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 9px 22px rgba(0, 0, 0, 0.12);
+            }
+            @media (max-width: 640px) {
+                .st-key-guest_start_banner_cards [data-testid="stButton"] button {
+                    min-height: 132px;
+                    font-size: 1.22rem;
+                    padding: 20px 16px;
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .st-key-guest_start_banner_cards [data-testid="stButton"] button {
+                    transition: none;
+                }
+                .st-key-guest_start_banner_cards [data-testid="stButton"] button:hover {
+                    transform: none;
+                }
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.container(key="guest_start_banner_cards"):
+            col_dart, col_pdf = st.columns(2, gap="large")
+            with col_dart:
+                if st.button(
+                    "DART 공시로 시작 (PDF 불필요)",
+                    key="guest_method_choose_dart",
+                    use_container_width=True,
+                    type="primary",
+                ):
+                    st.session_state["guest_upload_method"] = "dart"
+                    st.rerun()
+            with col_pdf:
+                if st.button(
+                    "PDF 파일로 시작",
+                    key="guest_method_choose_pdf",
+                    use_container_width=True,
+                ):
+                    st.session_state["guest_upload_method"] = "pdf"
+                    st.rerun()
         # Nothing else from this page is rendered before choosing a method.
         st.stop()
 
