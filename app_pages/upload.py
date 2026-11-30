@@ -156,7 +156,7 @@ if uploaded_files:
                     st.caption("최대 200건만 표시합니다. PDF에서 직접 나머지 항목을 확인해 주세요.")
             else:
                 st.info("확인할 금액 후보가 없습니다. PDF에서 수치를 직접 확인해 입력해 주세요.")
-        st.caption("확인한 수치는 기업정보 저장 후 '기업분석 결과' 화면에서 2개년 자료로 입력할 수 있습니다.")
+        st.caption("확인한 수치는 기업정보 저장 후 '분석 결과' 화면에서 2개년 자료로 입력할 수 있습니다.")
 
 # DART 사업보고서의 표지/회사개요에서 기본정보 후보 추출
 def find_information(text, patterns):
@@ -563,7 +563,7 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
             "company_name": company_name.strip(),
             "currency": "KRW", "unit": "원", "financials": [],
         }
-        st.success("체험용 자료가 준비되었습니다. 왼쪽에서 기업분석 결과로 이동해 주세요.")
+        st.success("체험용 자료가 준비되었습니다. 왼쪽 메뉴의 ‘분석 결과’로 이동해 주세요.")
         st.info("브라우저 세션 종료 시 체험 데이터는 사라질 수 있습니다. Supabase에는 저장하지 않았습니다.")
         st.stop()
 
