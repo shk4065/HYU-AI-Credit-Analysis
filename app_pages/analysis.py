@@ -574,6 +574,9 @@ else:
     # The source picker and the single primary action above explain the next step.
     pass
 
+if isinstance(company_result, dict) and company_result.get("status") == "success":
+    st.page_link("app_pages/inspection.py", label="다음: 현장실사 질문 확인", icon="📋")
+
 st.divider()
 
 with st.expander("업로드한 기업자료 확인"):
