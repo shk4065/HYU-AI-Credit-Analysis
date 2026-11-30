@@ -150,7 +150,7 @@ def render_financial_entry(company_id, company_name):
     from dart_entry_ui import render_dart_import
     render_dart_import(scope, company_name, _reload_pdf_into_fields)
 
-    with st.expander("재무비율 계산 — B팀 모듈 연결", expanded=not bool(existing_result)):
+    with st.expander("재무비율 계산 및 금액 확인", expanded=not bool(existing_result)):
         if draft and draft.get("values"):
             st.success(
                 f"PDF에서 재무 수치 {len(draft['values'])}개 항목의 전기·당기 후보를 자동 추출했습니다. "
@@ -195,10 +195,10 @@ def render_financial_entry(company_id, company_name):
             st.info("해당 PDF에서 자동 입력 가능한 2개년 재무 수치를 찾지 못했습니다. 아래에 원본 금액을 직접 입력할 수 있습니다.")
         else:
             st.info(
-                "재무분석에 사용할 PDF를 선택해 주세요."
+                "DART 조회 또는 PDF를 선택해 재무 수치를 가져오세요."
                 if files else (
                     "DART에서 가져온 재무 수치를 위 입력창에 반영할 수 있습니다. "
-                    "PDF가 없어도 B 재무분석을 실행할 수 있습니다."
+                    "PDF 없이도 재무분석을 실행할 수 있습니다."
                     if st.session_state.get(f"dart_matches_{scope}")
                     else "DART 기업을 선택하거나 기업자료 업로드 화면에서 PDF를 등록해 주세요."
                 )
@@ -215,7 +215,7 @@ def render_financial_entry(company_id, company_name):
                     "건 · 단위 불명 " + str(skipped.get("unknown_unit", 0)) + "건"
                 )
             diagnostic = draft.get("diagnostic") or {}
-            with st.expander("PDF 자동 추출 진단 (개인정보·원문 미표시)"):
+            if st.checkbox("PDF 추출 상세 진단 보기", key=f"b_fin_{scope}_pdf_diagnostic"):
                 st.write(
                     f"전달 문서: {diagnostic.get('documents', 0)}개 · "
                     f"텍스트 페이지: {diagnostic.get('nonempty_pages', 0)} / {diagnostic.get('pages', 0)}개"
@@ -281,7 +281,7 @@ def render_financial_entry(company_id, company_name):
             "원본 재무제표에서 전기·당기, 연결/별도 기준, 단위와 금액을 반드시 확인하세요. "
             "빈칸은 0원이 아닌 미확인 값으로 처리합니다."
         )
-        st.info("PDF 금액은 자동 입력된 **임시 초안**입니다. 확인 체크 및 'B 재무분석 실행' 전에는 계산·저장되지 않습니다.")
+        st.caption("자동 입력 금액은 참고용입니다. 원본 확인 후 분석을 실행해 주세요.")
 
         start_previous = records[0].get("year", today - 2) if len(records) >= 2 else today - 2
         start_current = records[1].get("year", today - 1) if len(records) >= 2 else today - 1
@@ -294,6 +294,11 @@ def render_financial_entry(company_id, company_name):
         if default_unit not in UNITS:
             default_unit = "천원"
 
+        show_amount_hints = st.checkbox(
+            "입력 금액을 억·조 원으로 함께 보기",
+            value=False, key=f"b_fin_{scope}_show_amount_hints",
+            help="체크하면 입력값 아래에 한글 단위 금액을 표시합니다. 계산에는 원래 금액을 사용합니다.",
+        )
         with st.form("b_financial_form_" + scope):
             col_prev, col_curr = st.columns(2)
             with col_prev:
@@ -323,21 +328,21 @@ def render_financial_entry(company_id, company_name):
                         value=_prefill_value(field, "previous", previous, draft, use_autofill),
                         placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_prev_{field}",
                     )
-                    if str(previous_values[field]).strip():
-                        st.caption("읽기 쉽게: " + compact_amount(previous_values[field], unit))
+                    if show_amount_hints and str(previous_values[field]).strip():
+                        st.caption("금액 규모: " + compact_amount(previous_values[field], unit))
                 with col_curr:
                     current_values[field] = st.text_input(
                         f"당기 {label}",
                         value=_prefill_value(field, "current", current, draft, use_autofill),
                         placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_curr_{field}",
                     )
-                    if str(current_values[field]).strip():
-                        st.caption("읽기 쉽게: " + compact_amount(current_values[field], unit))
+                    if show_amount_hints and str(current_values[field]).strip():
+                        st.caption("금액 규모: " + compact_amount(current_values[field], unit))
             reviewed = st.checkbox(
                 "원본 재무제표의 연도, 연결/별도 기준, 단위 및 입력 수치를 확인했습니다.",
                 key=f"b_fin_{scope}_confirmed",
             )
-            submitted = st.form_submit_button("B 재무분석 실행", use_container_width=True)
+            submitted = st.form_submit_button("재무비율 계산하기", use_container_width=True)
 
         if submitted:
             if not reviewed:
@@ -370,5 +375,5 @@ def render_financial_entry(company_id, company_name):
                     "draft_fingerprint": fingerprint(applied_draft),
                     "b_fingerprint": fingerprint(result),
                 }
-            st.success("B팀 재무분석을 완료했습니다. 저장하려면 아래 별도 저장 버튼을 눌러 주세요.")
+            st.success("재무분석이 완료되었습니다.")
             st.rerun()
