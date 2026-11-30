@@ -88,6 +88,33 @@ class DartFinancialImportTests(unittest.TestCase):
         with self.assertRaises(DartError):
             fetch_annual_draft("dummy", "invalid", 2025)
 
+
+    def test_alternative_dart_revenue_and_exact_korean_account_names(self):
+        payload = {"status": "000", "list": [
+            row("ifrs-full_RevenueFromContractsWithCustomers", "고객과의 계약에서 생기는 수익", "100", "150", sj_div="IS"),
+            row("custom_Equity", "자 본 총 계", "350", "450"),
+            row("custom_CurrentAssets", "유동자산", "400", "500"),
+        ]}
+        draft = make_draft(payload, 2025, "CFS", CODE)
+        self.assertEqual(draft["values"]["revenue"]["current"], "150")
+        self.assertEqual(draft["values"]["total_equity"]["previous"], "350")
+        self.assertEqual(draft["diagnostic"]["recognized_accounts"], 3)
+
+    def test_missing_statement_basis_reports_actionable_message(self):
+        payload = {"status": "000", "list": [
+            row("ifrs-full_Equity", "자본총계", "350", "450", fs_div="OFS"),
+        ]}
+        with self.assertRaisesRegex(DartError, "별도\\(OFS\\)"):
+            make_draft(payload, 2025, "CFS", CODE)
+
+    def test_no_api_rows_distinguished_from_unrecognized_accounts(self):
+        with self.assertRaisesRegex(DartError, "금액 행"):
+            make_draft({"status": "000", "list": []}, 2025, "CFS", CODE)
+        with self.assertRaisesRegex(DartError, "계정명"):
+            make_draft({"status": "000", "list": [
+                row("custom_id", "기타포괄손익누계액", "350", "450"),
+            ]}, 2025, "CFS", CODE)
+
     def test_endpoint_params_without_network(self):
         with patch("analysis_modules.dart_api._json", return_value={"status": "000", "list": [
             row("ifrs-full_Equity", "자본총계", "250", "260")
