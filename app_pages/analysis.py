@@ -135,6 +135,8 @@ def _load_current_dart_company_basics():
         st.session_state["company_data"] = company_data
         company_info.clear()
         company_info.update(updated)
+        if profile.get("basic_source"):
+            st.session_state[f"dart_overview_retrieved_at_{company_id}"] = date.today().isoformat()
         return True
     except (ValueError, TypeError, KeyError):
         return False
@@ -143,6 +145,9 @@ if dart_basics_scope and dart_profile_missing and not st.session_state.get(dart_
     with st.spinner("DART 기업 기본정보 확인 중..."):
         _load_current_dart_company_basics()
     st.session_state[dart_basics_key] = True
+
+if st.session_state.pop("guest_dart_just_selected", None) == company_id:
+    st.success("기업 선택이 완료되었습니다. 이 화면에서 바로 재무·기업분석을 진행할 수 있습니다.")
 
 st.write("**분석 기업:**", company_info.get("company_name") or "기업을 선택해 주세요")
 with st.expander("기업 기본정보 보기", expanded=False):
@@ -159,20 +164,17 @@ with st.expander("기업 기본정보 보기", expanded=False):
         st.write("**설립일:**", company_info.get("establishment_date") or (
             "DART 공시에서 확인되지 않음" if dart_basics_scope else "미입력"
         ))
-        staff_count = str(company_info.get("employee_count") or "").strip()
-        if staff_count:
-            asof = company_info.get("employee_count_reference_date")
-            staff_label = f"{staff_count}명"
-            if asof:
-                staff_label += f" ({asof} 기준)"
-            st.write("**직원 수:**", staff_label)
-        else:
-            st.write("**직원 수:**", (
-                f"{dart_profile_year}년 공시에서 확인되지 않음"
-                if dart_basics_scope else "미입력"
-            ))
         if dart_basics_scope:
-            st.caption("출처: Open DART 기업개황 · 사업보고서 직원 현황. 공시 원문 확인 필요")
+            retrieved = st.session_state.get(f"dart_overview_retrieved_at_{company_id}")
+            if company_info.get("basic_source"):
+                st.caption(
+                    "자료 출처: Open DART 기업개황(company.json)"
+                    + (f" · 조회일: {retrieved}" if retrieved else " · 조회일 기록 없음")
+                )
+                st.caption("기업개황 API는 별도의 정보 기준일을 제공하지 않습니다. 최신 내용은 원 공시를 확인해 주세요.")
+            else:
+                st.caption("DART 기업개황을 조회했으나 기본정보를 확인하지 못했습니다.")
+            st.caption("비로그인 체험 자료는 현재 세션에서만 유지되며 DB에는 저장되지 않습니다.")
             if st.button("기본정보 다시 조회", key=f"refresh_dart_basics_{company_id}"):
                 if _load_current_dart_company_basics():
                     st.session_state[dart_basics_key] = True
