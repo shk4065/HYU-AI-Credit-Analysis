@@ -55,6 +55,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_dart_disclosure.py' -v
       - name: Test guest DART financial-only C safety without network
         run: python -m unittest discover -s tests -p 'test_dart_financial_only_c.py' -v
+      - name: Test financial amount formatting and DART reviewed-state provenance
+        run: python -m unittest discover -s tests -p 'test_amount_display.py' -v
       - name: Test Open DART financial importer without network or secrets
         run: python -m unittest discover -s tests -p 'test_dart_api.py' -v
       - name: Test B financial calculations and validation
