@@ -92,7 +92,57 @@ if company_id and not is_guest:
         st.error("저장된 분석 결과를 불러오지 못했습니다.")
         st.exception(e)
 
-# Keep the selected company visible while hiding metadata until requested.
+# The original DART guest starter only stored the corporation's name.
+# Enrich old and new guest sessions once, from official public API responses.
+# The corporation identity must match the exact selection in this session.
+from datetime import date
+from analysis_modules.dart_company_profile import (
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+)
+dart_verified = st.session_state.get(f"dart_verified_corp_{company_id}")
+dart_basics_scope = bool(
+    is_guest and str(company_id or "").startswith("guest-")
+    and isinstance(dart_verified, dict)
+    and normalized_corp_name(dart_verified.get("corp_name"))
+    == normalized_corp_name(company_info.get("company_name"))
+    and normalized_corp_name(company_info.get("company_name"))
+)
+target_years = financial_result.get("financial_years") or [] if isinstance(financial_result, dict) else []
+dart_profile_year = (
+    int(target_years[-1])
+    if len(target_years) >= 2 and financial_result.get("company_scope") == str(company_id)
+    else date.today().year - 1
+)
+dart_profile_year = min(max(dart_profile_year, 2015), date.today().year)
+dart_basics_key = f"dart_basics_fetched_{company_id}"
+dart_profile_missing = any(
+    not str(company_info.get(field) or "").strip()
+    for field in ("industry", "establishment_date", "employee_count")
+)
+
+def _load_current_dart_company_basics():
+    try:
+        key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
+        code = str(dart_verified.get("corp_code") or "")
+        if not key:
+            return False
+        profile = fetch_company_basics(
+            key, code, company_info["company_name"], dart_profile_year,
+        )
+        updated = merge_missing_company_fields(company_info, profile)
+        company_data["company_info"] = updated
+        st.session_state["company_data"] = company_data
+        company_info.clear()
+        company_info.update(updated)
+        return True
+    except (ValueError, TypeError, KeyError):
+        return False
+
+if dart_basics_scope and dart_profile_missing and not st.session_state.get(dart_basics_key):
+    with st.spinner("DART 기업 기본정보 확인 중..."):
+        _load_current_dart_company_basics()
+    st.session_state[dart_basics_key] = True
+
 st.write("**분석 기업:**", company_info.get("company_name") or "기업을 선택해 주세요")
 with st.expander("기업 기본정보 보기", expanded=False):
     if not is_guest and company_id:
@@ -102,9 +152,32 @@ with st.expander("기업 기본정보 보기", expanded=False):
             icon="✏️",
         )
     if company_info:
-        st.write("**업종:**", company_info.get("industry") or "미입력")
-        st.write("**설립일:**", company_info.get("establishment_date") or "미입력")
-        st.write("**직원 수:**", company_info.get("employee_count") or "미입력")
+        st.write("**업종:**", company_info.get("industry") or (
+            "DART 공시에서 확인되지 않음" if dart_basics_scope else "미입력"
+        ))
+        st.write("**설립일:**", company_info.get("establishment_date") or (
+            "DART 공시에서 확인되지 않음" if dart_basics_scope else "미입력"
+        ))
+        staff_count = str(company_info.get("employee_count") or "").strip()
+        if staff_count:
+            asof = company_info.get("employee_count_reference_date")
+            staff_label = f"{staff_count}명"
+            if asof:
+                staff_label += f" ({asof} 기준)"
+            st.write("**직원 수:**", staff_label)
+        else:
+            st.write("**직원 수:**", (
+                f"{dart_profile_year}년 공시에서 확인되지 않음"
+                if dart_basics_scope else "미입력"
+            ))
+        if dart_basics_scope:
+            st.caption("출처: Open DART 기업개황 · 사업보고서 직원 현황. 공시 원문 확인 필요")
+            if st.button("기본정보 다시 조회", key=f"refresh_dart_basics_{company_id}"):
+                if _load_current_dart_company_basics():
+                    st.session_state[dart_basics_key] = True
+                    st.rerun()
+                else:
+                    st.warning("기업 기본정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.")
     else:
         st.info("먼저 기업을 선택하거나 자료를 등록해 주세요.")
 
