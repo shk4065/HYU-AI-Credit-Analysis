@@ -89,6 +89,29 @@ class DartFinancialImportTests(unittest.TestCase):
             fetch_annual_draft("dummy", "invalid", 2025)
 
 
+
+    def test_real_dart_response_can_omit_fs_div(self):
+        # Official fnlttSinglAcntAll response schema does not list fs_div on
+        # individual rows: the request parameter already selected the basis.
+        payload = {"status": "000", "list": [
+            {k: v for k, v in row("ifrs-full_Equity", "자본총계", "400", "500").items()
+             if k != "fs_div"},
+            {k: v for k, v in row("ifrs-full_Revenue", "매출액", "100", "200", sj_div="IS").items()
+             if k != "fs_div"},
+        ]}
+        for basis in ("CFS", "OFS"):
+            draft = make_draft(payload, 2025, basis, CODE)
+            self.assertEqual(draft["values"]["total_equity"]["current"], "500")
+            self.assertEqual(draft["values"]["revenue"]["current"], "200")
+            self.assertEqual(draft["diagnostic"]["basis_omitted_rows"], 2)
+
+    def test_explicitly_wrong_basis_still_rejected(self):
+        payload = {"status": "000", "list": [
+            row("ifrs-full_Equity", "자본총계", "400", "500", fs_div="CFS"),
+        ]}
+        with self.assertRaisesRegex(DartError, "연결\\(CFS\\)"):
+            make_draft(payload, 2025, "OFS", CODE)
+
     def test_alternative_dart_revenue_and_exact_korean_account_names(self):
         payload = {"status": "000", "list": [
             row("ifrs-full_RevenueFromContractsWithCustomers", "고객과의 계약에서 생기는 수익", "100", "150", sj_div="IS"),
