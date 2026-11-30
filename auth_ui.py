@@ -15,6 +15,7 @@ ACCOUNT_INPUT_KEYS = (
     "established_date", "employee_count", "business_registration_number",
     "industry_code", "industry_name", "ksic_search",
     "ksic_verified_selection",
+    "register_email_address", "register_password", "recovery_email",
 )
 
 
