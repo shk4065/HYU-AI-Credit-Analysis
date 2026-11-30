@@ -119,6 +119,8 @@ class LandingAuthUiTests(unittest.TestCase):
             "company_data": {"sensitive": "fake company"},
             "financial_data": {"private": "123"},
             "company_pdf_uploads": [b"fake sensitive bytes"],
+            "register_password": "example-test-only",
+            "recovery_email": "example@example.test",
             "dart_verified_corp_guest": "corp code",
             "app_theme": "dark",
         }
