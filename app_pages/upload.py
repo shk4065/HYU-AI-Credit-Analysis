@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 
 from supabase_client import get_supabase_client
 from analysis_modules.employee_latest import choose_latest_employee
+from step_navigation import render_next_step
 
 st.title("① 기업자료 준비")
 if st.session_state.get("access_mode") == "guest":
@@ -101,7 +102,7 @@ if st.session_state.get("access_mode") == "guest":
             picked_name = (selected_guest.get("company_info") or {}).get("company_name")
             if picked_name:
                 st.success(f"선택한 기업: {picked_name}")
-                st.page_link("app_pages/analysis.py", label="분석 결과로 이동", icon="📊")
+                render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_dart")
         # DART mode never renders the PDF upload or manual company forms.
         st.stop()
     st.caption("PDF 파일을 업로드하거나 기업정보를 직접 입력해 주세요.")
@@ -654,7 +655,7 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
             "currency": "KRW", "unit": "원", "financials": [],
         }
         st.success("체험용 자료가 준비되었습니다. 다음 단계로 진행해 주세요.")
-        st.page_link("app_pages/analysis.py", label="다음: 분석 결과", icon="📊")
+        render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_pdf")
         st.caption("체험 자료는 현재 세션에만 유지됩니다. Supabase에는 저장하지 않았습니다.")
         st.stop()
 
@@ -815,6 +816,7 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
             st.session_state["company_id"] = company_id
 
             st.success(company_save_message)
+            st.session_state["upload_next_ready_scope"] = str(company_id)
             st.caption(f"저장·갱신된 문서: {len(saved_documents)}개")
 
             if not registration_number:
@@ -830,3 +832,17 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
         except Exception as e:
             st.error("Supabase 저장 중 오류가 발생했습니다.")
             st.exception(e)
+
+# Keep the next-step control available after Streamlit reruns. Only a
+# confirmed guest PDF preparation or successful signed-in save can unlock it.
+selected_company = st.session_state.get("company_data") or {}
+selected_id = st.session_state.get("company_id")
+if (is_guest and st.session_state.get("guest_upload_method") == "pdf"
+        and str(selected_id or "").startswith("guest-")
+        and str(selected_company.get("company_id") or "") == str(selected_id)
+        and (selected_company.get("company_info") or {}).get("company_name") == company_name.strip()):
+    render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_pdf")
+elif (not is_guest and selected_id
+      and str(st.session_state.get("upload_next_ready_scope") or "") == str(selected_id)
+      and str(selected_company.get("company_id") or "") == str(selected_id)):
+    render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_signed_in")
