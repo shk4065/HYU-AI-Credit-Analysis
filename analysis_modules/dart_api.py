@@ -138,7 +138,7 @@ def _account_key(row):
 def _diagnose_rows(rows, basis, corp_code):
     """Aggregate safe diagnostic counts; never reveal values or credentials."""
     same_company = [r for r in rows if str(r.get("corp_code", "")) == str(corp_code)]
-    same_basis = [r for r in same_company if r.get("fs_div") == basis]
+    same_basis = [r for r in same_company if r.get("fs_div") in (None, "", basis)]
     return {
         "received_rows": len(rows),
         "company_rows": len(same_company),
@@ -150,6 +150,7 @@ def _diagnose_rows(rows, basis, corp_code):
             for r in same_basis
         ),
         "available_bases": sorted({str(r.get("fs_div")) for r in same_company if r.get("fs_div") in ("CFS", "OFS")}),
+        "basis_omitted_rows": sum(r.get("fs_div") in (None, "") for r in same_company),
     }
 
 
@@ -158,13 +159,16 @@ def make_draft(payload, year, basis, expected_corp_code):
         raise DartError("공시 재무정보를 불러오지 못했습니다.")
     if basis not in ("CFS", "OFS"):
         raise DartError("연결/별도 기준을 선택해 주세요.")
+    # DART returns fs_div as a REQUEST filter, but full-financial response
+    # items may omit the field entirely. Accept omission only for the basis
+    # that was sent to the official endpoint, never a different explicit basis.
     rows = payload.get("list") or []
     diagnostic = _diagnose_rows(rows, basis, expected_corp_code)
     values = {}
     sources = {}
     ambiguous = set()
     for row in rows:
-        if row.get("corp_code") != expected_corp_code or row.get("fs_div") != basis:
+        if row.get("corp_code") != expected_corp_code or row.get("fs_div") not in (None, "", basis):
             continue
         field = _account_key(row)
         if not field:
