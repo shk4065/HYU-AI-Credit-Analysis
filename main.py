@@ -18,6 +18,17 @@ st.markdown(
     """
     <style>
     /* An unmistakable login-or-demo landing, outside the hidden sidebar. */
+    .st-key-auth_welcome_choices {
+        max-width: 920px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .st-key-auth_login_panel {
+        max-width: 600px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
     .st-key-auth_welcome_choices [data-testid="stButton"] button {
         width: 100%;
         min-height: 126px;
