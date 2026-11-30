@@ -103,7 +103,7 @@ if not questions:
 if company_result.get("analysis_mode") != "gemini":
     st.warning("현재 질문은 Gemini 분석이 아닌 규칙 기반 결과일 수 있습니다. 원문 확인 후 사용하세요.")
 else:
-    st.success(f"기업분석 질문 {len(questions)}개를 불러왔습니다.")
+    st.caption(f"확인할 질문 {len(questions)}개")
 
 saved_items = {
     x.get("question"): x for x in saved.get("answers", [])
@@ -112,20 +112,29 @@ saved_items = {
 status_options = ["미확인", "확인 완료", "추가 확인 필요", "해당 없음"]
 
 st.divider()
-st.subheader("① 현장실사 질문별 확인")
+st.subheader("현장실사 질문")
+show_question_detail = st.checkbox(
+    "질문의 분류·확인 목적 보기",
+    value=False, key=f"{prefix}_question_meta",
+)
 with st.form(prefix + "_form"):
     entries = []
     for index, item in enumerate(questions, 1):
         q = item["question"]
         qid = question_id(q)
         previous = saved_items.get(q, {})
-        st.markdown(f"**질문 {index}. {q}**")
-        if item["category"]:
-            st.caption("분류: " + item["category"])
-        if item["purpose"]:
-            st.caption("확인 목적: " + item["purpose"])
-        if item["related_risk"]:
-            st.caption("관련 위험: " + item["related_risk"])
+        display_question = str(q)
+        for prefix_text in ("[AI 생성 질문]", "[재무 확인 질문]", "[규칙 기반 질문]", "[엑셀 원본 질문]"):
+            if display_question.startswith(prefix_text):
+                display_question = display_question[len(prefix_text):].strip()
+        st.markdown(f"**{index}. {display_question}**")
+        if show_question_detail:
+            if item["category"]:
+                st.caption("분류: " + item["category"])
+            if item["purpose"]:
+                st.caption("확인 목적: " + item["purpose"])
+            if item["related_risk"]:
+                st.caption("관련 위험: " + item["related_risk"])
         status_key = f"{prefix}_{qid}_status"
         answer_key = f"{prefix}_{qid}_answer"
         evidence_key = f"{prefix}_{qid}_evidence"
@@ -146,7 +155,7 @@ with st.form(prefix + "_form"):
         })
         st.divider()
 
-    st.subheader("② 종합 메모 및 추가 요청자료")
+    st.subheader("메모·추가 요청자료")
     notes_key = prefix + "_notes"
     docs_key = prefix + "_docs"
     if notes_key not in st.session_state:
