@@ -1,0 +1,167 @@
+"""Read-only Open DART financial-account importer.
+
+No Supabase writes; never print or persist the API key. All results are
+provisional until a user verifies the DART filing.
+"""
+import io
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+
+BASE = "https://opendart.fss.or.kr/api/"
+MAX_BYTES = 25_000_000
+FIELDS = {
+    "revenue": ({"ifrs-full_Revenue", "ifrs_Revenue"}, {"매출액", "매출", "영업수익"}),
+    "operating_profit": ({"dart_OperatingIncomeLoss"}, {"영업이익(손실)", "영업이익", "영업손익"}),
+    "total_liabilities": ({"ifrs-full_Liabilities", "ifrs_Liabilities"}, {"부채총계"}),
+    "total_equity": ({"ifrs-full_Equity", "ifrs_Equity"}, {"자본총계"}),
+    "current_assets": ({"ifrs-full_CurrentAssets", "ifrs_CurrentAssets"}, {"유동자산"}),
+    "current_liabilities": ({"ifrs-full_CurrentLiabilities", "ifrs_CurrentLiabilities"}, {"유동부채"}),
+}
+
+
+class DartError(ValueError):
+    """Safe public-facing DART error without credential-bearing URL."""
+
+
+def _get(endpoint, key, **params):
+    if not key:
+        raise DartError("DART 인증키가 설정되지 않았습니다.")
+    query = urllib.parse.urlencode({"crtfc_key": key, **params})
+    request = urllib.request.Request(BASE + endpoint + "?" + query, headers={"User-Agent": "HYU-AI-Credit-Analysis/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            data = response.read(MAX_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise DartError("DART에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.") from None
+    if len(data) > MAX_BYTES:
+        raise DartError("DART 응답 파일이 허용 크기를 초과했습니다.")
+    return data
+
+
+def _json(endpoint, key, **params):
+    try:
+        obj = json.loads(_get(endpoint, key, **params))
+    except (UnicodeError, ValueError):
+        raise DartError("DART 응답을 읽을 수 없습니다.") from None
+    if not isinstance(obj, dict):
+        raise DartError("DART 응답 형식이 올바르지 않습니다.")
+    if obj.get("status") != "000":
+        message = {"013": "해당 조건의 공시 데이터가 없습니다.", "010": "DART 인증키를 확인해 주세요.",
+                   "020": "DART 호출 제한에 도달했습니다. 나중에 다시 시도해 주세요."}.get(
+                       str(obj.get("status")), "DART 조회에 실패했습니다.")
+        raise DartError(message)
+    return obj
+
+
+def corporation_codes(key):
+    """Read bounded DART XML ZIP; do not log or expose the key."""
+    raw = _get("corpCode.xml", key)
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            names = [name for name in archive.namelist() if name.lower().endswith(".xml")]
+            if len(names) != 1 or archive.getinfo(names[0]).file_size > MAX_BYTES:
+                raise DartError("DART 기업 목록 파일이 올바르지 않습니다.")
+            with archive.open(names[0]) as handle:
+                root = ET.parse(handle).getroot()
+        records = []
+        for corp in root.findall(".//list"):
+            code = (corp.findtext("corp_code") or "").strip()
+            name = (corp.findtext("corp_name") or "").strip()
+            stock = (corp.findtext("stock_code") or "").strip()
+            if re.fullmatch(r"\d{8}", code) and name:
+                records.append({"corp_code": code, "corp_name": name, "stock_code": stock})
+        return records
+    except (zipfile.BadZipFile, ET.ParseError, KeyError):
+        raise DartError("DART 기업 목록을 해석하지 못했습니다.") from None
+
+
+def search_corporations(rows, query):
+    query = re.sub(r"\s+", "", query or "").casefold()
+    if len(query) < 2:
+        return []
+    found = [r for r in rows if query in re.sub(r"\s+", "", r["corp_name"]).casefold()]
+    return sorted(found, key=lambda r: (r["corp_name"].replace(" ", "").casefold() != query,
+                                        not bool(r["stock_code"]), r["corp_name"]))[:30]
+
+
+def _amount(value):
+    s = re.sub(r"[,\s]", "", str(value or ""))
+    if not s or s in ("-", "—"):
+        return None
+    if re.fullmatch(r"\(-?\d+\)", s):
+        s = "-" + s[1:-1].lstrip("-")
+    if not re.fullmatch(r"-?\d+", s):
+        return None
+    return int(s)
+
+
+def _account_key(row):
+    if row.get("sj_div") not in ("BS", "IS", "CIS"):
+        return None
+    ident = str(row.get("account_id", "")).strip()
+    name = re.sub(r"\s+", "", str(row.get("account_nm", "")))
+    for field, ids, names in (
+        (field, ids, {re.sub(r"\s+", "", name) for name in names})
+        for field, (ids, names) in FIELDS.items()
+    ):
+        # Use standardized account IDs first. Do not accept a modified custom
+        # label merely because it contains a known substring.
+        if ident in ids or (ident.startswith("-표준계정코드") and name in names):
+            return field
+    return None
+
+
+def make_draft(payload, year, basis, expected_corp_code):
+    if payload.get("status") != "000":
+        raise DartError("공시 재무정보를 불러오지 못했습니다.")
+    if basis not in ("CFS", "OFS"):
+        raise DartError("연결/별도 기준을 선택해 주세요.")
+    values = {}
+    sources = {}
+    ambiguous = set()
+    for row in payload.get("list", []):
+        if row.get("corp_code") != expected_corp_code or row.get("fs_div") != basis:
+            continue
+        field = _account_key(row)
+        if not field:
+            continue
+        pair = (_amount(row.get("frmtrm_amount")), _amount(row.get("thstrm_amount")))
+        if None in pair:
+            continue
+        if field in values and values[field] != pair:
+            ambiguous.add(field)
+        else:
+            values[field] = pair
+            sources[field] = str(row.get("account_nm", ""))
+    for field in ambiguous:
+        values.pop(field, None)
+        sources.pop(field, None)
+    if not values:
+        raise DartError("선택한 기업·연도·재무제표 기준에서 확인 가능한 금액이 없습니다.")
+    return {
+        "previous_year": int(year) - 1,
+        "current_year": int(year),
+        "unit": "원",
+        "basis": "연결" if basis == "CFS" else "별도",
+        "values": {k: {"previous": str(v[0]), "current": str(v[1])} for k, v in values.items()},
+        "sources": {k: {"file": "Open DART API", "page": name} for k, name in sources.items()},
+        "warnings": [f"미확인 또는 중복 계정: {', '.join(sorted(set(FIELDS) - set(values)))}"] if len(values) != len(FIELDS) else [],
+        "origin": "opendart",
+        "corp_code": expected_corp_code,
+        "report_code": "11011",
+    }
+
+
+def fetch_annual_draft(key, corp_code, year, basis="CFS"):
+    if not re.fullmatch(r"\d{8}", str(corp_code)):
+        raise DartError("기업 고유번호가 잘못되었습니다.")
+    if not (2015 <= int(year) <= 2100):
+        raise DartError("조회 회계연도를 확인해 주세요.")
+    payload = _json("fnlttSinglAcntAll.json", key, corp_code=corp_code,
+                    bsns_year=str(year), reprt_code="11011", fs_div=basis)
+    return make_draft(payload, year, basis, corp_code)
