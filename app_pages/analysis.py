@@ -16,6 +16,9 @@ import financial_entry_ui
 if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-11-30-dart-readable-won-v6":
     importlib.reload(financial_autofill)
     importlib.reload(financial_entry_ui)
+    # Refresh the DART results renderer after live deployment too.
+    import dart_entry_ui
+    importlib.reload(dart_entry_ui)
 
 def _gemini_settings():
     """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
