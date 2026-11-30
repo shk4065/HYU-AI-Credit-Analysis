@@ -1,0 +1,79 @@
+"""Offline Open DART adapter tests; no API key, network or database access."""
+import unittest
+from unittest.mock import patch
+
+from analysis_modules.dart_api import (
+    DartError, _amount, search_corporations, make_draft, fetch_annual_draft,
+)
+
+CODE = "01234567"
+
+
+def row(account_id, name, prev, curr, **extra):
+    return {"corp_code": CODE, "fs_div": "CFS", "sj_div": "BS",
+            "account_id": account_id, "account_nm": name,
+            "frmtrm_amount": prev, "thstrm_amount": curr, **extra}
+
+
+class DartFinancialImportTests(unittest.TestCase):
+    def test_company_search_exact_first(self):
+        choices = [{"corp_name": "루닛헬스", "corp_code": "11111111", "stock_code": ""},
+                   {"corp_name": "루닛", "corp_code": CODE, "stock_code": "328130"}]
+        self.assertEqual(search_corporations(choices, "루닛")[0]["corp_code"], CODE)
+        self.assertEqual(search_corporations(choices, "가"), [])
+
+    def test_numeric_formats(self):
+        self.assertEqual(_amount("(1,200)"), -1200)
+        self.assertEqual(_amount("1,000"), 1000)
+        self.assertIsNone(_amount("-"))
+        self.assertIsNone(_amount("정보없음"))
+
+    def test_two_year_and_basis(self):
+        obj = {"status": "000", "list": [
+            row("ifrs-full_Revenue", "매출액", "100", "120", sj_div="IS"),
+            row("dart_OperatingIncomeLoss", "영업이익(손실)", "-10", "6", sj_div="IS"),
+            row("ifrs-full_Liabilities", "부채총계", "200", "300"),
+            row("ifrs-full_Equity", "자본총계", "250", "260"),
+            row("ifrs-full_CurrentAssets", "유동자산", "80", "90"),
+            row("ifrs-full_CurrentLiabilities", "유동부채", "40", "50"),
+            row("ifrs-full_Revenue", "매출액", "999", "999", fs_div="OFS", sj_div="IS"),
+            row("ifrs-full_Revenue", "매출액", "888", "888", corp_code="99999999", sj_div="IS"),
+        ]}
+        draft = make_draft(obj, 2025, "CFS", CODE)
+        self.assertEqual((draft["previous_year"], draft["current_year"]), (2024, 2025))
+        self.assertEqual(draft["unit"], "원")
+        self.assertEqual(draft["values"]["revenue"]["current"], "120")
+        self.assertEqual(draft["values"]["operating_profit"]["previous"], "-10")
+        self.assertEqual(len(draft["values"]), 6)
+
+    def test_conflicting_account_is_not_auto_imported(self):
+        obj = {"status": "000", "list": [
+            row("ifrs-full_Revenue", "매출액", "100", "120", sj_div="IS"),
+            row("ifrs-full_Revenue", "매출액", "100", "121", sj_div="IS"),
+            row("ifrs-full_Equity", "자본총계", "250", "260")
+        ]}
+        draft = make_draft(obj, 2025, "CFS", CODE)
+        self.assertNotIn("revenue", draft["values"])
+        self.assertEqual(draft["values"]["total_equity"]["current"], "260")
+
+    def test_missing_and_other_company_not_accepted(self):
+        with self.assertRaises(DartError):
+            make_draft({"status": "000", "list": [
+                row("ifrs-full_Revenue", "매출액", "100", "120", corp_code="99999999", sj_div="IS")
+            ]}, 2025, "CFS", CODE)
+        with self.assertRaises(DartError):
+            fetch_annual_draft("dummy", "invalid", 2025)
+
+    def test_endpoint_params_without_network(self):
+        with patch("analysis_modules.dart_api._json", return_value={"status": "000", "list": [
+            row("ifrs-full_Equity", "자본총계", "250", "260")
+        ]}) as fake:
+            result = fetch_annual_draft("dummy", CODE, 2025)
+            self.assertEqual(result["values"]["total_equity"]["previous"], "250")
+            fake.assert_called_once_with("fnlttSinglAcntAll.json", "dummy",
+                                         corp_code=CODE, bsns_year="2025",
+                                         reprt_code="11011", fs_div="CFS")
+
+
+if __name__ == "__main__":
+    unittest.main()
