@@ -12,6 +12,68 @@ st.set_page_config(
 
 render_recovery_overlay()
 
+# Shared mobile-only styling. Scoped data-testid and component keys preserve
+# desktop rendering and do not change any Streamlit session or backend logic.
+st.markdown(
+    """
+    <style>
+    /* Finance grids are efficient on desktop; phones show the same values
+       as vertical cards, avoiding tiny horizontal-scrolling tables. */
+    [class*="st-key-financial_amount_mobile_"] { display: none !important; }
+    @media screen and (max-width: 760px) {
+        [data-testid="stMainBlockContainer"] {
+            padding-left: 0.85rem !important;
+            padding-right: 0.85rem !important;
+            padding-top: 1rem !important;
+            max-width: 100% !important;
+        }
+        [data-testid="stMain"] h1 {
+            font-size: clamp(1.4rem, 6vw, 1.85rem) !important;
+            line-height: 1.3 !important;
+        }
+        [data-testid="stMain"] h2, [data-testid="stMain"] h3 {
+            font-size: clamp(1.15rem, 4.8vw, 1.4rem) !important;
+            line-height: 1.35 !important;
+        }
+        [data-testid="stMain"] [data-testid="stMarkdownContainer"] {
+            overflow-wrap: anywhere;
+            word-break: keep-all;
+        }
+        [data-testid="stMain"] [data-testid="stMetricValue"] {
+            font-size: 1.35rem !important;
+        }
+        /* The two large entry choices are stacked vertically on phones. */
+        .st-key-guest_start_banner_cards [data-testid="stHorizontalBlock"],
+        .st-key-mobile_financial_form [data-testid="stHorizontalBlock"] {
+            flex-direction: column !important;
+            align-items: stretch !important;
+        }
+        .st-key-guest_start_banner_cards [data-testid="stHorizontalBlock"] > *,
+        .st-key-mobile_financial_form [data-testid="stHorizontalBlock"] > * {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            flex: 1 1 100% !important;
+        }
+        [class*="st-key-financial_amount_desktop_"] { display: none !important; }
+        [class*="st-key-financial_amount_mobile_"] { display: block !important; }
+        .st-key-mobile_financial_metrics [data-testid="stMetricLabel"] p {
+            font-size: 0.82rem !important;
+        }
+        /* A long report should not occupy most of a phone screen. */
+        .st-key-mobile_report_editor textarea {
+            height: min(52vh, 390px) !important;
+            min-height: 230px !important;
+        }
+        .st-key-guest_start_banner_cards [data-testid="stButton"] button {
+            min-height: 138px !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("AI 기업진단 지원 서비스")
 st.caption("기업자료 분석 및 현장실사 준비를 지원하는 서비스")
 
