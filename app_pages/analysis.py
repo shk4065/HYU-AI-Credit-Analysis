@@ -174,10 +174,6 @@ st.divider()
 
 # C 담당자의 기업분석 실행
 st.subheader("② 기업분석")
-st.caption(
-    "DART의 공식 사업보고서 원문을 최우선 근거로 사용합니다. "
-    "DART 원문을 가져올 수 없다면 기존 PDF 또는 재무정보 한정 분석을 선택할 수 있습니다."
-)
 
 documents = company_data.get("documents", [])
 source_names = document_names(documents)
@@ -201,8 +197,6 @@ if source_mode == "dart":
     dart_doc = selected_evidence.get("document") or {}
     source_text = str(dart_doc.get("source_text") or "")
     c_source_file = dart_doc.get("source_name") if source_text else None
-    if source_text:
-        st.caption("분석 원본: DART 사업보고서")
 elif source_mode == "pdf":
     if len(source_names) == 1:
         c_source_file = source_names[0]
@@ -246,45 +240,14 @@ if not source_matches_b:
         "기업분석 원본과 재무분석에 사용한 PDF가 다릅니다. "
         "동일한 기업의 자료인지 확인한 뒤 다시 선택해 주세요."
     )
-if c_source_file:
-    st.caption(f"선택한 분석 원본: {c_source_file}")
+if c_source_file and source_mode == "pdf":
+    st.caption(f"분석 원본: {c_source_file}")
 
 gemini_key, gemini_model = _gemini_settings()
 api_key_configured = bool(gemini_key)
 
 if not api_key_configured:
     st.warning("AI 분석 연결이 설정되지 않았습니다. 관리자에게 문의해 주세요.")
-
-with st.expander("고급 설정 · AI 연결 확인", expanded=False):
-    st.caption(f"AI 모델: {gemini_model}")
-    st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
-    if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
-        try:
-            from openai import OpenAI
-            client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=20, max_retries=0)
-            models = client.models.list()
-            names = sorted(str(item.id) for item in models.data if getattr(item, "id", None))
-            st.write(f"조회된 모델 수: {len(names)}")
-            st.write(f"현재 설정 모델: `{gemini_model}`")
-            if gemini_model in names or ("models/" + gemini_model) in names:
-                st.success("현재 모델이 API 모델 목록에 있습니다.")
-            else:
-                st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
-            st.code("\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
-        except Exception as exc:
-            st.error(_gemini_diagnostic_error(exc))
-    st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
-    if st.button("현재 모델 최소 호출 테스트", disabled=not api_key_configured):
-        try:
-            from openai import OpenAI
-            client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=30, max_retries=0)
-            response = client.chat.completions.create(
-                model=gemini_model, messages=[{"role": "user", "content": "한국어로 연결 성공이라고만 답해주세요."}],
-                max_tokens=32,
-            )
-            st.success(f"Gemini 호출 성공 (모델: {response.model})")
-        except Exception as exc:
-            st.error(_gemini_diagnostic_error(exc))
 
 # The C analysis is only refreshed when explicitly requested; reusing an old
 # C result does NOT incorporate B financial ratios entered later.
@@ -302,64 +265,96 @@ previous_financial_is_verified = bool(
     company_result.get("financial_context_fingerprint") == financial_hash
 )
 cached_result_current = previous_source_is_verified and previous_financial_is_verified
-if company_result and not cached_result_current:
-    st.warning(
-         "이전 기업분석 결과는 현재 선택한 자료 또는 최신 재무결과를 "
-         "반영했는지 확인되지 않습니다. 다시 분석하려면 "
-        "'새로 분석하기'를 선택해 주세요. 기존 결과는 유지됩니다."
-    )
-st.caption("분석 버튼을 다시 누르더라도 원본이 같으면 기존 결과를 재사용합니다.")
-force_analysis = st.checkbox("새로 분석하기 (AI 사용량 발생 가능)", value=False)
-can_run_c = bool(source_text.strip()) and source_matches_b
-if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
-    if company_result and not cached_result_current and not force_analysis:
-        st.warning(
-            "기존 분석 결과의 자료·재무 연결이 불명확합니다. "
-            "'새로 분석하기'를 선택해 최신 자료로 다시 실행해 주세요."
+
+# Keep rare settings hidden. An existing result is shown below without
+# another API call; users can explicitly opt into reanalysis.
+with st.expander("다시 분석·AI 설정", expanded=False):
+    force_analysis = (
+        st.checkbox(
+            "기존 결과 다시 분석하기 (AI 사용량 발생)",
+            value=False, key=f"c_force_analysis_{company_id}",
         )
-    elif company_result and not force_analysis:
-        st.info("기존 분석 결과를 표시합니다. AI를 다시 호출하지 않았습니다.")
-    else:
-        try:
-            # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
-            os.environ["GEMINI_API_KEY"] = gemini_key
-            os.environ["GEMINI_MODEL"] = gemini_model
-            # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
-            # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
-            result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
-            if financial_only_mode:
-                result = constrain_financial_only_result(
-                    result, company_info.get("company_name", ""), financial_result
-                )
-            if result.get("status") == "success":
-                result["financial_context_fingerprint"] = financial_hash
-                result["source_text_fingerprint"] = source_hash
-                result["source_document_name"] = c_source_file
-                if result.get("analysis_mode") == "gemini":
-                    st.session_state["company_analysis_result"] = result
-                    company_result = result
-                    st.success("생성형 AI 기업분석이 완료되었습니다.")
+        if company_result else False
+    )
+    if st.checkbox("AI 연결 진단 보기", value=False, key=f"c_show_diagnostics_{company_id}"):
+        st.caption(f"AI 모델: {gemini_model}")
+        st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
+        if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=20, max_retries=0)
+                models = client.models.list()
+                names = sorted(str(item.id) for item in models.data if getattr(item, "id", None))
+                st.write(f"조회된 모델 수: {len(names)}")
+                st.write(f"현재 설정 모델: `{gemini_model}`")
+                if gemini_model in names or ("models/" + gemini_model) in names:
+                    st.success("현재 모델이 API 모델 목록에 있습니다.")
                 else:
-                    st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
-                    for message in result.get("errors", []):
-                        st.warning(message)
-                    company_result = None
+                    st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
+                st.code("\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
+            except Exception as exc:
+                st.error(_gemini_diagnostic_error(exc))
+        st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
+        if st.button("현재 모델 최소 호출 테스트", disabled=not api_key_configured):
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=30, max_retries=0)
+                response = client.chat.completions.create(
+                    model=gemini_model, messages=[{"role": "user", "content": "한국어로 연결 성공이라고만 답해주세요."}],
+                    max_tokens=32,
+                )
+                st.success(f"Gemini 호출 성공 (모델: {response.model})")
+            except Exception as exc:
+                st.error(_gemini_diagnostic_error(exc))
+    
+if company_result and not cached_result_current and not force_analysis:
+    st.warning("분석 자료가 변경되었습니다. 새 결과가 필요하면 '다시 분석·AI 설정'에서 다시 분석을 선택해 주세요.")
+
+can_run_c = bool(source_text.strip()) and source_matches_b
+if not source_text.strip() and source_mode == "limited":
+    st.caption("먼저 재무분석을 완료하면 AI 분석을 실행할 수 있습니다.")
+elif not source_text.strip() and source_mode == "pdf":
+    st.caption("PDF 자료를 준비한 뒤 분석을 실행해 주세요.")
+
+# The button is displayed only when a first analysis or an explicit new run
+# is needed; merely viewing a cached result is never an API call.
+if (not company_result or force_analysis) and st.button(
+    "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
+    use_container_width=True,
+):
+    try:
+        # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
+        os.environ["GEMINI_API_KEY"] = gemini_key
+        os.environ["GEMINI_MODEL"] = gemini_model
+        # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
+        # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
+        result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
+        if financial_only_mode:
+            result = constrain_financial_only_result(
+                result, company_info.get("company_name", ""), financial_result
+            )
+        if result.get("status") == "success":
+            result["financial_context_fingerprint"] = financial_hash
+            result["source_text_fingerprint"] = source_hash
+            result["source_document_name"] = c_source_file
+            if result.get("analysis_mode") == "gemini":
+                st.session_state["company_analysis_result"] = result
+                company_result = result
+                st.success("생성형 AI 기업분석이 완료되었습니다.")
             else:
-                st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
+                st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
                 for message in result.get("errors", []):
                     st.warning(message)
                 company_result = None
-        except Exception as e:
-            st.error("기업분석 실행 중 오류가 발생했습니다.")
-            st.exception(e)
-    
-if not source_text.strip():
-    if source_mode == "dart":
-        st.info("사업보고서를 선택한 다음 위의 '사업내용 가져오기'를 눌러 주세요. 원문을 받을 수 없으면 PDF 또는 재무정보 한정 분석을 선택할 수 있습니다.")
-    elif source_mode == "limited" or (is_guest and not source_names):
-        st.info("재무정보만으로 분석하려면 먼저 재무비율을 계산해 주세요. 사업·기술 분석에는 DART 사업보고서 또는 PDF 자료가 필요합니다.")
-    else:
-        st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
+        else:
+            st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
+            for message in result.get("errors", []):
+                st.warning(message)
+            company_result = None
+    except Exception as e:
+        st.error("기업분석 실행 중 오류가 발생했습니다.")
+        st.exception(e)
+
 
 # 결과 출력
 company_result = st.session_state.get("company_analysis_result", company_result)
@@ -490,7 +485,8 @@ if company_result:
                 st.error("기업분석 결과 저장에 실패했습니다.")
                 st.exception(e)
 else:
-    st.info("아직 기업분석 결과가 없습니다. 위의 '기업분석 실행' 버튼을 눌러 주세요.")
+    # The source picker and the single primary action above explain the next step.
+    pass
 
 st.divider()
 
