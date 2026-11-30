@@ -1,0 +1,104 @@
+"""Mobile layout regressions: no backend changes, equal financial information.
+
+These checks run offline in CI and verify template structure; browser viewport
+rendering should still be reviewed on an actual phone.
+"""
+import ast
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = (ROOT / "main.py").read_text(encoding="utf-8")
+UPLOAD = (ROOT / "app_pages/upload.py").read_text(encoding="utf-8")
+DART = (ROOT / "dart_entry_ui.py").read_text(encoding="utf-8")
+FINANCE = (ROOT / "financial_entry_ui.py").read_text(encoding="utf-8")
+ANALYSIS = (ROOT / "app_pages/analysis.py").read_text(encoding="utf-8")
+REPORT = (ROOT / "app_pages/report.py").read_text(encoding="utf-8")
+
+
+class MobileLayoutTests(unittest.TestCase):
+    def test_all_changed_files_parse(self):
+        for path in (
+            "main.py", "app_pages/upload.py", "financial_entry_ui.py",
+            "dart_entry_ui.py", "ui_responsive.py", "app_pages/analysis.py",
+            "app_pages/report.py",
+        ):
+            with self.subTest(path=path):
+                ast.parse((ROOT / path).read_text(encoding="utf-8"))
+
+    def test_mobile_styles_are_scoped_and_leave_desktop_grids(self):
+        self.assertIn("@media screen and (max-width: 760px)", MAIN)
+        self.assertIn(".st-key-guest_start_banner_cards", MAIN)
+        self.assertIn(".st-key-mobile_financial_form", MAIN)
+        self.assertIn(".st-key-mobile_report_editor textarea", MAIN)
+        self.assertIn('[class*="st-key-financial_amount_mobile_"] { display: none', MAIN)
+        self.assertIn('[class*="st-key-financial_amount_desktop_"] { display: none', MAIN)
+        self.assertIn("min-width: 0 !important", MAIN)
+        self.assertIn("word-break: keep-all", MAIN)
+
+    def test_two_entry_modes_and_back_button_remain(self):
+        self.assertIn('"DART 공시로 시작 (PDF 불필요)"', UPLOAD)
+        self.assertIn('"PDF 파일로 시작"', UPLOAD)
+        self.assertIn('key="guest_start_banner_cards"', UPLOAD)
+        self.assertIn('if guest_upload_method == "dart":', UPLOAD)
+        self.assertIn('st.session_state.pop("guest_upload_method", None)', UPLOAD)
+        self.assertIn('st.stop()', UPLOAD)
+
+    def test_mobile_financial_entries_stay_paired_by_metric(self):
+        self.assertIn('with st.container(key="mobile_financial_form"):', FINANCE)
+        self.assertIn('with st.form("b_financial_form_" + scope)', FINANCE)
+        self.assertIn('for field, label in METRIC_FIELDS:\n                    col_prev, col_curr = st.columns(2)', FINANCE)
+        self.assertIn("build_financial_payload(", FINANCE)
+        self.assertIn("run_confirmed_financial_analysis(payload)", FINANCE)
+        self.assertIn('st.session_state["financial_analysis_result"] = result', FINANCE)
+
+    def test_mobile_tables_keep_exact_values_from_the_same_rows(self):
+        import ui_responsive
+        container = MagicMock()
+        container.__enter__.return_value = None
+        container.__exit__.return_value = False
+        rows = [{
+            "항목": "매출액",
+            "2024년": "100,000,000원", "2025년": "162,349,945,455원",
+            "근거 계정명": "매출액",
+        }]
+        with patch.object(ui_responsive.st, "container", return_value=container) as boxed, \
+             patch.object(ui_responsive.st, "dataframe") as grid, \
+             patch.object(ui_responsive.st, "markdown") as markdown, \
+             patch.object(ui_responsive.st, "caption") as caption:
+            ui_responsive.render_financial_amounts(
+                rows, name="example", previous_key="2024년", current_key="2025년",
+                details=("근거 계정명",),
+            )
+        grid.assert_called_once()
+        self.assertEqual(grid.call_args.args[0], rows)
+        self.assertIn("2025년: 162,349,945,455원",
+                      "\n".join(call.args[0] for call in markdown.call_args_list))
+        self.assertIn("2024년: 100,000,000원",
+                      "\n".join(call.args[0] for call in caption.call_args_list))
+        keys = [call.kwargs.get("key", "") for call in boxed.call_args_list]
+        self.assertIn("financial_amount_desktop_example", keys)
+        self.assertIn("financial_amount_mobile_example", keys)
+
+    def test_mobile_amount_cards_used_in_dart_and_pdf_preview(self):
+        self.assertIn('name=f"dart_summary_{scope}"', DART)
+        self.assertIn('name=f"dart_exact_{scope}"', DART)
+        self.assertIn('name=f"pdf_summary_{scope}"', FINANCE)
+        self.assertIn('name=f"pdf_exact_{scope}"', FINANCE)
+        self.assertIn("compact_amount(", DART)
+        self.assertIn("exact_amount(", DART)
+        self.assertIn('st.session_state[f"dart_applied_{scope}"]', DART)
+
+    def test_metrics_and_report_actions_remain_available(self):
+        self.assertIn('with st.container(key="mobile_financial_metrics"):', ANALYSIS)
+        for metric in ("매출액 증가율", "영업이익률", "부채비율", "유동비율"):
+            self.assertIn(f'st.metric("{metric}"', ANALYSIS)
+        self.assertIn('with st.container(key="mobile_report_editor"):', REPORT)
+        self.assertIn('key=f"report_editor_{company_id}_{report_hash}"', REPORT)
+        self.assertIn("use_container_width=True", REPORT)
+        self.assertIn("st.download_button(", REPORT)
+
+
+if __name__ == "__main__":
+    unittest.main()
