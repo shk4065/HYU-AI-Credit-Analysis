@@ -342,6 +342,54 @@ def _additional_questions(company_data: dict, risks: list[dict]) -> list[dict]:
         "지속적인 서비스 제공 능력 확인", "운영 및 유지관리 부담")
     return qs
 
+class GeminiResponseFormatError(ValueError):
+    """No raw API content or input documents are included in public errors."""
+
+    def __init__(self, message: str, phase: str):
+        super().__init__(message)
+        self.phase = phase
+
+
+def _parse_gemini_completion(response) -> dict:
+    """Only accept a complete, structured answer with business analysis fields."""
+    choices = getattr(response, "choices", None) or []
+    if not choices:
+        raise GeminiResponseFormatError(
+            "AI 서버가 분석 응답 항목을 보내지 않았습니다.", "invalid_response"
+        )
+    first = choices[0]
+    finish_reason = str(getattr(first, "finish_reason", "") or "").lower()
+    if finish_reason in ("length", "max_tokens"):
+        raise GeminiResponseFormatError(
+            "AI 분석 응답이 출력 한도에서 중단되었습니다.", "truncated"
+        )
+    if finish_reason in ("content_filter", "safety", "recitation"):
+        raise GeminiResponseFormatError(
+            "AI 서비스의 응답 생성이 제한되었습니다. 입력 자료를 확인해 주세요.", "blocked"
+        )
+    message = getattr(first, "message", None)
+    content = getattr(message, "content", None) if message is not None else None
+    if not isinstance(content, str) or not content.strip():
+        raise GeminiResponseFormatError(
+            "AI 서버의 분석 응답이 비어 있습니다.", "empty"
+        )
+    try:
+        parsed = _safe_json_object(content)
+    except (json.JSONDecodeError, ValueError, TypeError):
+        raise GeminiResponseFormatError(
+            "AI가 생성한 분석 JSON 형식이 불완전합니다.", "invalid_json"
+        ) from None
+    business = parsed.get("business_analysis")
+    if not isinstance(business, dict) or not any(
+        isinstance(business.get(k), str) and business[k].strip()
+        for k in REQUIRED_ANALYSIS_KEYS
+    ):
+        raise GeminiResponseFormatError(
+            "AI 결과에 필수 기업분석 항목이 없습니다.", "missing_fields"
+        )
+    return parsed
+
+
 def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
@@ -349,26 +397,64 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite").strip() or "gemini-2.5-flash-lite"
-    client = OpenAI(api_key=api_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
+    # Catch copy/paste mistakes such as 'gemini-3.5-flash=' before the API.
+    if not re.fullmatch(r"(?:models/)?gemini-[A-Za-z0-9._-]+", model):
+        raise ValueError(
+            "Gemini 모델 설정값에 허용되지 않는 문자가 있습니다. "
+            "관리자가 Streamlit Secrets의 GEMINI_MODEL을 확인해 주세요."
+        )
+    client = OpenAI(
+        api_key=api_key,
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        timeout=75,
+        max_retries=0,
+    )
     payload = {
         "company_name": company_data.get("company_name"),
         "source_sheet": company_data.get("source_sheet"),
         "raw_text": company_data.get("raw_text", ""),
         "financial_analysis": financial_context or {}
     }
-    response = client.chat.completions.create(
-        model=model,
-        temperature=0,
-        max_tokens=8192,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
-        ],
+
+    # A malformed model JSON or non-JSON server response gets ONE additional
+    # attempt from the same unmodified source. Never auto-retry 4xx, 429 or
+    # ordinary connection failures. Each request is explicitly initiated by
+    # the user's "AI 기업분석 실행" button.
+    for attempt in range(2):
+        system_prompt = SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION
+        if attempt:
+            system_prompt += (
+                "\n이전 출력이 비정상 종료되었습니다. 각 설명은 1~2문장으로 요약하고 "
+                "JSON 속성을 모두 완성하세요. 입력 원문에서 확인되지 않은 사실은 "
+                "추측하지 마세요. 완전한 하나의 JSON 객체만 반환하세요."
+            )
+        request = {
+            "model": model,
+            "temperature": 0,
+            "max_tokens": 12288,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
+            ],
+        }
+        try:
+            response = client.chat.completions.create(**request)
+        except json.JSONDecodeError:
+            failure = GeminiResponseFormatError(
+                "Gemini API가 읽을 수 있는 JSON 응답을 보내지 않았습니다.",
+                "server_json"
+            )
+        else:
+            try:
+                return _parse_gemini_completion(response)
+            except GeminiResponseFormatError as exc:
+                failure = exc
+        if attempt or failure.phase == "blocked":
+            raise failure
+    raise GeminiResponseFormatError(
+        "Gemini 분석을 완료하지 못했습니다.", "invalid_response"
     )
-    content = response.choices[0].message.content or ""
-    data = _safe_json_object(content)
-    return data
 
 def _merge_ai(base: dict, ai: dict) -> dict:
     """모델 응답의 알려진 키만 병합하고 기존 호환 키는 보존."""
@@ -461,9 +547,34 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
     if os.getenv("GEMINI_API_KEY"):
         try:
             result = _merge_ai(result, _run_ai(company_data, financial_context))
+        except GeminiResponseFormatError as exc:
+            result["status"] = "error"
+            result["errors"].append(
+                f"Gemini 응답 형식 오류 ({exc.phase}): {exc} "
+                "정상 결과만 반영하며, 이번 분석은 저장하지 않았습니다. "
+                "원문과 모델 설정을 확인한 뒤 다시 실행해 주세요."
+            )
         except Exception as exc:
             result["status"] = "error"
-            result["errors"].append(f"Gemini 호출 실패({type(exc).__name__}, HTTP {getattr(exc, 'status_code', '확인 불가')}, 모델 {os.getenv('GEMINI_MODEL', 'gemini-2.5-flash-lite')}). 404는 모델 이름 또는 API 지원 여부를 확인하고, 429는 사용량 한도를 확인해 주세요. 자세한 내용은 Streamlit 배포 로그를 확인해 주세요.")
+            status = getattr(exc, "status_code", None)
+            model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+            if status == 429:
+                hint = "사용량 한도에 도달했습니다. API 이용량을 확인하고 나중에 재시도해 주세요."
+            elif status == 404:
+                hint = "모델 이름이나 Gemini API 지원 여부를 확인해 주세요."
+            elif status in (401, 403):
+                hint = "API 키와 프로젝트 접근 권한을 확인해 주세요."
+            elif status in (500, 502, 503, 504):
+                hint = "AI 서비스가 일시적으로 불안정합니다. 잠시 후 다시 시도해 주세요."
+            elif isinstance(exc, ValueError) and "Gemini 모델 설정값" in str(exc):
+                hint = str(exc)
+            else:
+                hint = "API 연결 또는 호출이 완료되지 않았습니다. 관리자에게 상태 확인을 요청해 주세요."
+            status_text = str(status) if isinstance(status, int) else "없음"
+            result["errors"].append(
+                f"Gemini 분석 요청 실패 ({type(exc).__name__}, HTTP {status_text}, "
+                f"모델 {model_name}): {hint} 기존 분석 결과는 유지됩니다."
+            )
     if not os.getenv("GEMINI_API_KEY"):
         result["status"] = "error"
         result["errors"].append("GEMINI_API_KEY가 설정되지 않아 규칙 기반 분석으로 실행했습니다.")
