@@ -56,29 +56,26 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
             )
         return {"mode": "pdf" if has_pdf else "limited"}
 
-    st.markdown("#### 기업분석 원본 우선순위")
+    st.markdown("**분석 자료 선택**")
     options = ["DART 공시 원문 (기본)"]
     if has_pdf:
         options.append("업로드 PDF (보완 자료)")
     if st.session_state.get("access_mode") == "guest" and financial_result:
         options.append("확인된 재무정보만 (제한 분석)")
     chosen = st.radio(
-        "C 기업분석에 사용할 자료",
+        "분석에 사용할 자료",
         options, horizontal=True,
         key=f"c_dart_source_mode_{scope}",
         help="DART 공시를 우선 사용합니다. 공시 자료를 확보하지 못하면 PDF 또는 재무정보만을 선택할 수 있습니다.",
     )
     if chosen.startswith("업로드 PDF"):
-        st.info("PDF 분석을 선택했습니다. 이 경로에서는 기존 PDF 원문 선택 및 분석을 사용합니다.")
+        st.caption("업로드한 PDF를 분석합니다.")
         return {"mode": "pdf"}
     if chosen.startswith("확인된"):
-        st.warning("기업 사업자료를 사용하지 않고 B 재무분석 정보만 분석합니다. 다섯 사업 평가항목은 확인 불가로 표시합니다.")
+        st.warning("재무정보만 분석합니다. 사업·기술 등은 평가할 수 없습니다.")
         return {"mode": "limited"}
 
-    st.caption(
-        "전자공시시스템의 실제 사업보고서 원문에서 '사업의 내용'을 추출합니다. "
-        "공시 원문을 Gemini에 보내기 전에 기업·연도·접수번호를 확인해 주세요."
-    )
+    st.caption("사업보고서에서 사업내용을 가져옵니다. 기업·연도를 확인해 주세요.")
     years = financial_result.get("financial_years", []) if isinstance(financial_result, dict) else []
     expected_year = int(years[-1]) if len(years) >= 2 else None
     try:
@@ -90,17 +87,17 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
         st.info("최근 5년간 이 기업의 사업보고서를 찾지 못했습니다. PDF 분석을 이용해 주세요.")
         return {"mode": "dart"}
     labels = [
-        f"{r['year']}년 · {r['report_nm']} · {r['rcept_dt']} · {r['rcept_no']}"
+        f"{r['year']}년 · {r['report_nm']} · 접수 {r['rcept_dt'][:4]}-{r['rcept_dt'][4:6]}-{r['rcept_dt'][6:8]} · {r['rcept_no']}"
         for r in filings
     ]
     preferred = next((i for i, r in enumerate(filings) if r["year"] == expected_year), 0)
     choice = st.selectbox(
-        "DART 사업보고서 원문 선택 (정정공시 포함)",
+        "사업보고서 선택",
         labels, index=preferred,
         key=f"c_dart_annual_filing_{scope}",
     )
     picked = filings[labels.index(choice)]
-    st.link_button("선택한 DART 공시 원문 확인", picked["url"])
+    st.link_button("공시 원문 열기", picked["url"])
     mismatched_year = expected_year is not None and picked["year"] != expected_year
     if mismatched_year:
         st.warning(
@@ -108,7 +105,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
             "서로 다른 연도의 정보를 혼합하지 않도록 원문 가져오기를 차단했습니다."
         )
     if st.button(
-        "DART 사업보고서 사업내용 가져오기 (AI 호출 전)",
+        "사업내용 가져오기",
         disabled=mismatched_year, key=f"c_dart_download_{scope}",
     ):
         try:
@@ -118,7 +115,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
                     expected_year=expected_year,
                 )
             st.session_state[f"c_dart_primary_document_{scope}"] = source
-            st.success("DART 사업보고서 원문을 가져왔습니다. 아래 '기업분석 실행'을 누르면 Gemini 분석을 진행합니다.")
+            st.success("사업내용을 가져왔습니다. 아래에서 분석을 실행하세요.")
         except DartError as error:
             st.session_state.pop(f"c_dart_primary_document_{scope}", None)
             st.warning("원문 가져오기 실패: " + str(error))
@@ -127,15 +124,11 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
             or source.get("rcept_no") != picked["rcept_no"]
             or source.get("year") != picked["year"]
             or not source.get("source_text")):
-        st.info("선택한 공시 원문을 아직 불러오지 않았습니다. 위의 원문 가져오기 버튼을 사용해 주세요.")
+        st.caption("사업내용을 가져오면 기업분석을 시작할 수 있습니다.")
         return {"mode": "dart"}
 
     st.success(
-        f"DART 원문 사용 준비 완료 · {source['year']}년 사업보고서 · "
-        f"접수번호 {source['rcept_no']}"
+        f"원문 준비 완료 · {source['year']}년 사업보고서 · 접수번호 {source['rcept_no']}"
     )
-    st.caption(
-        "기업분석에는 DART '사업의 내용'에서 추출한 근거만 사용합니다. "
-        "일부 기술·시장 정보가 본문에 없는 경우 확인 불가로 표시해야 합니다."
-    )
+
     return {"mode": "dart", "document": source}
