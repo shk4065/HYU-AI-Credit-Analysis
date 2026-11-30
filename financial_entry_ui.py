@@ -150,6 +150,29 @@ def render_financial_entry(company_id, company_name):
     from dart_entry_ui import render_dart_import
     render_dart_import(scope, company_name, _reload_pdf_into_fields)
 
+    # DART-first sessions should remain on the retrieved disclosure.
+    # Do not render/focus the calculation form before the user explicitly
+    # applies the retrieved values. PDF and manual workflows are unchanged.
+    selected_dart = st.session_state.get(f"dart_verified_corp_{scope}") or {}
+    retrieved_dart = st.session_state.get(f"dart_draft_{scope}") or {}
+    applied_dart = st.session_state.get(f"dart_applied_{scope}") or {}
+    is_dart_first = bool(selected_dart and not source_file and not records and not existing_result)
+    current_dart_draft = (
+        retrieved_dart.get("draft") if
+        retrieved_dart.get("corp_code") == selected_dart.get("corp_code")
+        else None
+    )
+    imported_current_dart = bool(
+        isinstance(current_dart_draft, dict)
+        and applied_dart.get("draft_fingerprint") == fingerprint(current_dart_draft)
+    )
+    if is_dart_first and not imported_current_dart:
+        if current_dart_draft:
+            st.info("DART 조회 결과를 먼저 확인해 주세요. 위의 '조회한 금액을 입력칸에 반영' 버튼을 누르면 재무비율 계산 입력칸이 열립니다.")
+        else:
+            st.info("먼저 위의 DART 재무정보를 조회해 주세요. 조회 결과를 확인한 뒤 계산으로 진행할 수 있습니다.")
+        return
+
     with st.expander("재무비율 계산 및 금액 확인", expanded=not bool(existing_result)):
         if draft and draft.get("values"):
             st.success(
