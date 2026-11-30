@@ -10,7 +10,7 @@ import re
 
 import streamlit as st
 
-FINANCIAL_UI_VERSION = "2026-11-29-dart-three-year-v5"
+FINANCIAL_UI_VERSION = "2026-11-30-dart-readable-won-v6"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
@@ -18,11 +18,13 @@ from analysis_modules.financial_integration import (
     build_financial_payload,
     run_confirmed_financial_analysis,
 )
+from analysis_modules.amount_display import compact_amount, exact_amount, format_input_number
+from analysis_modules.dart_review import fingerprint, payload_matches_dart
 
 
 def _display_amount(record, key):
     value = record.get(key)
-    return "" if value is None else str(value)
+    return "" if value is None else format_input_number(value)
 
 
 def _cached_pdf_draft(company_id, selected_file=None):
@@ -72,7 +74,7 @@ def _prefill_value(field, year_type, record, draft, use_autofill):
     if isinstance(record, dict) and record.get(field) is not None:
         return _display_amount(record, field)
     if use_autofill and draft:
-        return str(draft.get("values", {}).get(field, {}).get(year_type, ""))
+        return format_input_number(draft.get("values", {}).get(field, {}).get(year_type, ""))
     return ""
 
 
@@ -83,8 +85,8 @@ def _reload_pdf_into_fields(scope, draft):
     st.session_state[f"b_fin_{scope}_unit"] = draft["unit"]
     for field, _ in METRIC_FIELDS:
         values = draft.get("values", {}).get(field, {})
-        st.session_state[f"b_fin_{scope}_prev_{field}"] = str(values.get("previous", ""))
-        st.session_state[f"b_fin_{scope}_curr_{field}"] = str(values.get("current", ""))
+        st.session_state[f"b_fin_{scope}_prev_{field}"] = format_input_number(values.get("previous", ""))
+        st.session_state[f"b_fin_{scope}_curr_{field}"] = format_input_number(values.get("current", ""))
     st.session_state[f"b_fin_{scope}_confirmed"] = False
 
 
@@ -159,23 +161,33 @@ def render_financial_entry(company_id, company_name):
                 f"{draft['previous_year']}년 / {draft['current_year']}년 · 단위 {draft['unit']}"
             )
             preview = []
+            exact_preview = []
             for field, label in METRIC_FIELDS:
                 values = draft["values"].get(field, {})
                 source = draft.get("sources", {}).get(field, {})
                 preview.append({
                     "항목": label,
-                    "전기(미검증)": values.get("previous", "확인 필요"),
-                    "당기(미검증)": values.get("current", "확인 필요"),
+                    "전기(보기 쉬운 금액)": compact_amount(values.get("previous"), draft["unit"]),
+                    "당기(보기 쉬운 금액)": compact_amount(values.get("current"), draft["unit"]),
                     "근거 PDF": source.get("file", ""),
                     "페이지": source.get("page", ""),
                 })
+                exact_preview.append({
+                    "항목": label,
+                    f"전기 · {draft['unit']}": exact_amount(values.get("previous"), draft["unit"]),
+                    f"당기 · {draft['unit']}": exact_amount(values.get("current"), draft["unit"]),
+                })
             st.dataframe(preview, hide_index=True, use_container_width=True)
+            with st.expander("PDF 추출 원본 금액 (쉼표 표시)", expanded=False):
+                st.dataframe(exact_preview, hide_index=True, use_container_width=True)
             if existing_result or records:
                 st.info(
                     "이미 확인·입력한 재무값이 있어 자동으로 덮어쓰지 않았습니다. "
                     "PDF 후보로 교체하려면 아래 버튼을 직접 눌러 주세요."
                 )
             if st.button("PDF 추출값으로 입력칸 다시 채우기", key=f"b_fin_{scope}_reload_pdf"):
+                st.session_state.pop(f"dart_applied_{scope}", None)
+                st.session_state.pop(f"dart_confirmed_{scope}", None)
                 _reload_pdf_into_fields(scope, draft)
                 st.warning("입력칸을 미검증 PDF 값으로 교체했습니다. 기존 분석 결과는 자동 변경되지 않습니다. 원본 확인 후 다시 분석해 주세요.")
                 st.rerun()
