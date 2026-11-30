@@ -14,7 +14,7 @@ import analysis_modules.financial_autofill as financial_autofill
 import financial_entry_ui
 # Reload only on a version mismatch. Reloading on every Streamlit widget
 # rerun could interfere with concurrent app sessions.
-if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-11-30-dart-readable-won-v6":
+if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-01-mobile-finance-v7":
     importlib.reload(financial_autofill)
     importlib.reload(financial_entry_ui)
     # Refresh the DART results renderer after live deployment too.
