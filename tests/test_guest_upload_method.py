@@ -25,6 +25,20 @@ class GuestUploadChoiceTests(unittest.TestCase):
         self.assertNotIn("get_supabase_client()", initial_ui)
         self.assertEqual(initial_ui.count("st.button("), 2)
 
+    def test_two_entry_buttons_are_large_scoped_banner_cards(self):
+        first = SOURCE.index('if guest_upload_method not in ("dart", "pdf"):')
+        end = SOURCE.index("        st.stop()", first)
+        choices = SOURCE[first:end]
+        self.assertIn('with st.container(key="guest_start_banner_cards"):', choices)
+        self.assertIn('min-height: 176px', choices)
+        self.assertIn('font-size: 1.45rem', choices)
+        self.assertIn('min-height: 132px', choices)  # Small screens
+        self.assertIn('@media (max-width: 640px)', choices)
+        self.assertIn('.st-key-guest_start_banner_cards', choices)
+        self.assertIn('st.columns(2, gap="large")', choices)
+        # Never apply banner dimensions to form/save buttons elsewhere.
+        self.assertNotIn('<style>', SOURCE[end:])
+
     def test_dart_mode_renders_only_dart_before_pdf_widgets(self):
         self.assertIn('if guest_upload_method == "dart":', SOURCE)
         self.assertIn("render_guest_dart_start()", SOURCE)
