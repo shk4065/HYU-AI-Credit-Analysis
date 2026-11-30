@@ -306,7 +306,7 @@ if company_result and not cached_result_current:
     st.warning(
          "이전 기업분석 결과는 현재 선택한 자료 또는 최신 재무결과를 "
          "반영했는지 확인되지 않습니다. 다시 분석하려면 "
-        "'새로 분석하기'을 체크해 주세요. 기존 결과는 유지됩니다."
+        "'새로 분석하기'를 선택해 주세요. 기존 결과는 유지됩니다."
     )
 st.caption("분석 버튼을 다시 누르더라도 원본이 같으면 기존 결과를 재사용합니다.")
 force_analysis = st.checkbox("새로 분석하기 (AI 사용량 발생 가능)", value=False)
