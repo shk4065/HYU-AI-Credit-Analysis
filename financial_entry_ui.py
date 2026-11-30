@@ -367,6 +367,8 @@ def render_financial_entry(company_id, company_name):
 
             st.session_state["financial_data"] = payload
             st.session_state["financial_analysis_result"] = result
+            # Reopen the finance review stage after every new calculation.
+            st.session_state[f"show_company_analysis_{scope}"] = False
             # A completed B calculation is not independent verification of the
             # original filing. Track exact DART import/input matches for
             # provenance; public-facing UI must not claim manual verification.
