@@ -74,10 +74,10 @@ class MobileLayoutTests(unittest.TestCase):
             "2024년": "100,000,000원", "2025년": "162,349,945,455원",
             "근거 계정명": "매출액",
         }]
-        with patch.object(ui_responsive.st, "container", return_value=container) as boxed, \
-             patch.object(ui_responsive.st, "dataframe") as grid, \
-             patch.object(ui_responsive.st, "markdown") as markdown, \
-             patch.object(ui_responsive.st, "caption") as caption:
+        with patch.object(ui_responsive.st, "container", return_value=container, create=True) as boxed, \
+             patch.object(ui_responsive.st, "dataframe", create=True) as grid, \
+             patch.object(ui_responsive.st, "markdown", create=True) as markdown, \
+             patch.object(ui_responsive.st, "caption", create=True) as caption:
             ui_responsive.render_financial_amounts(
                 rows, name="example", previous_key="2024년", current_key="2025년",
                 details=("근거 계정명",),
