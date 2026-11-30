@@ -579,3 +579,21 @@
 - **보안/저장:** 게스트 데이터는 `st.session_state` 한정; 다른 기업의 결과는 `company_scope` 검사로 차단. Supabase 쓰기 및 인증키 노출 없음. Gemini 키가 없거나 API 호출이 실패하면 성공 결과를 가장하지 않음.
 - **검증:** `tests/test_dart_financial_only_c.py` 신규 테스트와 GitHub Actions 연동. PDF 없는 상태의 기존 기능은 유지하고 정상 원본 PDF C 분석 경로는 수정하지 않음.
 - **남은 확인:** 배포된 비로그인 제주반도체 화면에서 C 분석 버튼 활성화·Gemini 실제 호출 성공·결과의 자료 부족 문구·재무 질문·보고서 출력까지 사용자 실사용 검증 필요.
+
+
+---
+
+## 2026-11-30 — DART 공시 우선·PDF 보완 방식으로 C 기업분석 개편
+
+**사용자 요청:** 제주반도체 DART 재무조회와 B 재무분석, 재무자료 한정 C 분석까지 확인한 후 앞으로 **PDF보다 금융감독원 DART 사업보고서를 주 분석 근거로 우선 사용**하기로 결정.
+
+### 구현·설계 선택 (A 통합)
+- **공식 원본 API:** Open DART 공시검색(list.json) → 사업보고서 접수번호 확인 → 공시원문(document.xml, ZIP) 순서로 조회하는 analysis_modules/dart_disclosure.py 추가. 정정공시 포함, 기업 고유번호·회계연도·14자리 접수번호와 원문 뷰어 링크 확인.
+- **사업내용 추출:** ZIP 내부 XML/HTML/SGML 성격의 문서에서 II. 사업의 내용을 추출해 기존 C run_company_analysis()에 전달. 본문이 불명확하면 원문 추출 실패를 명시하고 사업 내용에 관한 사실을 만들어내지 않음.
+- **화면 우선순위:** dart_disclosure_ui.py에서 ③ 기업 사업 분석 결과 화면의 **기본 선택지를 DART 공시 원문**으로 변경. 업로드 PDF가 있으면 보완 자료로 수동 선택 가능. 게스트는 검증된 B 재무분석 결과만으로 제한적인 C 분석을 별도로 선택 가능.
+- **기존 A/B/C 보존:** 기업별 정확히 선택한 DART 기업번호를 저장한 세션에서 C 원문 다운로드. 다른 기업 및 B 당기와 다른 사업보고서 연도는 차단. 재분석은 사용자가 명시적으로 실행하고 기존 분석 결과는 자동 변경·삭제하지 않음.
+- **보안:** DART API 키는 Streamlit Secrets의 서버측 코드에서만 사용. 원문 ZIP/멤버 크기·텍스트 길이 제한. 게스트 세션 자료는 Supabase에 저장되지 않음. 기존 DB·업로드·B/C 원본 개발 모듈 무변경.
+- **자동 테스트:** tests/test_dart_disclosure.py에 정정공시 선택, 기업/연도 불일치 차단, ZIP에서 사업내용 본문 추출, 목차·재무절 제외 및 오류 경계 테스트와 CI 연결.
+- **추가 검증 필요:** GitHub 자동검사와 실제 DART API 공시 원본 다운로드·Gemini 실행은 구분. **제주반도체 2025년 사업보고서 원문 → C AI → 사업분석 근거 검증 → 현장실사·보고서** 실사용 확인 필요. 원문을 못 받으면 PDF 또는 재무정보만 분석 선택.
+
+**공식 문서:** [DART 공시검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001) · [공시서류원본파일](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003).
