@@ -166,22 +166,23 @@ def render_auth_choice():
         st.rerun()
 
     if view == "로그인":
-        render_login()
-        st.caption("로그인이 어려우신가요?")
-        with st.container(key="auth_account_help_links"):
-            cols = st.columns(3, gap="small")
-            for col, label in zip(cols, ("아이디 찾기", "비밀번호 찾기", "회원가입")):
-                with col:
-                    if st.button(
-                        label, key="auth_link_" + label,
-                        use_container_width=True,
-                    ):
-                        st.session_state["auth_view"] = label
-                        st.rerun()
-        st.divider()
-        if st.button("회원가입 없이 체험하기", key="guest_from_login", use_container_width=True):
-            st.session_state["auth_view"] = "비로그인 체험"
-            st.rerun()
+        with st.container(key="auth_login_panel"):
+            render_login()
+            st.caption("로그인이 어려우신가요?")
+            with st.container(key="auth_account_help_links"):
+                cols = st.columns(3, gap="small")
+                for col, label in zip(cols, ("아이디 찾기", "비밀번호 찾기", "회원가입")):
+                    with col:
+                        if st.button(
+                            label, key="auth_link_" + label,
+                            use_container_width=True,
+                        ):
+                            st.session_state["auth_view"] = label
+                            st.rerun()
+            st.divider()
+            if st.button("회원가입 없이 체험하기", key="guest_from_login", use_container_width=True):
+                st.session_state["auth_view"] = "비로그인 체험"
+                st.rerun()
         return "pending", None
 
     st.subheader(view)
