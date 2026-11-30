@@ -655,7 +655,7 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
         }
         st.success("체험용 자료가 준비되었습니다. 다음 단계로 진행해 주세요.")
         st.page_link("app_pages/analysis.py", label="다음: 분석 결과", icon="📊")
-        st.caption("체험 자료는 현재 세션에만 유지되며 Supabase에 저장하지 않습니다.")
+        st.caption("체험 자료는 현재 세션에만 유지됩니다. Supabase에는 저장하지 않았습니다.")
         st.stop()
 
     if not company_name.strip():
