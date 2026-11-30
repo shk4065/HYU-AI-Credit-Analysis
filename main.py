@@ -53,6 +53,16 @@ st.markdown(
             font-size: 1.32rem;
             padding: 20px 16px;
         }
+        .st-key-auth_account_help_links [data-testid="stHorizontalBlock"] {
+            flex-direction: column !important;
+            align-items: stretch !important;
+        }
+        .st-key-auth_account_help_links [data-testid="stHorizontalBlock"] > * {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            flex: 1 1 100% !important;
+        }
     }
     /* Finance grids are efficient on desktop; phones show the same values
        as vertical cards, avoiding tiny horizontal-scrolling tables. */
