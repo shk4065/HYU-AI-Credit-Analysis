@@ -51,6 +51,8 @@ jobs:
           assert 'Supabase에 저장' in analysis
           print('C module and B financial context wiring present.')
           PY
+      - name: Ensure public UI hides team roles and favors concise business summaries
+        run: python -m unittest discover -s tests -p 'test_public_ui_clarity.py' -v
       - name: Test DART original business report parser without API key
         run: python -m unittest discover -s tests -p 'test_dart_disclosure.py' -v
       - name: Test guest DART financial-only C safety without network
