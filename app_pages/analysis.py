@@ -307,7 +307,11 @@ if (not company_result or force_analysis) and st.button(
             if result.get("analysis_mode") == "gemini":
                 st.session_state["company_analysis_result"] = result
                 company_result = result
-                st.success("생성형 AI 기업분석이 완료되었습니다.")
+                # Return to view mode after an explicitly requested new run.
+                # The checkbox is rendered later in this rerun, so clearing
+                # it here does not mutate an already-instantiated widget.
+                st.session_state[f"c_force_analysis_{company_id}"] = False
+                st.success("기업분석이 완료되었습니다.")
             else:
                 st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
                 for message in result.get("errors", []):
