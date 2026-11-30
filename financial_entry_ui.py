@@ -196,7 +196,12 @@ def render_financial_entry(company_id, company_name):
         else:
             st.info(
                 "재무분석에 사용할 PDF를 선택해 주세요."
-                if files else "기업자료 업로드 화면에서 PDF를 등록해 주세요."
+                if files else (
+                    "DART에서 가져온 재무 수치를 위 입력창에 반영할 수 있습니다. "
+                    "PDF가 없어도 B 재무분석을 실행할 수 있습니다."
+                    if st.session_state.get(f"dart_matches_{scope}")
+                    else "DART 기업을 선택하거나 기업자료 업로드 화면에서 PDF를 등록해 주세요."
+                )
             )
 
         if draft:
@@ -316,14 +321,18 @@ def render_financial_entry(company_id, company_name):
                     previous_values[field] = st.text_input(
                         f"전기 {label}",
                         value=_prefill_value(field, "previous", previous, draft, use_autofill),
-                        placeholder="예: 1,200", key=f"b_fin_{scope}_prev_{field}",
+                        placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_prev_{field}",
                     )
+                    if str(previous_values[field]).strip():
+                        st.caption("읽기 쉽게: " + compact_amount(previous_values[field], unit))
                 with col_curr:
                     current_values[field] = st.text_input(
                         f"당기 {label}",
                         value=_prefill_value(field, "current", current, draft, use_autofill),
-                        placeholder="예: 1,350", key=f"b_fin_{scope}_curr_{field}",
+                        placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_curr_{field}",
                     )
+                    if str(current_values[field]).strip():
+                        st.caption("읽기 쉽게: " + compact_amount(current_values[field], unit))
             reviewed = st.checkbox(
                 "원본 재무제표의 연도, 연결/별도 기준, 단위 및 입력 수치를 확인했습니다.",
                 key=f"b_fin_{scope}_confirmed",
@@ -348,5 +357,18 @@ def render_financial_entry(company_id, company_name):
 
             st.session_state["financial_data"] = payload
             st.session_state["financial_analysis_result"] = result
+            # A completed B calculation is not automatically a confirmed DART
+            # source. Mark review only when the user checked the form AND all
+            # submitted numerical values match the exact imported DART draft.
+            st.session_state.pop(f"dart_confirmed_{scope}", None)
+            applied = st.session_state.get(f"dart_applied_{scope}") or {}
+            applied_draft = applied.get("draft")
+            if (isinstance(applied_draft, dict)
+                    and payload_matches_dart(payload, applied_draft)
+                    and applied.get("draft_fingerprint") == fingerprint(applied_draft)):
+                st.session_state[f"dart_confirmed_{scope}"] = {
+                    "draft_fingerprint": fingerprint(applied_draft),
+                    "b_fingerprint": fingerprint(result),
+                }
             st.success("B팀 재무분석을 완료했습니다. 저장하려면 아래 별도 저장 버튼을 눌러 주세요.")
             st.rerun()
