@@ -51,6 +51,8 @@ jobs:
           assert 'Supabase에 저장' in analysis
           print('C module and B financial context wiring present.')
           PY
+      - name: Test DART original business report parser without API key
+        run: python -m unittest discover -s tests -p 'test_dart_disclosure.py' -v
       - name: Test guest DART financial-only C safety without network
         run: python -m unittest discover -s tests -p 'test_dart_financial_only_c.py' -v
       - name: Test Open DART financial importer without network or secrets
