@@ -126,11 +126,11 @@ def _account_key(row):
     if section not in ("BS", "IS", "CIS"):
         return None
     ident = str(row.get("account_id", "")).strip()
-    name = re.sub(r"\\s+", "", str(row.get("account_nm", "")))
+    name = re.sub(r"\s+", "", str(row.get("account_nm", "")))
     expected = ("total_liabilities", "total_equity", "current_assets", "current_liabilities") if section == "BS" else ("revenue", "operating_profit")
     for field in expected:
         ids, names = FIELDS[field]
-        if ident in ids or name in {re.sub(r"\\s+", "", item) for item in names}:
+        if ident in ids or name in {re.sub(r"\s+", "", item) for item in names}:
             return field
     return None
 
