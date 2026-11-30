@@ -180,52 +180,72 @@ st.divider()
 
 # C 담당자의 기업분석 실행
 st.subheader("③ 기업 사업 분석 결과")
-st.caption("업로드한 PDF에서 추출한 텍스트를 C 담당자의 기업분석 모듈로 분석합니다.")
+st.caption(
+    "DART의 공식 사업보고서 원문을 최우선 근거로 사용합니다. "
+    "DART 원문을 가져올 수 없다면 기존 PDF 또는 재무정보 한정 분석을 선택할 수 있습니다."
+)
 
 documents = company_data.get("documents", [])
 source_names = document_names(documents)
 financial_pdf = st.session_state.get(f"b_fin_{company_id}_source_file")
-if len(source_names) == 1:
-    c_source_file = source_names[0]
-elif len(source_names) > 1:
-    options = ["기업분석 원본 PDF를 선택해 주세요"] + source_names
-    c_source_file = st.selectbox(
-        "C팀 기업분석 원본 PDF (서로 다른 기업 자료 혼합 방지)",
-        options,
-        index=options.index(financial_pdf) if financial_pdf in options else 0,
-        key=f"c_analysis_source_{company_id}",
-    )
-    if c_source_file == options[0]:
-        c_source_file = None
-else:
-    c_source_file = None
 
-source_text = company_source_text(documents, c_source_file)
-# Guest DART-only mode has no PDF. Use only the reviewed B result for the
-# currently selected ephemeral company; never fabricate business report text.
+# Present the DART source BEFORE any PDF source selection.
+from dart_disclosure_ui import render_dart_primary_source
 from analysis_modules.dart_financial_only_c import (
     financial_only_source, constrain_financial_only_result,
 )
+selected_evidence = render_dart_primary_source(
+    str(company_id), company_info.get("company_name", ""),
+    financial_result, bool(source_names),
+)
+source_mode = selected_evidence.get("mode")
 financial_only_mode = False
-if is_guest and not source_text.strip() and not source_names and company_id:
-    limited_source = financial_only_source(
-        company_id, company_info.get("company_name", ""), financial_result
-    )
+c_source_file = None
+source_text = ""
+
+if source_mode == "dart":
+    dart_doc = selected_evidence.get("document") or {}
+    source_text = str(dart_doc.get("source_text") or "")
+    c_source_file = dart_doc.get("source_name") if source_text else None
+    if source_text:
+        st.success("C팀은 업로드 PDF 대신 검증된 DART 사업보고서의 사업내용을 우선 사용합니다.")
+elif source_mode == "pdf":
+    if len(source_names) == 1:
+        c_source_file = source_names[0]
+    elif len(source_names) > 1:
+        options = ["기업분석 원본 PDF를 선택해 주세요"] + source_names
+        c_source_file = st.selectbox(
+            "C팀 기업분석 원본 PDF (서로 다른 기업 자료 혼합 방지)",
+            options,
+            index=options.index(financial_pdf) if financial_pdf in options else 0,
+            key=f"c_analysis_source_{company_id}",
+        )
+        if c_source_file == options[0]:
+            c_source_file = None
+    source_text = company_source_text(documents, c_source_file)
+else:
+    # Financial-only is an explicit DART fallback for guest sessions only.
+    # Do not weaken the C evidence requirement for signed-in users.
+    limited_source = ""
+    if is_guest and company_id:
+        limited_source = financial_only_source(
+            company_id, company_info.get("company_name", ""), financial_result
+        )
     if limited_source:
         source_text = limited_source
         c_source_file = "DART 재무분석(B) 제한 근거"
         financial_only_mode = True
-        st.info(
-            "DART 재무정보로 시작한 비로그인 체험입니다. B 재무분석 결과만으로 "
-            "제한적인 C 분석과 재무 확인 질문을 생성할 수 있습니다. "
-            "제품·기술·시장·성장성 평가는 사업보고서 원문이 없어 '확인되지 않음'으로 표시합니다."
+        st.warning(
+            "C 분석은 검증된 B 재무결과만 사용합니다. 실제 사업내용이 없으므로 "
+            "제품·서비스·사업모델·기술력·시장·성장성은 확인되지 않음으로 표시됩니다."
         )
+
 source_hash = source_fingerprint(c_source_file, source_text) if source_text else None
 source_matches_b = not (
-    financial_result and financial_pdf and c_source_file
-    and financial_pdf != c_source_file
+    source_mode == "pdf" and financial_result and financial_pdf
+    and c_source_file and financial_pdf != c_source_file
 )
-if len(source_names) > 1 and not c_source_file:
+if source_mode == "pdf" and len(source_names) > 1 and not c_source_file:
     st.warning("서로 다른 기업의 자료가 섞이지 않도록 기업분석 원본 PDF를 먼저 선택해 주세요.")
 if not source_matches_b:
     st.error(
@@ -234,7 +254,6 @@ if not source_matches_b:
     )
 if c_source_file:
     st.caption(f"C팀 분석에 전달할 원본: {c_source_file} (이 문서의 내용만 전달)")
-
 
 gemini_key, gemini_model = _gemini_settings()
 api_key_configured = bool(gemini_key)
@@ -342,8 +361,10 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
             st.exception(e)
     
 if not source_text.strip():
-    if is_guest and not source_names:
-        st.info("C 사업·기술 분석을 진행하려면 PDF 사업내용이 필요합니다. 단, DART에서 시작한 경우 B 재무분석을 먼저 실행하면 재무정보 한정 분석을 이용할 수 있습니다.")
+    if source_mode == "dart":
+        st.info("DART 공시 사업내용이 아직 준비되지 않았습니다. 위에서 사업보고서와 접수번호를 확인한 후 'DART 사업보고서 사업내용 가져오기'를 눌러 주세요. 원문을 가져올 수 없으면 PDF 또는 재무 한정 분석을 선택하세요.")
+    elif source_mode == "limited" or (is_guest and not source_names):
+        st.info("재무 한정 C 분석을 시작하려면 먼저 같은 기업의 B 재무분석을 완료해 주세요. 사업·기술 분석은 DART 원문 또는 PDF 자료가 필요합니다.")
     else:
         st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
 
