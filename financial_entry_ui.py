@@ -19,6 +19,7 @@ from analysis_modules.financial_integration import (
     run_confirmed_financial_analysis,
 )
 from analysis_modules.amount_display import compact_amount, exact_amount, format_input_number
+from ui_responsive import render_financial_amounts
 from analysis_modules.dart_review import fingerprint, payload_matches_dart
 
 
@@ -177,9 +178,18 @@ def render_financial_entry(company_id, company_name):
                     f"전기 · {draft['unit']}": exact_amount(values.get("previous"), draft["unit"]),
                     f"당기 · {draft['unit']}": exact_amount(values.get("current"), draft["unit"]),
                 })
-            st.dataframe(preview, hide_index=True, use_container_width=True)
+            render_financial_amounts(
+                preview, name=f"pdf_summary_{scope}",
+                previous_key="전기(보기 쉬운 금액)",
+                current_key="당기(보기 쉬운 금액)",
+                details=("근거 PDF", "페이지"),
+            )
             if st.checkbox("PDF 추출 원본 금액 보기 (쉼표 표시)", key=f"b_fin_{scope}_pdf_exact_amounts"):
-                st.dataframe(exact_preview, hide_index=True, use_container_width=True)
+                render_financial_amounts(
+                    exact_preview, name=f"pdf_exact_{scope}",
+                    previous_key=f"전기 · {draft['unit']}",
+                    current_key=f"당기 · {draft['unit']}",
+                )
             if existing_result or records:
                 st.info(
                     "이미 확인·입력한 재무값이 있어 자동으로 덮어쓰지 않았습니다. "
@@ -299,50 +309,51 @@ def render_financial_entry(company_id, company_name):
             value=False, key=f"b_fin_{scope}_show_amount_hints",
             help="체크하면 입력값 아래에 한글 단위 금액을 표시합니다. 계산에는 원래 금액을 사용합니다.",
         )
-        with st.form("b_financial_form_" + scope):
-            col_prev, col_curr = st.columns(2)
-            with col_prev:
-                previous_year = st.number_input(
-                    "전기 연도", min_value=1900, max_value=today,
-                    value=int(start_previous), step=1,
-                    key=f"b_fin_{scope}_previous_year",
-                )
-            with col_curr:
-                current_year = st.number_input(
-                    "당기 연도", min_value=1900, max_value=today,
-                    value=int(start_current), step=1,
-                    key=f"b_fin_{scope}_current_year",
-                )
-            unit = st.selectbox(
-                "금액 단위 (두 연도 공통)", UNITS,
-                index=UNITS.index(default_unit), key=f"b_fin_{scope}_unit",
-            )
-            previous = records_by_year.get(previous_year, {})
-            current = records_by_year.get(current_year, {})
-            previous_values, current_values = {}, {}
-            col_prev, col_curr = st.columns(2)
-            for field, label in METRIC_FIELDS:
+        with st.container(key="mobile_financial_form"):
+            with st.form("b_financial_form_" + scope):
+                col_prev, col_curr = st.columns(2)
                 with col_prev:
-                    previous_values[field] = st.text_input(
-                        f"전기 {label}",
-                        value=_prefill_value(field, "previous", previous, draft, use_autofill),
-                        placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_prev_{field}",
+                    previous_year = st.number_input(
+                        "전기 연도", min_value=1900, max_value=today,
+                        value=int(start_previous), step=1,
+                        key=f"b_fin_{scope}_previous_year",
                     )
-                    if show_amount_hints and str(previous_values[field]).strip():
-                        st.caption("금액 규모: " + compact_amount(previous_values[field], unit))
                 with col_curr:
-                    current_values[field] = st.text_input(
-                        f"당기 {label}",
-                        value=_prefill_value(field, "current", current, draft, use_autofill),
-                        placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_curr_{field}",
+                    current_year = st.number_input(
+                        "당기 연도", min_value=1900, max_value=today,
+                        value=int(start_current), step=1,
+                        key=f"b_fin_{scope}_current_year",
                     )
-                    if show_amount_hints and str(current_values[field]).strip():
-                        st.caption("금액 규모: " + compact_amount(current_values[field], unit))
-            reviewed = st.checkbox(
-                "원본 재무제표의 연도, 연결/별도 기준, 단위 및 입력 수치를 확인했습니다.",
-                key=f"b_fin_{scope}_confirmed",
-            )
-            submitted = st.form_submit_button("재무비율 계산하기", use_container_width=True)
+                unit = st.selectbox(
+                    "금액 단위 (두 연도 공통)", UNITS,
+                    index=UNITS.index(default_unit), key=f"b_fin_{scope}_unit",
+                )
+                previous = records_by_year.get(previous_year, {})
+                current = records_by_year.get(current_year, {})
+                previous_values, current_values = {}, {}
+                for field, label in METRIC_FIELDS:
+                    col_prev, col_curr = st.columns(2)
+                    with col_prev:
+                        previous_values[field] = st.text_input(
+                            f"전기 {label}",
+                            value=_prefill_value(field, "previous", previous, draft, use_autofill),
+                            placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_prev_{field}",
+                        )
+                        if show_amount_hints and str(previous_values[field]).strip():
+                            st.caption("금액 규모: " + compact_amount(previous_values[field], unit))
+                    with col_curr:
+                        current_values[field] = st.text_input(
+                            f"당기 {label}",
+                            value=_prefill_value(field, "current", current, draft, use_autofill),
+                            placeholder="예: 162,349,945,455", key=f"b_fin_{scope}_curr_{field}",
+                        )
+                        if show_amount_hints and str(current_values[field]).strip():
+                            st.caption("금액 규모: " + compact_amount(current_values[field], unit))
+                reviewed = st.checkbox(
+                    "원본 재무제표의 연도, 연결/별도 기준, 단위 및 입력 수치를 확인했습니다.",
+                    key=f"b_fin_{scope}_confirmed",
+                )
+                submitted = st.form_submit_button("재무비율 계산하기", use_container_width=True)
 
         if submitted:
             if not reviewed:
