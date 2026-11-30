@@ -192,6 +192,8 @@ st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 �
 
 financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
 if financial_result:
+    st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
+    st.markdown("#### 📊 재무비율 분석 결과")
     indicators = financial_result.get("indicators", {})
     with st.container(key="mobile_financial_metrics"):
         col1, col2 = st.columns(2)
@@ -246,6 +248,23 @@ if financial_result:
                 st.exception(e)
 else:
     st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
+
+# Keep the completed finance results visible before exposing the next
+# analysis execution. In particular, avoid sending mobile users directly
+# from an input form to another large "실행" button.
+if financial_result and company_id:
+    next_key = f"show_company_analysis_{company_id}"
+    if not st.session_state.get(next_key, False):
+        st.info("위 재무비율과 위험요인, 추가 확인사항을 확인하신 후 다음 분석을 진행해 주세요.")
+        if st.button(
+            "재무분석 결과 확인 후 → AI 기업분석 진행",
+            key=f"continue_to_company_analysis_{company_id}",
+            type="primary",
+            use_container_width=True,
+        ):
+            st.session_state[next_key] = True
+            st.rerun()
+        st.stop()
 
 st.divider()
 
