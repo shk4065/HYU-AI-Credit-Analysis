@@ -146,6 +146,8 @@ def render_financial_entry(company_id, company_name):
     use_autofill = bool(draft and draft.get("values") and not records and not existing_result)
 
     with st.expander("재무비율 계산 — B팀 모듈 연결", expanded=not bool(existing_result)):
+        from dart_entry_ui import render_dart_import
+        render_dart_import(scope, company_name, _reload_pdf_into_fields)
         if draft and draft.get("values"):
             st.success(
                 f"PDF에서 재무 수치 {len(draft['values'])}개 항목의 전기·당기 후보를 자동 추출했습니다. "
