@@ -54,7 +54,18 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertIn('st.session_state["financial_analysis_result"] = result', FINANCE)
 
     def test_mobile_tables_keep_exact_values_from_the_same_rows(self):
-        import ui_responsive
+        import importlib.util
+        import sys
+        from types import ModuleType
+        # CI runs UI checks without installing Streamlit, so provide a
+        # no-network stub for the renderer-only unit test.
+        fake_streamlit = ModuleType("streamlit")
+        with patch.dict(sys.modules, {"streamlit": fake_streamlit}):
+            spec = importlib.util.spec_from_file_location(
+                "_test_ui_responsive", ROOT / "ui_responsive.py",
+            )
+            ui_responsive = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(ui_responsive)
         container = MagicMock()
         container.__enter__.return_value = None
         container.__exit__.return_value = False
