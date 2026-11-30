@@ -12,6 +12,10 @@ from supabase_client import get_supabase_client
 from analysis_modules.employee_latest import choose_latest_employee
 
 st.title("① 기업자료 업로드")
+if st.session_state.get("access_mode") == "guest":
+    from dart_entry_ui import render_guest_dart_start
+    render_guest_dart_start()
+    st.divider()
 st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
 if st.session_state.get("access_mode") == "signed_in":
     st.caption("이미 저장한 기업의 직원 수·업종 등만 고치려면 '저장된 기업 조회 → 기업 기본정보 수정'을 이용하세요. PDF 재업로드는 필요하지 않습니다.")
