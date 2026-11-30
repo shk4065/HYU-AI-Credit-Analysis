@@ -83,6 +83,10 @@ def render_dart_import(scope, company_name, reload_fields):
                 current.get("year") != year or current.get("basis") != fs_div):
             return
         draft = current.get("draft", {})
+        applied = st.session_state.get(f"dart_applied_{scope}") or {}
+        applied_current = applied.get("draft_fingerprint") == fingerprint(draft)
+        if applied_current:
+            st.success("✅ 조회 금액이 재무비율 계산 입력칸에 반영되었습니다. 아래 '재무비율 계산 및 금액 확인' 영역에서 입력값을 확인하고 계산하세요.")
         st.success(f"DART 조회 완료 · {year}년 사업보고서 · {draft.get('basis')}재무제표")
         # Explicit reviewer confirmation is tracked separately from API retrieval.
         b_result = st.session_state.get("financial_analysis_result") or {}
@@ -134,8 +138,10 @@ def render_dart_import(scope, company_name, reload_fields):
         st.caption(
             "원본 공시와 금액·연도를 확인해 주세요. 비어 있는 금액은 0원으로 처리하지 않습니다."
         )
+        if applied_current:
+            st.info("금액 반영 완료 · 아래 계산 입력칸이 열려 있습니다. 아직 재무비율을 계산한 것은 아닙니다.")
         if st.button(
-            "조회한 금액을 입력칸에 반영 →",
+            "조회한 금액을 입력칸에 다시 반영" if applied_current else "조회한 금액을 입력칸에 반영 →",
             key=f"dart_apply_{scope}", type="primary", use_container_width=True,
         ):
             st.session_state[f"dart_applied_{scope}"] = {
@@ -143,7 +149,7 @@ def render_dart_import(scope, company_name, reload_fields):
             }
             st.session_state.pop(f"dart_confirmed_{scope}", None)
             reload_fields(scope, draft)
-            st.success("조회값을 입력칸에 반영했습니다. 아래에서 재무비율을 계산해 주세요. 원본 공시와 수치 대조는 별도로 필요합니다.")
+            st.session_state[f"dart_apply_just_completed_{scope}"] = True
             st.rerun()
 
 
