@@ -2,6 +2,7 @@ import os
 import hashlib
 import json
 import streamlit as st
+from step_navigation import render_next_step
 from supabase_client import get_supabase_client
 from analysis_modules.company_analysis import run_company_analysis
 from analysis_modules.c_review import ASSESSMENT_CRITERIA, is_rubric_caution_echo
@@ -574,8 +575,13 @@ else:
     # The source picker and the single primary action above explain the next step.
     pass
 
+# A complete company analysis unlocks the inspection screen. The button is
+# an explicit navigation action; it does not trigger a new Gemini request.
+# Stale results remain clearly identified by the existing source warnings.
 if isinstance(company_result, dict) and company_result.get("status") == "success":
-    st.page_link("app_pages/inspection.py", label="다음: 현장실사 질문 확인", icon="📋")
+    render_next_step(
+        "app_pages/inspection.py", label="현장실사 질문 확인", key="analysis_inspection",
+    )
 
 st.divider()
 
