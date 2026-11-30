@@ -164,7 +164,7 @@ with st.form(prefix + "_form"):
         st.session_state[docs_key] = str(saved.get("missing_documents") or "")
     additional_notes = st.text_area("종합 현장실사 메모", key=notes_key, height=120)
     missing_documents = st.text_area("추가 요청자료", key=docs_key, height=100)
-    submitted = st.form_submit_button("현장실사 결과 저장" if not is_guest else "체험 결과 임시 보관", type="primary")
+    submitted = st.form_submit_button("현장실사 결과 저장" if not is_guest else "체험 결과 임시 보관", type="primary", use_container_width=True)
 
 if submitted:
     record = {
