@@ -55,10 +55,10 @@ def _gemini_diagnostic_error(exc):
     return f"{type(exc).__name__} (HTTP {code}): {reason}" + (f" 상세 사유: {detail}" if detail else "")
 
 
-st.title("② 기업분석 결과")
+st.title("② 분석 결과")
 if st.session_state.get("access_mode") == "guest":
-    st.info("비로그인 체험 중: AI 분석 결과는 현재 세션에서만 유지되며 DB에 저장할 수 없습니다.")
-st.caption("기업 기본정보, 재무 분석 및 사업 분석 결과를 확인합니다.")
+    st.caption("비로그인 체험 · 결과는 현재 접속 중에만 유지됩니다.")
+st.caption("재무·사업 분석을 확인하고 현장실사 질문을 준비하세요.")
 
 is_guest = st.session_state.get("access_mode") == "guest"
 supabase = None if is_guest else get_supabase_client()
@@ -93,7 +93,7 @@ if company_id and not is_guest:
         st.exception(e)
 
 # 기업 기본정보
-st.subheader("① 기업 기본정보")
+st.subheader("기업 기본정보")
 if not is_guest and company_id:
     st.page_link(
         "app_pages/companies.py",
@@ -118,11 +118,9 @@ else:
 st.divider()
 
 # 재무 분석 결과 (B 담당)
-st.subheader("② 재무 분석 결과")
-st.caption("B팀의 재무비율·위험요인 계산 모듈을 연결했습니다. 입력·계산 결과는 별도 저장 버튼을 누르기 전까지 DB에 저장되지 않습니다.")
-st.caption("실행 중인 재무 자동 추출 버전: " + str(
-    getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", "이전 버전")
-))
+st.subheader("① 재무분석")
+st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 계산하세요.")
+
 financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
 if financial_result:
     indicators = financial_result.get("indicators", {})
@@ -177,12 +175,12 @@ if financial_result:
                 st.error("재무분석 결과 저장에 실패했습니다.")
                 st.exception(e)
 else:
-    st.info("재무분석 결과가 없습니다. 위 입력창에서 원본 수치를 확인한 뒤 B 재무분석을 실행해 주세요.")
+    st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
 
 st.divider()
 
 # C 담당자의 기업분석 실행
-st.subheader("③ 기업 사업 분석 결과")
+st.subheader("② 기업분석")
 st.caption(
     "DART의 공식 사업보고서 원문을 최우선 근거로 사용합니다. "
     "DART 원문을 가져올 수 없다면 기존 PDF 또는 재무정보 한정 분석을 선택할 수 있습니다."
@@ -211,14 +209,14 @@ if source_mode == "dart":
     source_text = str(dart_doc.get("source_text") or "")
     c_source_file = dart_doc.get("source_name") if source_text else None
     if source_text:
-        st.success("C팀은 업로드 PDF 대신 검증된 DART 사업보고서의 사업내용을 우선 사용합니다.")
+        st.caption("분석 원본: DART 사업보고서")
 elif source_mode == "pdf":
     if len(source_names) == 1:
         c_source_file = source_names[0]
     elif len(source_names) > 1:
         options = ["기업분석 원본 PDF를 선택해 주세요"] + source_names
         c_source_file = st.selectbox(
-            "C팀 기업분석 원본 PDF (서로 다른 기업 자료 혼합 방지)",
+            "분석에 사용할 PDF",
             options,
             index=options.index(financial_pdf) if financial_pdf in options else 0,
             key=f"c_analysis_source_{company_id}",
@@ -239,7 +237,7 @@ else:
         c_source_file = "DART 재무분석(B) 제한 근거"
         financial_only_mode = True
         st.warning(
-            "C 분석은 검증된 B 재무결과만 사용합니다. 실제 사업내용이 없으므로 "
+            "이 모드는 확인된 재무비율만 사용합니다. 사업내용 원문이 없으므로 "
             "제품·서비스·사업모델·기술력·시장·성장성은 확인되지 않음으로 표시됩니다."
         )
 
@@ -252,21 +250,22 @@ if source_mode == "pdf" and len(source_names) > 1 and not c_source_file:
     st.warning("서로 다른 기업의 자료가 섞이지 않도록 기업분석 원본 PDF를 먼저 선택해 주세요.")
 if not source_matches_b:
     st.error(
-        "C팀 분석 원본이 B팀 재무분석에서 선택한 PDF와 다릅니다. "
-        "B팀과 동일한 원본을 선택한 뒤 분석해야 두 기업의 자료가 섞이지 않습니다."
+        "기업분석 원본과 재무분석에 사용한 PDF가 다릅니다. "
+        "동일한 기업의 자료인지 확인한 뒤 다시 선택해 주세요."
     )
 if c_source_file:
-    st.caption(f"C팀 분석에 전달할 원본: {c_source_file} (이 문서의 내용만 전달)")
+    st.caption(f"선택한 분석 원본: {c_source_file}")
 
 gemini_key, gemini_model = _gemini_settings()
 api_key_configured = bool(gemini_key)
-st.caption(f"현재 설정된 Gemini 모델: `{gemini_model}`")
+
 if api_key_configured:
-    st.info("Gemini API 키가 설정되어 있습니다. API 실패 시 분석 결과가 저장되지 않습니다.")
+    pass  # Normal API configuration needs no extra banner.
 else:
     st.warning("Gemini API 키가 등록되지 않았습니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
 
-with st.expander("Gemini 연결 진단 (모델 목록 및 테스트)"):
+with st.expander("고급 설정 · AI 연결 확인", expanded=False):
+    st.caption(f"AI 모델: {gemini_model}")
     st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
     if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
         try:
@@ -314,12 +313,12 @@ previous_financial_is_verified = bool(
 cached_result_current = previous_source_is_verified and previous_financial_is_verified
 if company_result and not cached_result_current:
     st.warning(
-        "기존 C팀 분석 결과는 현재 선택한 PDF 또는 최신 B 재무결과를 "
-        "반영했는지 확인되지 않습니다. 새 수치를 반영하려면 "
-        "'기존 결과 무시하고 다시 분석'을 체크해 주세요. 기존 결과는 유지됩니다."
+         "이전 기업분석 결과는 현재 선택한 자료 또는 최신 재무결과를 "
+         "반영했는지 확인되지 않습니다. 다시 분석하려면 "
+        "'새로 분석하기'을 체크해 주세요. 기존 결과는 유지됩니다."
     )
-st.caption("검증된 동일 원본·동일 재무결과만 재사용합니다. 다시 분석할 때만 Gemini API가 호출됩니다.")
-force_analysis = st.checkbox("기존 결과 무시하고 다시 분석 (Gemini 토큰 사용 가능)", value=False)
+st.caption("분석 버튼을 다시 누르더라도 원본이 같으면 기존 결과를 재사용합니다.")
+force_analysis = st.checkbox("새로 분석하기 (AI 사용량 발생 가능)", value=False)
 can_run_c = bool(source_text.strip()) and source_matches_b
 if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
     if company_result and not cached_result_current and not force_analysis:
@@ -328,7 +327,7 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
             "'기존 결과 무시하고 다시 분석'을 선택해 새 결과를 작성해 주세요."
         )
     elif company_result and not force_analysis:
-        st.info("동일 문서·동일 재무결과로 확인된 C팀 분석 결과를 재사용했습니다. Gemini API를 호출하지 않았습니다.")
+        st.info("기존 분석 결과를 표시합니다. AI를 다시 호출하지 않았습니다.")
     else:
         try:
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
@@ -376,9 +375,9 @@ company_result = st.session_state.get("company_analysis_result", company_result)
 if company_result:
     if company_result.get("financial_only"):
         st.warning(company_result.get("financial_only_notice", "재무정보 기반 제한 분석으로 사업내용 평가 불가"))
-    st.caption(f"분석 방식: {company_result.get('analysis_mode', '확인 불가')}")
+    
     if company_result.get("analysis_mode") == "gemini":
-        st.success("생성형 AI 분석 결과입니다.")
+        st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
     else:
         st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
     if company_result.get("errors"):
@@ -388,82 +387,104 @@ if company_result:
     if company_result.get("test_data_notice"):
         st.info(company_result["test_data_notice"])
 
-    # C팀의 다섯 평가 기준은 문서에 근거한 판단 기준이며 자동 판정점수가 아닙니다.
-    with st.expander("C팀 기업분석 평가 기준 (5개 항목)"):
-        for spec in ASSESSMENT_CRITERIA.values():
-            st.write(f"**{spec['label']}** — {spec['focus']}")
-            st.caption(f"강점 판단: {spec['strength']} / 보완·검증: {spec['caution']}")
-        st.caption("이 기준은 평가 관점이지 기업의 실제 강점·약점이 확인되었다는 의미가 아닙니다.")
-
-    details = company_result.get("assessment_details", {})
-    if isinstance(details, dict) and details:
-        st.subheader("C팀 기준 기반 강점·보완요인")
-        for key, spec in ASSESSMENT_CRITERIA.items():
-            item = details.get(key)
-            if not isinstance(item, dict):
-                continue
-            st.write(f"**{spec['label']}**")
-            st.write(f"확인된 강점: {item.get('strength') or '자료에서 확인되지 않음'}")
-            caution = str(item.get("caution") or "").strip()
-            if is_rubric_caution_echo(key, caution):
-                st.write(
-                    "보완·검증 요인: 해당 기업에서 확인된 약점이 아니라 "
-                    "C팀 평가 기준에 포함된 일반 검증 예시입니다."
-                )
-                st.caption("검증 예시(미확인): " + caution)
-            else:
-                st.write(f"보완·검증 요인: {caution or '자료에서 확인되지 않음'}")
-            if item.get("evidence"):
-                st.caption("자료 근거: " + str(item["evidence"]))
-
-    business_analysis = company_result.get("business_analysis", {})
+    # Present one concise summary per criterion. Supporting assessment details
+    # and rubric definitions remain accessible without duplicating the overview.
+    business_analysis = company_result.get("business_analysis") or {}
+    details = company_result.get("assessment_details") or {}
     analysis_labels = {
-        "products_services": "제품 및 서비스",
+        "products_services": "제품·서비스",
         "business_model": "사업모델",
         "technology": "기술 경쟁력",
-        "market": "시장 및 경쟁환경",
-        "growth_prospects": "성장 가능성"
+        "market": "시장·경쟁환경",
+        "growth_prospects": "성장 가능성",
     }
-    for key, label in analysis_labels.items():
-        st.write(f"**{label}**")
-        st.write(business_analysis.get(key) or "분석 자료 없음")
+    st.markdown("#### 기업 핵심 분석")
+    st.caption("선택한 공시·문서에 기반한 AI 요약입니다. 최종 사실확인은 공시 원문을 확인해 주세요.")
+    if company_result.get("financial_only"):
+        st.info("재무자료만 있어 사업 관련 다섯 항목은 평가할 수 없습니다. 아래 위험 신호와 질문을 확인해 주세요.")
+    else:
+        for key, label in analysis_labels.items():
+            overview = str(business_analysis.get(key) or "").strip()
+            if not overview and isinstance(details, dict):
+                overview = str((details.get(key) or {}).get("strength") or "").strip()
+            st.markdown(f"**{label}**")
+            st.write(overview or "자료에서 확인되지 않음")
 
-    st.write("**사업 위험요인 (자료에 근거한 구조적 위험)**")
-    risks = company_result.get("risk_factors", [])
+    risks = company_result.get("risk_factors") or []
+    verifications = company_result.get("document_verifications") or []
+    st.markdown("#### 위험요인 및 확인할 사항")
     if risks:
         for item in risks:
             if isinstance(item, dict):
-                st.write(f"- {item.get('item', '위험요인')}: {item.get('reason', '')}")
-                if item.get("evidence"):
-                    st.caption(f"근거: {item['evidence']}")
-            else:
-                st.write(f"- {item}")
-    else:
-        st.write("확인된 위험요인이 없습니다. 자료가 충분하다는 의미는 아닙니다.")
-
-    verifications = company_result.get("document_verifications", [])
-    st.write("**자료 검증사항 (증빙 및 사실관계 확인 필요)**")
-    if verifications:
-        for item in verifications:
-            if isinstance(item, dict):
-                st.write(f"- {item.get('item') or '확인사항'}: {item.get('reason') or '원문 확인 필요'}")
-                if item.get("evidence"):
-                    st.caption("자료 근거: " + str(item["evidence"]))
+                title = item.get("item") or "위험요인"
+                reason = item.get("reason") or ""
+                st.write(f"• **{title}** — {reason}" if reason else f"• **{title}**")
             elif str(item).strip():
-                st.write("- " + str(item))
+                st.write("• " + str(item))
     else:
-        st.caption("별도로 분리된 자료 검증사항이 없습니다. 기존 저장 결과는 구분 필드가 없을 수 있습니다.")
+        st.caption("현재 분석에서 확인된 사업 위험 신호가 없습니다. 위험이 없다는 의미는 아닙니다.")
+    if verifications:
+        st.caption(f"증빙 또는 추가 사실확인이 필요한 사항 {len(verifications)}건은 아래 '상세 근거·요청자료'에서 확인할 수 있습니다.")
 
-    if company_result.get("additional_documents"):
-        st.write("**추가 요청자료**")
-        for item in company_result["additional_documents"]:
-            st.write(f"- {item}")
-    st.write("**현장실사 확인 질문**")
-    for item in company_result.get("field_inspection_questions", []):
-        if isinstance(item, dict):
-            st.write(f"- {item.get('question', '')}")
-        else:
-            st.write(f"- {item}")
+    questions = company_result.get("field_inspection_questions") or []
+    st.markdown("#### 현장실사 확인 질문")
+    if questions:
+        for i, item in enumerate(questions, 1):
+            if isinstance(item, dict):
+                question = str(item.get("question") or "").strip()
+            else:
+                question = str(item).strip()
+            for prefix in ("[AI 생성 질문]", "[재무 확인 질문]", "[규칙 기반 질문]", "[엑셀 원본 질문]"):
+                if question.startswith(prefix):
+                    question = question[len(prefix):].strip()
+            if question:
+                st.write(f"{i}. {question}")
+    else:
+        st.caption("생성된 질문이 없습니다. 추가 원문을 확인해 주세요.")
+
+    with st.expander("상세 근거·보완요인·추가 요청자료", expanded=False):
+        st.caption("아래 항목은 공시 내용에 대한 AI 해석과 확인 필요사항이며, 독립적인 검증 완료를 의미하지 않습니다.")
+        if isinstance(details, dict) and details:
+            st.markdown("**평가 항목별 근거**")
+            for key, label in analysis_labels.items():
+                item = details.get(key)
+                if not isinstance(item, dict):
+                    continue
+                st.markdown(f"**{label}**")
+                strength = str(item.get("strength") or "").strip()
+                if strength:
+                    st.write("근거 기반 강점: " + strength)
+                caution = str(item.get("caution") or "").strip()
+                if caution and not is_rubric_caution_echo(key, caution):
+                    st.write("보완·검증: " + caution)
+                elif caution:
+                    st.caption("일반 평가기준의 예시이며, 이 기업의 약점으로 확인된 사항은 아닙니다.")
+                if item.get("evidence"):
+                    st.caption("공시·문서 근거: " + str(item["evidence"]))
+        if risks:
+            st.markdown("**위험요인 근거**")
+            for item in risks:
+                if isinstance(item, dict) and item.get("evidence"):
+                    st.write(f"• {item.get('item', '위험요인')}: {item['evidence']}")
+        if verifications:
+            st.markdown("**자료 검증사항**")
+            for item in verifications:
+                if isinstance(item, dict):
+                    st.write(f"• **{item.get('item') or '확인사항'}** — {item.get('reason') or '원문 확인 필요'}")
+                    if item.get("evidence"):
+                        st.caption("근거: " + str(item["evidence"]))
+                elif str(item).strip():
+                    st.write("• " + str(item))
+        documents_needed = company_result.get("additional_documents") or []
+        if documents_needed:
+            st.markdown("**추가 요청자료**")
+            for item in documents_needed:
+                if str(item).strip():
+                    st.write("• " + str(item))
+        st.markdown("**평가 기준 안내**")
+        for spec in ASSESSMENT_CRITERIA.values():
+            st.caption(f"{spec['label']}: {spec['focus']}")
+        st.caption("평가 기준은 기업의 확정된 강점·약점이 아닙니다.")
 
     if st.button("기업분석 결과 Supabase에 저장", disabled=is_guest):
         if not company_id:
