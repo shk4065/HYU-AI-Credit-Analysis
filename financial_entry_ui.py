@@ -1,7 +1,7 @@
 """PDF-autofilled, reviewer-confirmed financial input for B team's analyzer.
 
 Autofill only prepares a provisional draft. It never writes to Supabase,
-and never calculates ratios until the user checks the source and submits.
+and calculates ratios only after the user explicitly submits the form.
 """
 from datetime import date
 import hashlib
@@ -10,7 +10,7 @@ import re
 
 import streamlit as st
 
-FINANCIAL_UI_VERSION = "2026-11-30-dart-readable-won-v6"
+FINANCIAL_UI_VERSION = "2026-12-01-mobile-finance-v7"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
@@ -88,7 +88,6 @@ def _reload_pdf_into_fields(scope, draft):
         values = draft.get("values", {}).get(field, {})
         st.session_state[f"b_fin_{scope}_prev_{field}"] = format_input_number(values.get("previous", ""))
         st.session_state[f"b_fin_{scope}_curr_{field}"] = format_input_number(values.get("current", ""))
-    st.session_state[f"b_fin_{scope}_confirmed"] = False
 
 
 def render_financial_entry(company_id, company_name):
@@ -139,7 +138,7 @@ def render_financial_entry(company_id, company_name):
             for widget_key in list(st.session_state):
                 if widget_key.startswith((f"b_fin_{scope}_prev_", f"b_fin_{scope}_curr_")):
                     st.session_state.pop(widget_key, None)
-            for suffix in ("previous_year", "current_year", "unit", "confirmed"):
+            for suffix in ("previous_year", "current_year", "unit"):
                 st.session_state.pop(f"b_fin_{scope}_{suffix}", None)
         st.session_state[last_key] = source_file
     draft = _cached_pdf_draft(company_id, source_file) if source_file else None
@@ -349,16 +348,11 @@ def render_financial_entry(company_id, company_name):
                         )
                         if show_amount_hints and str(current_values[field]).strip():
                             st.caption("금액 규모: " + compact_amount(current_values[field], unit))
-                reviewed = st.checkbox(
-                    "원본 재무제표의 연도, 연결/별도 기준, 단위 및 입력 수치를 확인했습니다.",
-                    key=f"b_fin_{scope}_confirmed",
+                submitted = st.form_submit_button(
+                    "재무비율 계산하기 →", type="primary", use_container_width=True,
                 )
-                submitted = st.form_submit_button("재무비율 계산하기", use_container_width=True)
 
         if submitted:
-            if not reviewed:
-                st.warning("원본 자료와 수치를 대조한 후 확인 항목에 체크해 주세요.")
-                return
             try:
                 payload = build_financial_payload(
                     company_id=company_id, company_name=company_name,
@@ -373,9 +367,9 @@ def render_financial_entry(company_id, company_name):
 
             st.session_state["financial_data"] = payload
             st.session_state["financial_analysis_result"] = result
-            # A completed B calculation is not automatically a confirmed DART
-            # source. Mark review only when the user checked the form AND all
-            # submitted numerical values match the exact imported DART draft.
+            # A completed B calculation is not independent verification of the
+            # original filing. Track exact DART import/input matches for
+            # provenance; public-facing UI must not claim manual verification.
             st.session_state.pop(f"dart_confirmed_{scope}", None)
             applied = st.session_state.get(f"dart_applied_{scope}") or {}
             applied_draft = applied.get("draft")
