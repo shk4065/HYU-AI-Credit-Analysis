@@ -135,9 +135,12 @@ def parse_annual_employee(data, corp_code, fiscal_year):
     # Keep the most recent staff reporting date within this annual year.
     latest = max(row["date"] for row in employees)
     employees = [row for row in employees if row["date"] == latest]
+    # Some reports leave the gender field blank on an overall total row.
+    # The sector must explicitly say total; blank gender alone is not enough.
     grand_totals = [
         row["count"] for row in employees
-        if _is_total(row["sector"]) and _is_total(row["sex"])
+        if _is_total(row["sector"])
+        and (_is_total(row["sex"]) or row["sex"] in ("", "-", "—"))
     ]
     if grand_totals:
         count = _consistent_total(grand_totals)
