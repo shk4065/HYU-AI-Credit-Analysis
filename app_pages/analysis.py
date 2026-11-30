@@ -401,6 +401,7 @@ if (not company_result or force_analysis) and st.button(
 
 
 with st.expander("다시 분석·AI 설정", expanded=False):
+    st.caption("AI 응답 형식이 깨진 경우에만 최대 1회 추가 요청할 수 있습니다. 사용량이 늘어날 수 있습니다.")
     force_analysis = (
         st.checkbox(
             "기존 결과 다시 분석하기 (AI 사용량 발생)",
