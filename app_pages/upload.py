@@ -11,12 +11,35 @@ from difflib import SequenceMatcher
 from supabase_client import get_supabase_client
 from analysis_modules.employee_latest import choose_latest_employee
 
-st.title("① 기업자료 업로드")
+st.title("① 기업자료 준비")
 if st.session_state.get("access_mode") == "guest":
-    from dart_entry_ui import render_guest_dart_start
-    render_guest_dart_start()
-    st.divider()
-st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
+    # Keep the two independent guest entry paths separated. DART does not
+    # require PDF upload, business-profile parsing, or any Supabase calls.
+    guest_upload_method = st.radio(
+        "어떤 자료로 시작하시겠습니까?",
+        ["DART 공시로 시작 (PDF 불필요)", "PDF 파일로 시작"],
+        horizontal=True,
+        key="guest_upload_method",
+        help="공시를 선택하면 PDF 업로드 및 수동 기업정보 입력은 숨겨집니다.",
+    )
+    if guest_upload_method == "DART 공시로 시작 (PDF 불필요)":
+        st.caption("기업을 검색해 선택하세요. PDF 업로드 없이 재무·기업분석을 진행할 수 있습니다.")
+        from dart_entry_ui import render_guest_dart_start
+        render_guest_dart_start()
+        selected_guest = st.session_state.get("company_data") or {}
+        selected_scope = st.session_state.get("company_id")
+        if (str(selected_scope or "").startswith("guest-")
+                and str(selected_guest.get("company_id") or "") == str(selected_scope)):
+            picked_name = (selected_guest.get("company_info") or {}).get("company_name")
+            if picked_name:
+                st.success(f"선택한 기업: {picked_name}")
+                st.page_link("app_pages/analysis.py", label="분석 결과로 이동", icon="📊")
+        # Stop only this screen render. Switching to the PDF option still
+        # exposes the entire original uploader on the next Streamlit rerun.
+        st.stop()
+    st.caption("사업계획서·IR·재무제표 PDF를 업로드하거나 기업정보를 직접 입력할 수 있습니다.")
+else:
+    st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
 if st.session_state.get("access_mode") == "signed_in":
     st.caption("이미 저장한 기업의 직원 수·업종 등만 고치려면 '저장된 기업 조회 → 기업 기본정보 수정'을 이용하세요. PDF 재업로드는 필요하지 않습니다.")
 
