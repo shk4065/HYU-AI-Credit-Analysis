@@ -116,7 +116,7 @@ st.divider()
 # B팀 PDF 추출 기능: 금액 후보를 확인용으로만 표시합니다.
 # 연결/별도 기준, 기간, 단위가 확정되지 않은 값은 비율 계산에 사용하지 않습니다.
 if uploaded_files:
-    with st.expander("B팀 재무제표 금액 후보 확인 (자동 확정 아님)"):
+    with st.expander("PDF 재무정보 자동 추출 (선택)"):
         st.caption("금액 후보는 원문 확인을 돕는 참고자료입니다. 같은 항목이 주석/표에 반복될 수 있으며, "
                    "연도별 숫자와 금액 단위를 자동 확정하지 않습니다.")
         fingerprint = hashlib.sha256()
@@ -724,8 +724,7 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
             st.session_state["company_id"] = company_id
 
             st.success(company_save_message)
-            st.write("기업 고유 ID:", company_id)
-            st.write("저장 또는 갱신된 문서 수:", len(saved_documents))
+            st.caption(f"저장·갱신된 문서: {len(saved_documents)}개")
 
             if not registration_number:
                 st.info(
@@ -734,11 +733,8 @@ if st.button("체험 분석 준비 (저장 안 함)" if is_guest else "기업정
                     "사업자등록번호 입력을 권장합니다."
                 )
 
-            with st.expander("C 담당자 전달 데이터"):
-                st.json(company_data)
-
-            with st.expander("B 담당자 전달 데이터"):
-                st.json(financial_data)
+            # Team-internal payload inspection is not shown to end users.
+            # Data remains available in session_state for downstream analysis.
 
         except Exception as e:
             st.error("Supabase 저장 중 오류가 발생했습니다.")
