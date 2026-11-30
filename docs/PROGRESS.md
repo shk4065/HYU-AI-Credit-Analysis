@@ -682,3 +682,13 @@
 - 기존 세션: 분석 결과 화면 최초 진입 시 동기업의 세션 자료를 한 번 보충하고 '기업 기본정보 보기'에서 재조회 가능. 별도 로그인 계정 데이터나 Supabase 저장값에는 일체 손대지 않음.
 - 테스트: tests/test_dart_company_profile.py에 회사명/설립일/산업분류/직원 집계·법인/회계연도/오류·기존 입력 보존 테스트 추가, CI 통과. 실제 제주반도체 운영 응답은 사용자 실화면 검증 필요.
 - 공식 API: https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019002 ; https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS002&apiId=2019011
+
+
+### 2026-11-30 — Gemini JSONDecodeError 실패 복구 및 출력 검증 보완
+
+- **실사용 오류 제보:** 사용자 화면에서 'AI 분석이 완료되지 않았습니다', 'Gemini 호출 실패(JSONDecodeError, HTTP 확인 불가, 모델 gemini-3.5-flash...)'가 출력됨. 이전 코드는 API 응답 디코딩과 생성형 AI JSON 본문 파싱 실패를 하나의 일반 예외로 묶어 'HTTP 확인 불가'라고만 표시함.
+- **원인 후보 구분:** JSONDecodeError는 SDK가 서버 응답을 JSON으로 디코딩하지 못했거나, 생성된 기업분석 텍스트가 잘렸거나 불완전한 JSON일 때 발생할 수 있음. 해당 오류만으로 모델이 없거나 특정 HTTP 오류라고 단정할 수 없으며 인증키가 없어 실제 오류 응답 본문·HTTP 상태는 확인하지 못함.
+- **코드:** analysis_modules/company_analysis.py에 단계별 GeminiResponseFormatError(server_json, invalid_json, truncated, empty, missing_fields, blocked 등)를 도입. 원본 입력을 잘라내지 않고 JSON 형식 오류에서만 최대 1회 재시도, 재시도에서는 출력 간결화 지시. max_tokens 8192 → 12288, 기존 Google Gemini/OpenAI 호환 API 이용 유지. 4xx/429 등 다른 오류는 자동 재시도하지 않음.
+- **정확성·보안:** 정상 JSON 객체이며 기업분석 핵심 필드가 있어야 성공 판정. 실패 시 규칙 기반 결과를 성공으로 오인하지 않으며, API 키/사업보고서 원문/서버 원시 응답을 사용자 오류 문구에 노출하지 않음. 한 번의 사용자 버튼 클릭으로 응답 형식 재시도가 최대 한 번 발생할 수 있으므로 API 사용량이 늘어날 수 있음. 기존 저장 결과와 Supabase 데이터는 변경하지 않음.
+- **설정 오류 예방:** GEMINI_MODEL에 실수로 '=' 등 모델명에 사용할 수 없는 문자가 포함된 경우 API 호출 전 오류 안내. HTTP 404/429/401·403/5xx/미확인 응답에 따른 조치 안내 구분.
+- **검증:** tests/test_gemini_json_recovery.py를 신규 추가해 정상 응답, SDK JSONDecodeError, AI 텍스트 JSON 실패, 출력 한도, 거부 응답, 중복 재시도 차단, 429 비재시도, 모델 설정 오타와 입력 비노출 검증. GitHub Actions 자동 검사 통과. 배포된 실제 Gemini API의 재시도 성공 여부는 사용자 재실행으로 확인 필요.
