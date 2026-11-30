@@ -54,8 +54,14 @@ def render_dart_import(scope, company_name, reload_fields):
                              key=f"dart_match_{scope}")
         selected = matches[choices.index(label)]
         if _name(selected["corp_name"]) != _name(company_name):
+            st.session_state.pop(f"dart_verified_corp_{scope}", None)
             st.warning("현재 선택된 기업명과 DART 법인명이 다릅니다. 다른 기업 재무정보가 섞이지 않도록 불러오기를 차단했습니다.")
             return
+        # A verified same-company code is the only identity accepted for C's
+        # DART original document download. Never infer from a similar name.
+        st.session_state[f"dart_verified_corp_{scope}"] = {
+            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+        }
         year = st.selectbox("사업보고서 회계연도", list(range(date.today().year - 1, 2014, -1)),
                             key=f"dart_year_{scope}")
         basis = st.radio("재무제표 기준", ["연결(CFS)", "별도(OFS)"], horizontal=True,
@@ -147,6 +153,9 @@ def render_guest_dart_start():
                 "currency": "KRW", "unit": "원", "financials": [],
             }
             st.session_state[f"dart_matches_{new_scope}"] = [selected]
+            st.session_state[f"dart_verified_corp_{new_scope}"] = {
+                "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+            }
             st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
             st.success("비로그인 기업 체험이 준비되었습니다. 왼쪽에서 '기업분석 결과' → "
                        "'B 재무비율 계산' → 'Open DART 공시 재무정보 불러오기'를 열어 주세요.")
