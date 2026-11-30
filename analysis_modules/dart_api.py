@@ -16,8 +16,8 @@ BASE = "https://opendart.fss.or.kr/api/"
 MAX_BYTES = 25_000_000  # compressed HTTP download limit
 MAX_XML_BYTES = 250_000_000  # separate decompressed corpCode XML limit
 FIELDS = {
-    "revenue": ({"ifrs-full_Revenue", "ifrs_Revenue"}, {"매출액", "매출", "영업수익"}),
-    "operating_profit": ({"dart_OperatingIncomeLoss"}, {"영업이익(손실)", "영업이익", "영업손익"}),
+    "revenue": ({"ifrs-full_Revenue", "ifrs_Revenue", "ifrs-full_RevenueFromContractsWithCustomers", "ifrs_RevenueFromContractsWithCustomers"}, {"매출액", "매출", "영업수익", "수익(매출액)"}),
+    "operating_profit": ({"dart_OperatingIncomeLoss", "ifrs-full_ProfitLossFromOperatingActivities"}, {"영업이익(손실)", "영업이익", "영업손익", "영업손실"}),
     "total_liabilities": ({"ifrs-full_Liabilities", "ifrs_Liabilities"}, {"부채총계"}),
     "total_equity": ({"ifrs-full_Equity", "ifrs_Equity"}, {"자본총계"}),
     "current_assets": ({"ifrs-full_CurrentAssets", "ifrs_CurrentAssets"}, {"유동자산"}),
@@ -117,19 +117,40 @@ def _amount(value):
 
 
 def _account_key(row):
-    if row.get("sj_div") not in ("BS", "IS", "CIS"):
+    """Match strictly by financial-statement section and standard IDs/names.
+
+    Some issuers use different XBRL IDs for the same displayed major
+    account; exact Korean labels are accepted as a conservative fallback.
+    """
+    section = row.get("sj_div")
+    if section not in ("BS", "IS", "CIS"):
         return None
     ident = str(row.get("account_id", "")).strip()
-    name = re.sub(r"\s+", "", str(row.get("account_nm", "")))
-    for field, ids, names in (
-        (field, ids, {re.sub(r"\s+", "", name) for name in names})
-        for field, (ids, names) in FIELDS.items()
-    ):
-        # Use standardized account IDs first. Do not accept a modified custom
-        # label merely because it contains a known substring.
-        if ident in ids or (ident.startswith("-표준계정코드") and name in names):
+    name = re.sub(r"\\s+", "", str(row.get("account_nm", "")))
+    expected = ("total_liabilities", "total_equity", "current_assets", "current_liabilities") if section == "BS" else ("revenue", "operating_profit")
+    for field in expected:
+        ids, names = FIELDS[field]
+        if ident in ids or name in {re.sub(r"\\s+", "", item) for item in names}:
             return field
     return None
+
+
+def _diagnose_rows(rows, basis, corp_code):
+    """Aggregate safe diagnostic counts; never reveal values or credentials."""
+    same_company = [r for r in rows if str(r.get("corp_code", "")) == str(corp_code)]
+    same_basis = [r for r in same_company if r.get("fs_div") == basis]
+    return {
+        "received_rows": len(rows),
+        "company_rows": len(same_company),
+        "basis_rows": len(same_basis),
+        "recognized_accounts": sum(bool(_account_key(r)) for r in same_basis),
+        "amount_pairs": sum(
+            bool(_account_key(r)) and _amount(r.get("frmtrm_amount")) is not None
+            and _amount(r.get("thstrm_amount")) is not None
+            for r in same_basis
+        ),
+        "available_bases": sorted({str(r.get("fs_div")) for r in same_company if r.get("fs_div") in ("CFS", "OFS")}),
+    }
 
 
 def make_draft(payload, year, basis, expected_corp_code):
@@ -137,10 +158,12 @@ def make_draft(payload, year, basis, expected_corp_code):
         raise DartError("공시 재무정보를 불러오지 못했습니다.")
     if basis not in ("CFS", "OFS"):
         raise DartError("연결/별도 기준을 선택해 주세요.")
+    rows = payload.get("list") or []
+    diagnostic = _diagnose_rows(rows, basis, expected_corp_code)
     values = {}
     sources = {}
     ambiguous = set()
-    for row in payload.get("list", []):
+    for row in rows:
         if row.get("corp_code") != expected_corp_code or row.get("fs_div") != basis:
             continue
         field = _account_key(row)
@@ -158,7 +181,18 @@ def make_draft(payload, year, basis, expected_corp_code):
         values.pop(field, None)
         sources.pop(field, None)
     if not values:
-        raise DartError("선택한 기업·연도·재무제표 기준에서 확인 가능한 금액이 없습니다.")
+        if not rows:
+            reason = "DART가 금액 행을 제공하지 않았습니다. 다른 회계연도를 선택해 주세요."
+        elif not diagnostic["company_rows"]:
+            reason = "DART 공시 응답의 기업번호가 선택한 기업과 일치하지 않습니다. 법인을 다시 선택해 주세요."
+        elif not diagnostic["basis_rows"]:
+            other = "별도(OFS)" if basis == "CFS" else "연결(CFS)"
+            reason = f"선택한 재무제표 기준의 행이 없습니다. {other} 기준으로 다시 조회해 주세요."
+        elif not diagnostic["recognized_accounts"]:
+            reason = "해당 재무제표의 계정명이 현재 자동 인식 기준과 일치하지 않습니다. 다른 회계연도를 확인해 주세요."
+        else:
+            reason = "대상 계정의 전기·당기 금액이 없거나 동일 계정에 상충하는 수치가 있습니다. 다른 회계연도·기준을 시도해 주세요."
+        raise DartError(reason)
     return {
         "previous_year": int(year) - 1,
         "current_year": int(year),
@@ -170,6 +204,7 @@ def make_draft(payload, year, basis, expected_corp_code):
         "origin": "opendart",
         "corp_code": expected_corp_code,
         "report_code": "11011",
+        "diagnostic": diagnostic,
     }
 
 
