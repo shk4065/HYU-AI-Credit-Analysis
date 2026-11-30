@@ -97,6 +97,7 @@ def render_logout():
                 client.auth.sign_out()
         finally:
             _clear_auth_state()
+            st.session_state["auth_view"] = "선택"
             st.rerun()
 
 
