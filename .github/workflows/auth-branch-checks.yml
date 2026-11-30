@@ -55,6 +55,8 @@ jobs:
           PY
       - name: Ensure concise two-step C analysis flow and source fidelity
         run: python -m unittest discover -s tests -p 'test_c_simple_flow.py' -v
+      - name: Check responsive phone layout and exact financial amount cards
+        run: python -m unittest discover -s tests -p 'test_mobile_responsive.py' -v
       - name: Ensure public UI hides team roles and favors concise business summaries
         run: python -m unittest discover -s tests -p 'test_public_ui_clarity.py' -v
       - name: Verify DART overview and annual staff count are source- and year-qualified
