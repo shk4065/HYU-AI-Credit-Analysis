@@ -166,21 +166,40 @@ def render_guest_dart_start():
         selected = matches[choices.index(selected_label)]
         st.caption("기존 체험 세션을 다른 기업으로 바꾸면 이전 미저장 분석 결과가 초기화됩니다.")
         if st.button("이 기업으로 비로그인 체험 시작", key="guest_dart_prepare"):
+            from analysis_modules.dart_company_profile import (
+                fetch_company_basics, merge_missing_company_fields,
+            )
+            profile_year = date.today().year - 1
+            with st.spinner("DART에서 기업 기본정보를 확인하는 중..."):
+                try:
+                    official_profile = fetch_company_basics(
+                        api_key, selected["corp_code"], selected["corp_name"], profile_year,
+                    )
+                except (DartError, ValueError):
+                    # An unavailable profile never prevents starting a
+                    # document-free guest analysis; no guessed data is used.
+                    official_profile = {}
             new_scope = "guest-" + str(uuid4())
             for session_key in ("financial_analysis_result", "company_analysis_result",
                                 "inspection_results", "report_draft", "company_analysis",
                                 "inspection_data"):
                 st.session_state.pop(session_key, None)
             st.session_state["company_id"] = new_scope
+            # The DART directory only provides a company name/code.
+            # Profile and staff APIs supply independent, source-qualified
+            # company basics. Missing values are not filled by the LLM.
+            base_info = {
+                "company_name": selected["corp_name"], "business_registration_number": None,
+                "industry": "", "industry_code": None, "industry_name": None,
+                "establishment_date": "", "employee_count": "",
+            }
+            company_info = merge_missing_company_fields(base_info, official_profile)
             st.session_state["company_data"] = {
                 "company_id": new_scope,
-                "company_info": {
-                    "company_name": selected["corp_name"], "business_registration_number": None,
-                    "industry": "", "industry_code": None, "industry_name": None,
-                    "establishment_date": "", "employee_count": "",
-                },
+                "company_info": company_info,
                 "documents": [], "financial_analysis": None,
             }
+            st.session_state[f"dart_basics_fetched_{new_scope}"] = True
             st.session_state["financial_data"] = {
                 "company_id": new_scope, "company_name": selected["corp_name"],
                 "currency": "KRW", "unit": "원", "financials": [],
@@ -190,5 +209,14 @@ def render_guest_dart_start():
                 "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
             }
             st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
-            st.success("체험을 시작할 수 있습니다. 왼쪽 ‘분석 결과’에서 재무정보를 조회해 주세요.")
+            st.success("기업을 선택했습니다. 왼쪽 '분석 결과'에서 확인해 주세요.")
+            if company_info.get("establishment_date") or company_info.get("industry"):
+                st.caption("DART 기업개황의 업종·설립일을 함께 가져왔습니다.")
+            if company_info.get("employee_count"):
+                st.caption(
+                    f"직원 수: {company_info['employee_count']}명 "
+                    f"({company_info.get('employee_count_reference_date') or profile_year} 기준)"
+                )
+            else:
+                st.caption(f"직원 수는 {profile_year}년 사업보고서에서 확인되지 않아 비워두었습니다.")
             st.info("데이터는 브라우저 세션에서만 유지되며 Supabase에는 저장하지 않았습니다.")
