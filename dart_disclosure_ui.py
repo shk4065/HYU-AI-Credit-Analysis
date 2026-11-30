@@ -66,7 +66,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     chosen = st.selectbox(
         "분석 자료",
         options, index=0,
-        key=f"c_dart_source_mode_{scope}",
+        key=f"c_dart_source_choice_v2_{scope}",
         help="기본은 DART 사업보고서입니다. 원문이 없으면 PDF 또는 재무정보만을 선택할 수 있습니다.",
     )
     if chosen == "업로드 PDF":
@@ -101,7 +101,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     choice = st.selectbox(
         "사업보고서",
         labels, index=preferred,
-        key=f"c_dart_annual_filing_{scope}",
+        key=f"c_dart_annual_filing_v2_{scope}",
     )
     picked = filings[labels.index(choice)]
     mismatched_year = expected_year is not None and picked["year"] != expected_year
