@@ -91,3 +91,63 @@ def render_dart_import(scope, company_name, reload_fields):
             st.warning("기존 입력칸을 DART 후보로 교체했습니다. 원본 확인 체크 후 B 재무분석을 다시 실행해야 합니다. "
                        "기존 저장 결과는 자동 변경되지 않습니다.")
             st.rerun()
+
+
+def render_guest_dart_start():
+    """Prepare an ephemeral company without PDF and without Supabase access."""
+    from uuid import uuid4
+
+    with st.expander("🏦 DART 공시 기업으로 바로 체험하기 (PDF 없이 시작)", expanded=True):
+        st.caption("비로그인 체험 전용입니다. DART 공시 기업을 검색하면 분석에 사용할 기업을 "
+                   "브라우저 세션에만 준비합니다. 재무정보 조회·원문 확인은 다음 화면에서 진행합니다.")
+        try:
+            api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
+        except Exception:
+            api_key = ""
+        if not api_key:
+            st.info("현재 DART API가 준비되지 않았습니다. PDF 직접 업로드 방식은 이용할 수 있습니다.")
+            return
+        query = st.text_input("체험할 공시 기업명", placeholder="예: 루닛, 제이브이엠",
+                              key="guest_dart_company_query")
+        if st.button("DART 기업 찾기", key="guest_dart_search_button"):
+            try:
+                matches = search_corporations(_directory(api_key), query)
+                st.session_state["guest_dart_matches"] = matches
+                if not matches:
+                    st.info("검색 결과가 없습니다. 검색어를 바꾸거나 PDF 업로드를 이용해 주세요.")
+            except DartError as error:
+                st.session_state.pop("guest_dart_matches", None)
+                st.warning(str(error))
+        matches = st.session_state.get("guest_dart_matches") or []
+        if not matches:
+            return
+        choices = [f"{item['corp_name']} · {item['corp_code']} ({item['stock_code'] or '비상장'})"
+                   for item in matches]
+        selected_label = st.selectbox("공시 법인 선택", choices, key="guest_dart_chosen_corp")
+        selected = matches[choices.index(selected_label)]
+        st.caption("기존 체험 세션을 다른 기업으로 바꾸면 이전 미저장 분석 결과가 초기화됩니다.")
+        if st.button("이 기업으로 비로그인 체험 시작", key="guest_dart_prepare"):
+            new_scope = "guest-" + str(uuid4())
+            for session_key in ("financial_analysis_result", "company_analysis_result",
+                                "inspection_results", "report_draft", "company_analysis",
+                                "inspection_data"):
+                st.session_state.pop(session_key, None)
+            st.session_state["company_id"] = new_scope
+            st.session_state["company_data"] = {
+                "company_id": new_scope,
+                "company_info": {
+                    "company_name": selected["corp_name"], "business_registration_number": None,
+                    "industry": "", "industry_code": None, "industry_name": None,
+                    "establishment_date": "", "employee_count": "",
+                },
+                "documents": [], "financial_analysis": None,
+            }
+            st.session_state["financial_data"] = {
+                "company_id": new_scope, "company_name": selected["corp_name"],
+                "currency": "KRW", "unit": "원", "financials": [],
+            }
+            st.session_state[f"dart_matches_{new_scope}"] = [selected]
+            st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
+            st.success("비로그인 기업 체험이 준비되었습니다. 왼쪽에서 '기업분석 결과' → "
+                       "'B 재무비율 계산' → 'Open DART 공시 재무정보 불러오기'를 열어 주세요.")
+            st.info("데이터는 브라우저 세션에서만 유지되며 Supabase에는 저장하지 않았습니다.")
