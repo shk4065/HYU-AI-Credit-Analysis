@@ -1,0 +1,102 @@
+"""Offline verification of DART-original-first C source import."""
+import io
+import unittest
+import zipfile
+from datetime import date
+from unittest.mock import patch
+
+from analysis_modules.dart_api import DartError
+from analysis_modules.dart_disclosure import (
+    annual_filings, download_business_source, extract_business_section,
+)
+
+
+CORP = "01234567"
+RECEIPT = "20260331001234"
+
+
+def zip_content(text, name="2025_annual.xml"):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, text.encode("utf-8"))
+    return buf.getvalue()
+
+
+class DisclosureTests(unittest.TestCase):
+    def setUp(self):
+        self.section = "II. 사업의 내용"
+        self.body = (
+            "가. 사업 개요. 당사는 공개 자료에서 기술 및 제품과 "
+            "판매경로, 시장 경쟁 상황을 설명하는 사업내용을 제공합니다. "
+        ) * 35
+        self.report = (
+            "<DOCUMENT><BODY>"
+            "<TITLE>목차</TITLE><P>II. 사업의 내용</P><P>III. 재무에 관한 사항</P>"
+            f"<TITLE>{self.section}</TITLE><P>{self.body}</P>"
+            "<TITLE>III. 재무에 관한 사항</TITLE><P>재무제표 본문</P>"
+            "</BODY></DOCUMENT>"
+        )
+
+    def test_annual_filings_choose_latest_amendment_with_year_and_corp(self):
+        payload = {"status": "000", "list": [
+            {"corp_code": CORP, "rcept_no": "20260330000001",
+             "rcept_dt": "20260330", "report_nm": "사업보고서(2025.12)", "rm": ""},
+            {"corp_code": CORP, "rcept_no": RECEIPT,
+             "rcept_dt": "20260331", "report_nm": "[기재정정]사업보고서 (2025.12)", "rm": ""},
+            {"corp_code": CORP, "rcept_no": "20260202000321",
+             "rcept_dt": "20260202", "report_nm": "분기보고서(2025.09)", "rm": ""},
+            {"corp_code": "99999999", "rcept_no": "20260331000321",
+             "rcept_dt": "20260331", "report_nm": "사업보고서(2025.12)", "rm": ""},
+        ]}
+        with patch("analysis_modules.dart_disclosure._json", return_value=payload) as mock:
+            filings = annual_filings("dummy", CORP, today=date(2026, 11, 30))
+        self.assertEqual(len(filings), 2)
+        self.assertEqual(filings[0]["rcept_no"], RECEIPT)
+        self.assertEqual(filings[0]["year"], 2025)
+        self.assertEqual(filings[0]["corp_code"], CORP)
+        self.assertTrue(filings[0]["url"].endswith(RECEIPT))
+        self.assertEqual(mock.call_args.args[:2], ("list.json", "dummy"))
+        self.assertEqual(mock.call_args.kwargs["pblntf_detail_ty"], "A001")
+
+    def test_zip_business_section_skips_toc_and_financial_content(self):
+        text = extract_business_section(zip_content(self.report))
+        self.assertIn("사업 개요", text)
+        self.assertNotIn("재무제표 본문", text)
+        self.assertGreater(len(text), 1000)
+
+    def test_download_checks_corp_and_year_before_network(self):
+        filing = {
+            "corp_code": CORP, "rcept_no": RECEIPT,
+            "year": 2025, "report_nm": "사업보고서(2025.12)",
+        }
+        with patch("analysis_modules.dart_disclosure._get", return_value=zip_content(self.report)) as request:
+            with self.assertRaisesRegex(DartError, "기업번호"):
+                download_business_source("dummy", "87654321", filing)
+            with self.assertRaisesRegex(DartError, "연도"):
+                download_business_source("dummy", CORP, filing, expected_year=2024)
+            request.assert_not_called()
+            source = download_business_source("dummy", CORP, filing, expected_year=2025)
+        self.assertEqual(source["corp_code"], CORP)
+        self.assertEqual(source["rcept_no"], RECEIPT)
+        self.assertIn("공시", source["source_text"])
+        self.assertIn("사업 개요", source["source_text"])
+
+    def test_missing_business_section_does_not_become_invented_context(self):
+        bogus = zip_content("<DOCUMENT><BODY>목차만 있습니다.</BODY></DOCUMENT>")
+        with self.assertRaisesRegex(DartError, "사업내용"):
+            extract_business_section(bogus)
+
+    def test_dart_error_xml_and_invalid_zip(self):
+        with self.assertRaisesRegex(DartError, "파일이 존재하지"):
+            extract_business_section(b"<result><status>014</status></result>")
+        with self.assertRaisesRegex(DartError, "ZIP 파일"):
+            extract_business_section(b"not a ZIP")
+
+    def test_archive_size_limit(self):
+        with patch("analysis_modules.dart_disclosure.MAX_ARCHIVE_BYTES", 40):
+            with self.assertRaisesRegex(DartError, "허용 범위"):
+                extract_business_section(zip_content(self.report))
+
+
+if __name__ == "__main__":
+    unittest.main()
