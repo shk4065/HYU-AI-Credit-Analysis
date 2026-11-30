@@ -20,10 +20,10 @@ MAX_EXTRACTED_CHARS = 65000
 RECEIPT = re.compile(r"^\d{14}$")
 CORP = re.compile(r"^\d{8}$")
 HEADING_BUSINESS = re.compile(
-    r"(?:^|\n)\s*(?:II|Ⅱ|2)\s*[.．]?\s*사업의\s*내용(?:\s|$)", re.I
+    r"(?:^|\n)[ \t]*(?:II|Ⅱ|2)[ \t]*[.．]?[ \t]*사업의[ \t]*내용(?=[ \t\r\n]|$)", re.I
 )
 HEADING_FINANCE = re.compile(
-    r"(?:^|\n)\s*(?:III|Ⅲ|3)\s*[.．]?\s*재무에\s*관한\s*사항(?:\s|$)", re.I
+    r"(?:^|\n)[ \t]*(?:III|Ⅲ|3)[ \t]*[.．]?[ \t]*재무에[ \t]*관한[ \t]*사항(?=[ \t\r\n]|$)", re.I
 )
 
 
