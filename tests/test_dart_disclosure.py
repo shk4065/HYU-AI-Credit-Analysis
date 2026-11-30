@@ -62,6 +62,7 @@ class DisclosureTests(unittest.TestCase):
         text = extract_business_section(zip_content(self.report))
         self.assertIn("사업 개요", text)
         self.assertNotIn("재무제표 본문", text)
+        self.assertNotIn("III. 재무에 관한 사항", text)
         self.assertGreater(len(text), 1000)
 
     def test_download_checks_corp_and_year_before_network(self):
@@ -78,7 +79,7 @@ class DisclosureTests(unittest.TestCase):
             source = download_business_source("dummy", CORP, filing, expected_year=2025)
         self.assertEqual(source["corp_code"], CORP)
         self.assertEqual(source["rcept_no"], RECEIPT)
-        self.assertIn("공시", source["source_text"])
+        self.assertIn("DART 사업보고서", source["source_text"])
         self.assertIn("사업 개요", source["source_text"])
 
     def test_missing_business_section_does_not_become_invented_context(self):
