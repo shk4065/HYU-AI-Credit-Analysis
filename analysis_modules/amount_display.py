@@ -19,8 +19,8 @@ def _number(raw):
         return None
     if text.startswith("(") and text.endswith(")"):
         text = "-" + text[1:-1]
-    text = re.sub(r"[,\\s]", "", text)
-    if not re.fullmatch(r"-?(?:\\d+)(?:\\.\\d+)?", text):
+    text = re.sub(r"[,\s]", "", text)
+    if not re.fullmatch(r"-?(?:\d+)(?:\.\d+)?", text):
         return None
     try:
         number = Decimal(text)
