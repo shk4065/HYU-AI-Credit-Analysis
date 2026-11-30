@@ -249,23 +249,6 @@ if financial_result:
 else:
     st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
 
-# Keep the completed finance results visible before exposing the next
-# analysis execution. In particular, avoid sending mobile users directly
-# from an input form to another large "실행" button.
-if financial_result and company_id:
-    next_key = f"show_company_analysis_{company_id}"
-    if not st.session_state.get(next_key, False):
-        st.info("위 재무비율과 위험요인, 추가 확인사항을 확인하신 후 다음 분석을 진행해 주세요.")
-        if st.button(
-            "재무분석 결과 확인 후 → AI 기업분석 진행",
-            key=f"continue_to_company_analysis_{company_id}",
-            type="primary",
-            use_container_width=True,
-        ):
-            st.session_state[next_key] = True
-            st.rerun()
-        st.stop()
-
 st.divider()
 
 # C 담당자의 기업분석 실행
