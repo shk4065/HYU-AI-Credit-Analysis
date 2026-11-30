@@ -42,7 +42,7 @@ class GuestUploadChoiceTests(unittest.TestCase):
     def test_dart_mode_renders_only_dart_before_pdf_widgets(self):
         self.assertIn('if guest_upload_method == "dart":', SOURCE)
         self.assertIn("render_guest_dart_start()", SOURCE)
-        self.assertIn('st.page_link("app_pages/analysis.py"', SOURCE)
+        self.assertIn('render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_dart")', SOURCE)
         dart_branch = SOURCE.index('if guest_upload_method == "dart":')
         dart_stop = SOURCE.index("        st.stop()", dart_branch)
         pdf_uploader = SOURCE.index("uploaded_files = st.file_uploader(")
