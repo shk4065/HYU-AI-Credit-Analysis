@@ -97,6 +97,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_report_warning_page_execution.py' -v
       - name: Check DART-first guest flow hides unused PDF uploader
         run: python -m unittest discover -s tests -p 'test_guest_upload_method.py' -v
+      - name: Check visible welcome screen, guest/login routing and account help
+        run: python -m unittest discover -s tests -p 'test_landing_auth_ui.py' -v
       - name: Audit non-logged-in guest no-save and download guards
         run: python -m unittest discover -s tests -p 'test_guest_demo_final_qa.py' -v
       - name: Ensure B module is wired and guest data is not persisted
