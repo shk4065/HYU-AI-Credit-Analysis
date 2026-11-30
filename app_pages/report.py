@@ -14,7 +14,7 @@ from supabase_client import get_supabase_client
 is_guest = st.session_state.get("access_mode") == "guest"
 st.title("④ 보고서 출력")
 if is_guest:
-    st.info("비로그인 체험: 보고서는 다운로드할 수 있지만 DB에 저장하지 않습니다.")
+    st.caption("비로그인 체험 · 보고서 다운로드 가능 · 온라인 저장 안 함")
 st.caption("기업분석 및 현장실사 결과를 종합하여 검토보고서 초안을 작성합니다.")
 
 # 저장된 데이터 불러오기
@@ -41,7 +41,7 @@ st.write("설립일:", company_info.get("establishment_date", "미입력"))
 st.divider()
 
 st.subheader("② AI 종합 검토의견 초안")
-st.caption("버튼을 누르면 현재 기업분석·재무분석·현장실사 자료를 바탕으로 Gemini가 검토의견을 작성합니다. 최종 판단은 담당자가 수행합니다.")
+st.caption("분석 결과와 현장실사 기록을 바탕으로 초안을 작성합니다. 최종 판단은 이용자가 확인해 주세요.")
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
 if not company_id:
     st.info("왼쪽 사이드바에서 저장된 기업을 선택해 주세요.")
@@ -92,10 +92,10 @@ if company_id and not is_guest and not st.session_state.get(loaded_key):
 has_opinion = bool(st.session_state.get(opinion_key))
 cached_opinion = has_opinion and st.session_state.get(hash_key) == input_hash
 if has_opinion:
-    st.success("기존 종합 검토의견이 있습니다. Gemini를 다시 호출하지 않고 재사용할 수 있습니다.")
+    st.success("저장된 검토의견을 사용할 수 있습니다.")
     if not cached_opinion:
         st.warning("현재 입력자료와 저장된 의견 생성 당시 자료가 다릅니다. 내용을 확인한 뒤 필요할 때만 다시 생성하세요.")
-force_opinion = st.checkbox("기존 의견을 무시하고 Gemini로 다시 생성 (토큰 사용)", value=False)
+force_opinion = st.checkbox("새 검토의견 작성하기 (AI 사용량 발생 가능)", value=False)
 if st.button("AI 종합 검토의견 생성", type="primary"):
     if has_opinion and not force_opinion:
         st.info("기존 의견을 재사용했습니다. Gemini API 호출 없음.")
@@ -254,7 +254,7 @@ AI 기업진단 지원 서비스
 자료 검증사항 (아직 확인되지 않은 계획·계약·증빙)
 {list_text(company_result.get("document_verifications", []))}
 
-C팀 5개 항목 기준 강점·보완 평가
+5개 평가항목별 강점·보완 근거
 {assessment_details_text(company_result.get("assessment_details", {}))}
 """
 
@@ -294,7 +294,7 @@ if inspection_answers:
 else:
     st.warning("저장된 현장실사 답변은 없지만, 기업분석에서 도출한 사전 확인 질문과 추가 요청자료는 보고서에 포함됩니다. 확인 상태는 미확인으로 표시합니다.")
 if not financial_result:
-    st.info("B 재무분석 결과가 없습니다. 재무 정보는 분석 자료 없음으로 표시됩니다.")
+    st.info("재무분석 결과가 없어 해당 항목은 ‘분석 자료 없음’으로 표시됩니다.")
 
 report_hash = hashlib.sha256(report_text.encode("utf-8")).hexdigest()[:12]
 edited_report = st.text_area(
