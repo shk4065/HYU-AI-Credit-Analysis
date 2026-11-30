@@ -324,7 +324,7 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
     if company_result and not cached_result_current and not force_analysis:
         st.warning(
             "기존 분석 결과의 자료·재무 연결이 불명확합니다. "
-            "'기존 결과 무시하고 다시 분석'을 선택해 새 결과를 작성해 주세요."
+            "'새로 분석하기'를 선택해 최신 자료로 다시 실행해 주세요."
         )
     elif company_result and not force_analysis:
         st.info("기존 분석 결과를 표시합니다. AI를 다시 호출하지 않았습니다.")
@@ -366,7 +366,7 @@ if not source_text.strip():
     if source_mode == "dart":
         st.info("DART 공시 사업내용이 아직 준비되지 않았습니다. 위에서 사업보고서와 접수번호를 확인한 후 'DART 사업보고서 사업내용 가져오기'를 눌러 주세요. 원문을 가져올 수 없으면 PDF 또는 재무 한정 분석을 선택하세요.")
     elif source_mode == "limited" or (is_guest and not source_names):
-        st.info("재무 한정 C 분석을 시작하려면 먼저 같은 기업의 B 재무분석을 완료해 주세요. 사업·기술 분석은 DART 원문 또는 PDF 자료가 필요합니다.")
+        st.info("재무정보만으로 분석하려면 먼저 재무비율을 계산해 주세요. 사업·기술 분석에는 DART 사업보고서 또는 PDF 자료가 필요합니다.")
     else:
         st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
 
