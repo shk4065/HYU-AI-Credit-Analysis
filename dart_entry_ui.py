@@ -221,14 +221,8 @@ def render_guest_dart_start():
                 "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
             }
             st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
-            st.success("기업을 선택했습니다. 왼쪽 '분석 결과'에서 확인해 주세요.")
-            if company_info.get("establishment_date") or company_info.get("industry"):
-                st.caption("DART 기업개황의 업종·설립일을 함께 가져왔습니다.")
-            if company_info.get("employee_count"):
-                st.caption(
-                    f"직원 수: {company_info['employee_count']}명 "
-                    f"({company_info.get('employee_count_reference_date') or profile_year} 기준)"
-                )
-            else:
-                st.caption(f"직원 수는 {profile_year}년 사업보고서에서 확인되지 않아 비워두었습니다.")
-            st.info("데이터는 브라우저 세션에서만 유지되며 Supabase에는 저장하지 않았습니다.")
+            # Navigate inline on mobile and desktop instead of requiring the sidebar.
+            # Keep the source/retrieval date separate from the (undated) company.json.
+            st.session_state[f"dart_overview_retrieved_at_{new_scope}"] = date.today().isoformat()
+            st.session_state["guest_dart_just_selected"] = new_scope
+            st.switch_page("app_pages/analysis.py")
