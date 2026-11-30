@@ -108,7 +108,8 @@ def render_dart_import(scope, company_name, reload_fields):
              "근거 계정명": draft.get("sources", {}).get(field, {}).get("page", "")}
             for field, name in METRIC_FIELDS
         ], hide_index=True, use_container_width=True)
-        with st.expander("정확한 원 단위 금액 확인 (원본 대조·복사용)", expanded=False):
+        if st.checkbox("정확한 원 단위 금액 보기 (원본 대조·복사용)",
+                       key=f"dart_show_exact_{scope}"):
             st.dataframe([
                 {"항목": name,
                  f"전기 {draft['previous_year']}년 · 원": exact_amount(
