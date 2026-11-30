@@ -51,6 +51,14 @@ class DartCompanyProfileTests(unittest.TestCase):
         self.assertEqual(result["employee_count_reference_date"], "2025-12-31")
         self.assertTrue(result["employee_count_source_url"].endswith("20260323001029"))
 
+    def test_explicit_total_with_blank_gender_is_safe(self):
+        payload = {"status": "000", "list": [
+            emp("반도체", "남", "88"),
+            emp("반도체", "여", "51"),
+            emp("합계", "-", "139"),
+        ]}
+        self.assertEqual(parse_annual_employee(payload, CODE, YEAR)["employee_count"], "139")
+
     def test_gender_rows_sum_without_subtotal_double_counting(self):
         payload = {"status": "000", "list": [
             emp("사업1", "남", "72"),
