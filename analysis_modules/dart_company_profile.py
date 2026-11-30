@@ -1,0 +1,257 @@
+"""Read-only official DART company basics for guest-company sessions.
+
+Company overview (company.json) supplies establishment date and industry code.
+Annual employee status (empSttus.json) supplies as-of dated headcounts.
+Never guess a missing industry label or combine ambiguous employee subtotal rows.
+All results are provisional public filing metadata; nothing is written to DB.
+"""
+import csv
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+import re
+
+from analysis_modules.dart_api import DartError, _json
+
+
+_CORP_CODE = re.compile(r"^\d{8}$")
+_EMPLOYEE_TOTAL = frozenset(("합계", "총계", "전체", "계"))
+_KNOWN_KSIC_CLASS = {
+    "2611": "전자집적회로 제조업",
+}
+
+
+def normalized_corp_name(name):
+    stripped = re.sub(r"주식회사|㈜|\(주\)", "", str(name or ""), flags=re.I)
+    return re.sub(r"[^가-힣a-z0-9]", "", stripped.lower())
+
+
+@lru_cache(maxsize=1)
+def _ksic_five_digit_labels():
+    path = Path(__file__).resolve().parents[1] / "data" / "ksic11_5digit.csv"
+    if not path.is_file():
+        return {}
+    with path.open("r", encoding="utf-8-sig", newline="") as file:
+        return {
+            row["코드"].strip(): row["분류명"].strip()
+            for row in csv.DictReader(file)
+            if re.fullmatch(r"\d{5}", row.get("코드", "").strip())
+        }
+
+
+def readable_industry(code):
+    code = str(code or "").strip()
+    if not re.fullmatch(r"\d{4,5}", code):
+        return ""
+    name = _ksic_five_digit_labels().get(code) or _KNOWN_KSIC_CLASS.get(code)
+    if name:
+        return f"{name} (업종코드 {code})"
+    return f"DART 업종코드 {code}"
+
+
+def _date_string(raw):
+    raw = str(raw or "").strip().replace("-", "")
+    if not re.fullmatch(r"\d{8}", raw):
+        return ""
+    try:
+        parsed = datetime.strptime(raw, "%Y%m%d").date()
+    except ValueError:
+        return ""
+    if parsed > date.today():
+        return ""
+    return parsed.strftime("%Y-%m-%d")
+
+
+def parse_company_overview(data, corp_code, corp_name):
+    """Never assign another company's overview or an invalid DART date."""
+    if not isinstance(data, dict):
+        raise DartError("기업개황 응답 형식을 확인하지 못했습니다.")
+    if data.get("status") != "000":
+        raise DartError("기업개황 정보 조회가 완료되지 않았습니다.")
+    if (not normalized_corp_name(corp_name)
+            or normalized_corp_name(data.get("corp_name")) != normalized_corp_name(corp_name)):
+        raise DartError("기업개황의 회사명이 선택한 DART 기업과 다릅니다.")
+    industry_code = str(data.get("induty_code") or "").strip()
+    if not re.fullmatch(r"\d{4,5}", industry_code):
+        industry_code = ""
+    return {
+        "company_name": corp_name,
+        "industry": readable_industry(industry_code),
+        "industry_code": industry_code or None,
+        "industry_name": readable_industry(industry_code) or None,
+        "establishment_date": _date_string(data.get("est_dt")),
+        "source_corp_code": corp_code,
+        "basic_source": "Open DART 기업개황 (company.json)",
+    }
+
+
+def _positive_count(raw):
+    text = str(raw if raw is not None else "").replace(",", "").strip()
+    if not re.fullmatch(r"\d+", text):
+        return None
+    num = int(text)
+    return num if 0 < num <= 10000000 else None
+
+
+def _is_total(value):
+    return re.sub(r"\s+", "", str(value or "")) in _EMPLOYEE_TOTAL
+
+
+def _consistent_total(values):
+    numbers = list(values)
+    return numbers[0] if numbers and len(set(numbers)) == 1 else None
+
+
+def parse_annual_employee(data, corp_code, fiscal_year):
+    """Accept only staff figures from the requested annual year and company.
+
+    Prefer a single explicit grand total. If absent, sum non-overlapping
+    gender/business-sector rows, but never double-count a subtotal.
+    Contradictory rows or missing gender/sector labels => unknown.
+    """
+    if not isinstance(data, dict) or data.get("status") != "000":
+        return {}
+    fiscal_year = int(fiscal_year)
+    employees = []
+    for row in data.get("list") or []:
+        if not isinstance(row, dict) or str(row.get("corp_code") or "") != corp_code:
+            continue
+        date_str = _date_string(row.get("stlm_dt"))
+        if not date_str or int(date_str[:4]) != fiscal_year:
+            continue
+        count = _positive_count(row.get("sm"))
+        if count is None:
+            continue
+        sector = re.sub(r"\s+", "", str(row.get("fo_bbm") or ""))
+        sex = re.sub(r"\s+", "", str(row.get("sexdstn") or ""))
+        if not sector and not sex:
+            continue
+        employees.append({
+            "sector": sector, "sex": sex, "count": count,
+            "date": date_str, "rcept_no": str(row.get("rcept_no") or ""),
+        })
+    if not employees:
+        return {}
+    # Keep the most recent staff reporting date within this annual year.
+    latest = max(row["date"] for row in employees)
+    employees = [row for row in employees if row["date"] == latest]
+    grand_totals = [
+        row["count"] for row in employees
+        if _is_total(row["sector"]) and _is_total(row["sex"])
+    ]
+    if grand_totals:
+        count = _consistent_total(grand_totals)
+    else:
+        # Prevent duplicated lines from creating an inflated headcount.
+        seen = {}
+        for row in employees:
+            key = (row["sector"], row["sex"])
+            if key in seen and seen[key] != row["count"]:
+                return {}
+            seen[key] = row["count"]
+        if any(not sector or not sex for sector, sex in seen):
+            return {}
+        total_sectors = {
+            sex: count for (sector, sex), count in seen.items()
+            if _is_total(sector) and not _is_total(sex)
+        }
+        if total_sectors and all(sex in ("남", "여") for sex in total_sectors):
+            count = sum(total_sectors.values())
+        else:
+            seen = {
+                key: val for key, val in seen.items()
+                if not _is_total(key[0])
+            }
+            if not seen:
+                return {}
+            sectors = {sector for sector, _ in seen}
+            subtotals = {
+                sector: seen[(sector, sex)]
+                for sector in sectors for sex in ("합계", "총계", "전체", "계")
+                if (sector, sex) in seen
+            }
+            if len(subtotals) == len(sectors):
+                count = sum(subtotals.values())
+            elif not subtotals and all(
+                sex in ("남", "여") for sector, sex in seen
+            ):
+                count = sum(seen.values())
+            else:
+                return {}
+    if not isinstance(count, int) or not (0 < count <= 10000000):
+        return {}
+    receipts = {
+        row["rcept_no"] for row in employees
+        if re.fullmatch(r"\d{14}", row["rcept_no"])
+    }
+    output = {
+        "employee_count": str(count),
+        "employee_count_reference_date": latest,
+        "employee_count_source": f"Open DART {fiscal_year}년 사업보고서 직원 현황",
+    }
+    if len(receipts) == 1:
+        number = next(iter(receipts))
+        output["employee_count_source_url"] = (
+            "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + number
+        )
+    return output
+
+
+def fetch_company_basics(key, corp_code, corp_name, fiscal_year):
+    """Best-effort two API calls; missing items never block DART guest startup."""
+    if not _CORP_CODE.fullmatch(str(corp_code)):
+        raise DartError("DART 기업 고유번호가 올바르지 않습니다.")
+    if not (2015 <= int(fiscal_year) <= date.today().year):
+        raise DartError("직원 현황 회계연도가 올바르지 않습니다.")
+    result = {
+        "company_name": corp_name,
+        "industry": "", "industry_code": None, "industry_name": None,
+        "establishment_date": "", "employee_count": "",
+        "basic_source": "", "employee_count_reference_date": "",
+        "employee_count_source": "",
+    }
+    failures = []
+    try:
+        overview = _json("company.json", key, corp_code=corp_code)
+        result.update(parse_company_overview(overview, corp_code, corp_name))
+    except DartError:
+        failures.append("기업개황")
+    try:
+        employee_data = _json(
+            "empSttus.json", key,
+            corp_code=corp_code, bsns_year=str(fiscal_year), reprt_code="11011",
+        )
+        result.update(parse_annual_employee(employee_data, corp_code, fiscal_year))
+    except DartError:
+        failures.append("직원 현황")
+    result["basic_unavailable"] = failures
+    result["employee_target_year"] = fiscal_year
+    return result
+
+
+def merge_missing_company_fields(current, incoming):
+    """Fill blanks only. Never silently overwrite manually reviewed values."""
+    merged = dict(current or {})
+    for field in (
+        "industry", "industry_code", "industry_name",
+        "establishment_date", "employee_count",
+    ):
+        if not str(merged.get(field) or "").strip() and incoming.get(field):
+            merged[field] = incoming[field]
+    if incoming.get("basic_source") and (
+        merged.get("industry") == incoming.get("industry")
+        or merged.get("establishment_date") == incoming.get("establishment_date")
+    ):
+        merged["basic_source"] = incoming["basic_source"]
+    if incoming.get("employee_count") and (
+        merged.get("employee_count") == incoming.get("employee_count")
+    ):
+        for field in ("employee_count_reference_date", "employee_count_source",
+                      "employee_count_source_url"):
+            if incoming.get(field):
+                merged[field] = incoming[field]
+    if incoming.get("employee_target_year"):
+        merged["employee_target_year"] = incoming["employee_target_year"]
+    if incoming.get("basic_unavailable"):
+        merged["basic_unavailable"] = incoming["basic_unavailable"]
+    return merged
