@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import streamlit as st
 
 from supabase_client import get_supabase_client
+from step_navigation import render_next_step
 
 
 is_guest = st.session_state.get("access_mode") == "guest"
@@ -179,7 +180,7 @@ if submitted:
     if is_guest:
         st.session_state["inspection_results"] = record
         st.success("현장실사 체험 결과를 현재 세션에 임시 보관했습니다. DB에는 저장하지 않았습니다.")
-        st.page_link("app_pages/report.py", label="다음: 보고서 작성", icon="📄")
+        render_next_step("app_pages/report.py", label="보고서 작성", key="inspection_report")
         st.stop()
     # DB 저장이 확인되기 전에는 영구 저장 완료라고 표시하지 않습니다.
     try:
@@ -205,4 +206,4 @@ if current.get("company_scope") == scope:
                 st.caption("증빙자료: " + item["evidence"])
         st.write("종합 메모:", current.get("additional_notes") or "미입력")
         st.write("추가 요청자료:", current.get("missing_documents") or "미입력")
-    st.page_link("app_pages/report.py", label="다음: 보고서 작성", icon="📄")
+    render_next_step("app_pages/report.py", label="보고서 작성", key="inspection_report")
