@@ -92,28 +92,21 @@ if company_id and not is_guest:
         st.error("저장된 분석 결과를 불러오지 못했습니다.")
         st.exception(e)
 
-# 기업 기본정보
-st.subheader("기업 기본정보")
-if not is_guest and company_id:
-    st.page_link(
-        "app_pages/companies.py",
-        label="기업 기본정보만 수정하기 (PDF 재업로드 불필요)",
-        icon="✏️",
-    )
-if company_info:
-    col1, col2 = st.columns(2)
-    with col1:
-        st.write("**기업명**")
-        st.write(company_info.get("company_name") or "미입력")
-        st.write("**업종**")
-        st.write(company_info.get("industry") or "미입력")
-    with col2:
-        st.write("**설립일**")
-        st.write(company_info.get("establishment_date") or "미입력")
-        st.write("**직원 수**")
-        st.write(company_info.get("employee_count") or "미입력")
-else:
-    st.info("기업자료 업로드 화면에서 기업정보를 먼저 저장해 주세요.")
+# Keep the selected company visible while hiding metadata until requested.
+st.write("**분석 기업:**", company_info.get("company_name") or "기업을 선택해 주세요")
+with st.expander("기업 기본정보 보기", expanded=False):
+    if not is_guest and company_id:
+        st.page_link(
+            "app_pages/companies.py",
+            label="기업정보 수정",
+            icon="✏️",
+        )
+    if company_info:
+        st.write("**업종:**", company_info.get("industry") or "미입력")
+        st.write("**설립일:**", company_info.get("establishment_date") or "미입력")
+        st.write("**직원 수:**", company_info.get("employee_count") or "미입력")
+    else:
+        st.info("먼저 기업을 선택하거나 자료를 등록해 주세요.")
 
 st.divider()
 
@@ -234,7 +227,7 @@ else:
         )
     if limited_source:
         source_text = limited_source
-        c_source_file = "DART 재무분석(B) 제한 근거"
+        c_source_file = "DART 재무분석 제한 근거"
         financial_only_mode = True
         st.warning(
             "이 모드는 확인된 재무비율만 사용합니다. 사업내용 원문이 없으므로 "
@@ -259,10 +252,8 @@ if c_source_file:
 gemini_key, gemini_model = _gemini_settings()
 api_key_configured = bool(gemini_key)
 
-if api_key_configured:
-    pass  # Normal API configuration needs no extra banner.
-else:
-    st.warning("Gemini API 키가 등록되지 않았습니다. Streamlit Secrets에 GEMINI_API_KEY를 등록해 주세요.")
+if not api_key_configured:
+    st.warning("AI 분석 연결이 설정되지 않았습니다. 관리자에게 문의해 주세요.")
 
 with st.expander("고급 설정 · AI 연결 확인", expanded=False):
     st.caption(f"AI 모델: {gemini_model}")
@@ -364,7 +355,7 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
     
 if not source_text.strip():
     if source_mode == "dart":
-        st.info("DART 공시 사업내용이 아직 준비되지 않았습니다. 위에서 사업보고서와 접수번호를 확인한 후 'DART 사업보고서 사업내용 가져오기'를 눌러 주세요. 원문을 가져올 수 없으면 PDF 또는 재무 한정 분석을 선택하세요.")
+        st.info("사업보고서를 선택한 다음 위의 '사업내용 가져오기'를 눌러 주세요. 원문을 받을 수 없으면 PDF 또는 재무정보 한정 분석을 선택할 수 있습니다.")
     elif source_mode == "limited" or (is_guest and not source_names):
         st.info("재무정보만으로 분석하려면 먼저 재무비율을 계산해 주세요. 사업·기술 분석에는 DART 사업보고서 또는 PDF 자료가 필요합니다.")
     else:
@@ -458,7 +449,7 @@ if company_result:
                 if caution and not is_rubric_caution_echo(key, caution):
                     st.write("보완·검증: " + caution)
                 elif caution:
-                    st.caption("일반 평가기준의 예시이며, 이 기업의 약점으로 확인된 사항은 아닙니다.")
+                    st.caption("검증 예시(미확인): 일반 평가기준의 예시이며, 이 기업의 약점으로 확인된 사항은 아닙니다.")
                 if item.get("evidence"):
                     st.caption("공시·문서 근거: " + str(item["evidence"]))
         if risks:
