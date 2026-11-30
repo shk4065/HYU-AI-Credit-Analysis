@@ -297,19 +297,21 @@ if not financial_result:
     st.info("재무분석 결과가 없어 해당 항목은 ‘분석 자료 없음’으로 표시됩니다.")
 
 report_hash = hashlib.sha256(report_text.encode("utf-8")).hexdigest()[:12]
-edited_report = st.text_area(
-    "보고서 내용 수정",
-    value=report_text,
-    height=600,
-    key=f"report_editor_{company_id}_{report_hash}",
-)
+with st.container(key="mobile_report_editor"):
+    edited_report = st.text_area(
+        "보고서 내용 수정",
+        value=report_text,
+        height=600,
+        key=f"report_editor_{company_id}_{report_hash}",
+    )
 
 st.download_button(
     label="보고서 초안 다운로드",
     data=edited_report,
     file_name=f"{company_name}_기업검토보고서.txt",
     mime="text/plain",
-    type="primary"
+    type="primary",
+    use_container_width=True,
 )
 
 # Show the optional survey after report output; never pass report text or user data.
