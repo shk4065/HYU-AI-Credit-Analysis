@@ -4,7 +4,7 @@ Unlike static AST checks, this runs app_pages/report.py to verify that
 warnings reach the visible st.warning calls and the downloaded TXT draft.
 This is NOT a deployed-browser test and never uses Supabase/Gemini credentials.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import runpy
 import sys
 from pathlib import Path
@@ -81,6 +81,7 @@ def fake_streamlit_page(session):
     streamlit = ModuleType("streamlit")
     streamlit.session_state = session
     streamlit.secrets = {}
+    streamlit.container = lambda **kwargs: nullcontext()
     rendered = {"warnings": [], "info": [], "downloads": [], "areas": [], "survey_links": []}
 
     def make_collector(section):
