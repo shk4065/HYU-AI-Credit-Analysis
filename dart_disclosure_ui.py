@@ -60,7 +60,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     options = ["DART 공시 원문 (기본)"]
     if has_pdf:
         options.append("업로드 PDF (보완 자료)")
-    if financial_result:
+    if st.session_state.get("access_mode") == "guest" and financial_result:
         options.append("확인된 재무정보만 (제한 분석)")
     chosen = st.radio(
         "C 기업분석에 사용할 자료",
