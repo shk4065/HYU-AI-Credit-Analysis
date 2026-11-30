@@ -178,7 +178,7 @@ def render_financial_entry(company_id, company_name):
                     f"당기 · {draft['unit']}": exact_amount(values.get("current"), draft["unit"]),
                 })
             st.dataframe(preview, hide_index=True, use_container_width=True)
-            with st.expander("PDF 추출 원본 금액 (쉼표 표시)", expanded=False):
+            if st.checkbox("PDF 추출 원본 금액 보기 (쉼표 표시)", key=f"b_fin_{scope}_pdf_exact_amounts"):
                 st.dataframe(exact_preview, hide_index=True, use_container_width=True)
             if existing_result or records:
                 st.info(
