@@ -75,6 +75,19 @@ st.markdown(
             flex: 1 1 100% !important;
         }
     }
+    /* Next-stage actions are obvious buttons instead of sidebar links. */
+    [class*="st-key-next_step_"] [data-testid="stButton"] button {
+        min-height: 64px;
+        width: 100%;
+        font-size: 1.15rem;
+        font-weight: 750;
+        line-height: 1.4;
+        padding: 14px 20px;
+        border-radius: 14px;
+        white-space: normal;
+        margin-top: 8px;
+        margin-bottom: 8px;
+    }
     /* Finance grids are efficient on desktop; phones show the same values
        as vertical cards, avoiding tiny horizontal-scrolling tables. */
     [class*="st-key-financial_amount_mobile_"] { display: none !important; }
