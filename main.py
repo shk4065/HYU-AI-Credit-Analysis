@@ -42,6 +42,12 @@ st.markdown(
         [data-testid="stMain"] [data-testid="stMetricValue"] {
             font-size: 1.35rem !important;
         }
+        [data-testid="stMain"] [data-testid="stButton"] button,
+        [data-testid="stMain"] [data-testid="stFormSubmitButton"] button,
+        [data-testid="stMain"] [data-testid="stDownloadButton"] button {
+            min-height: 44px;
+            white-space: normal;
+        }
         /* The two large entry choices are stacked vertically on phones. */
         .st-key-guest_start_banner_cards [data-testid="stHorizontalBlock"],
         .st-key-mobile_financial_form [data-testid="stHorizontalBlock"] {
