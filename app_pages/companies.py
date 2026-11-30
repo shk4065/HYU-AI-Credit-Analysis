@@ -71,7 +71,7 @@ with st.expander("기업 기본정보 수정 (PDF 재업로드 불필요)", expa
     st.caption(
         "기존 저장 기록에서 필요한 항목만 바꿀 수 있습니다. "
         "변경하지 않은 정보와 기존 PDF·재무분석·기업분석·실사 기록은 그대로 유지합니다."
-        " 기존에 생성된 C팀 기업분석과 AI 종합의견의 문장은 자동으로 다시 생성하지 않습니다."
+        " 기존 기업분석 결과와 AI 검토의견은 자동으로 다시 생성하지 않습니다."
     )
     base = {key: selected.get(key) for key in PROFILE_FIELDS}
     epoch = st.session_state.get("profile_edit_epoch", 0)
