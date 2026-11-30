@@ -201,6 +201,25 @@ else:
     c_source_file = None
 
 source_text = company_source_text(documents, c_source_file)
+# Guest DART-only mode has no PDF. Use only the reviewed B result for the
+# currently selected ephemeral company; never fabricate business report text.
+from analysis_modules.dart_financial_only_c import (
+    financial_only_source, constrain_financial_only_result,
+)
+financial_only_mode = False
+if is_guest and not source_text.strip() and not source_names and company_id:
+    limited_source = financial_only_source(
+        company_id, company_info.get("company_name", ""), financial_result
+    )
+    if limited_source:
+        source_text = limited_source
+        c_source_file = "DART 재무분석(B) 제한 근거"
+        financial_only_mode = True
+        st.info(
+            "DART 재무정보로 시작한 비로그인 체험입니다. B 재무분석 결과만으로 "
+            "제한적인 C 분석과 재무 확인 질문을 생성할 수 있습니다. "
+            "제품·기술·시장·성장성 평가는 사업보고서 원문이 없어 '확인되지 않음'으로 표시합니다."
+        )
 source_hash = source_fingerprint(c_source_file, source_text) if source_text else None
 source_matches_b = not (
     financial_result and financial_pdf and c_source_file
@@ -296,6 +315,10 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
             # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
             # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
             result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
+            if financial_only_mode:
+                result = constrain_financial_only_result(
+                    result, company_info.get("company_name", ""), financial_result
+                )
             if result.get("status") == "success":
                 result["financial_context_fingerprint"] = financial_hash
                 result["source_text_fingerprint"] = source_hash
@@ -319,11 +342,16 @@ if st.button("기업분석 실행", type="primary", disabled=not can_run_c):
             st.exception(e)
     
 if not source_text.strip():
-    st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
+    if is_guest and not source_names:
+        st.info("C 사업·기술 분석을 진행하려면 PDF 사업내용이 필요합니다. 단, DART에서 시작한 경우 B 재무분석을 먼저 실행하면 재무정보 한정 분석을 이용할 수 있습니다.")
+    else:
+        st.info("기업자료 업로드 화면에서 PDF를 업로드한 다음 이 화면에서 분석 원본을 선택해 주세요.")
 
 # 결과 출력
 company_result = st.session_state.get("company_analysis_result", company_result)
 if company_result:
+    if company_result.get("financial_only"):
+        st.warning(company_result.get("financial_only_notice", "재무정보 기반 제한 분석으로 사업내용 평가 불가"))
     st.caption(f"분석 방식: {company_result.get('analysis_mode', '확인 불가')}")
     if company_result.get("analysis_mode") == "gemini":
         st.success("생성형 AI 분석 결과입니다.")
