@@ -24,7 +24,7 @@ def _directory(api_key):
 
 
 def render_dart_import(scope, company_name, reload_fields):
-    with st.expander("DART 재무정보 조회", expanded=False):
+    with st.expander("DART 재무정보 조회", expanded=True):
         st.caption("공시에서 전기·당기 금액을 가져옵니다. 확인하기 전에는 분석값을 바꾸지 않습니다.")
         try:
             api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
@@ -89,12 +89,12 @@ def render_dart_import(scope, company_name, reload_fields):
         confirmation = st.session_state.get(f"dart_confirmed_{scope}")
         current_confirmed = is_dart_review_complete(confirmation, draft, b_result, scope)
         if current_confirmed:
-            st.info("원본 확인 완료 · 이 금액으로 재무분석 완료")
+            st.info("DART 조회 금액과 계산 입력값 일치 · 재무비율 계산 완료 (공시 원본 검증과는 별개)")
         elif (isinstance(b_result, dict) and b_result.get("status") == "success"
               and str(b_result.get("company_scope")) == scope):
-            st.caption("원본 확인 전 · 이전 재무분석 결과가 있습니다")
+            st.caption("이전 재무분석 결과가 있습니다. 현재 조회값과 일치하는지 확인해 주세요.")
         else:
-            st.caption("원본 확인 전 · 재무분석 대기")
+            st.caption("재무비율 계산 대기")
         st.caption(
             "금액은 읽기 쉬운 단위로 표시됩니다. 실제 계산에는 원본 금액을 사용합니다."
         )
@@ -134,13 +134,16 @@ def render_dart_import(scope, company_name, reload_fields):
         st.caption(
             "원본 공시와 금액·연도를 확인해 주세요. 비어 있는 금액은 0원으로 처리하지 않습니다."
         )
-        if st.button("조회한 금액을 입력칸에 반영", key=f"dart_apply_{scope}"):
+        if st.button(
+            "조회한 금액을 입력칸에 반영 →",
+            key=f"dart_apply_{scope}", type="primary", use_container_width=True,
+        ):
             st.session_state[f"dart_applied_{scope}"] = {
                 "draft": draft, "draft_fingerprint": fingerprint(draft)
             }
             st.session_state.pop(f"dart_confirmed_{scope}", None)
             reload_fields(scope, draft)
-            st.warning("입력칸에 조회값을 반영했습니다. 원본을 확인한 후 재무비율을 다시 계산해 주세요.")
+            st.success("조회값을 입력칸에 반영했습니다. 아래에서 재무비율을 계산해 주세요. 원본 공시와 수치 대조는 별도로 필요합니다.")
             st.rerun()
 
 
