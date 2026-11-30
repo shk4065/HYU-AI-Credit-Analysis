@@ -118,6 +118,14 @@ def render_auth_choice():
     view = st.session_state.get("auth_view", "선택")
 
     if view == "선택":
+        st.markdown(
+            "기업의 **재무상태와 사업 경쟁력**을 분석하고, "
+            "**위험요인·현장실사 질문·검토보고서 초안**까지 한곳에서 정리해 보세요."
+        )
+        st.caption(
+            "대학 팀 프로젝트로 제작된 교육용 시제품입니다. "
+            "금융기관의 공식 서비스가 아니며 AI 분석 결과는 원문 확인이 필요한 참고자료입니다."
+        )
         st.markdown("### 시작하기")
         with st.container(key="auth_welcome_choices"):
             col_login, col_demo = st.columns(2, gap="large")
