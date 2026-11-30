@@ -268,49 +268,16 @@ cached_result_current = previous_source_is_verified and previous_financial_is_ve
 
 # Keep rare settings hidden. An existing result is shown below without
 # another API call; users can explicitly opt into reanalysis.
-with st.expander("다시 분석·AI 설정", expanded=False):
-    force_analysis = (
-        st.checkbox(
-            "기존 결과 다시 분석하기 (AI 사용량 발생)",
-            value=False, key=f"c_force_analysis_{company_id}",
-        )
-        if company_result else False
-    )
-    if st.checkbox("AI 연결 진단 보기", value=False, key=f"c_show_diagnostics_{company_id}"):
-        st.caption(f"AI 모델: {gemini_model}")
-        st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
-        if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
-            try:
-                from openai import OpenAI
-                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=20, max_retries=0)
-                models = client.models.list()
-                names = sorted(str(item.id) for item in models.data if getattr(item, "id", None))
-                st.write(f"조회된 모델 수: {len(names)}")
-                st.write(f"현재 설정 모델: `{gemini_model}`")
-                if gemini_model in names or ("models/" + gemini_model) in names:
-                    st.success("현재 모델이 API 모델 목록에 있습니다.")
-                else:
-                    st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
-                st.code("\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
-            except Exception as exc:
-                st.error(_gemini_diagnostic_error(exc))
-        st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
-        if st.button("현재 모델 최소 호출 테스트", disabled=not api_key_configured):
-            try:
-                from openai import OpenAI
-                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=30, max_retries=0)
-                response = client.chat.completions.create(
-                    model=gemini_model, messages=[{"role": "user", "content": "한국어로 연결 성공이라고만 답해주세요."}],
-                    max_tokens=32,
-                )
-                st.success(f"Gemini 호출 성공 (모델: {response.model})")
-            except Exception as exc:
-                st.error(_gemini_diagnostic_error(exc))
-    
+force_analysis = bool(
+    company_result and st.session_state.get(f"c_force_analysis_{company_id}", False)
+)
+
 if company_result and not cached_result_current and not force_analysis:
     st.warning("분석 자료가 변경되었습니다. 새 결과가 필요하면 '다시 분석·AI 설정'에서 다시 분석을 선택해 주세요.")
 
 can_run_c = bool(source_text.strip()) and source_matches_b
+if company_result and cached_result_current and not force_analysis:
+    st.caption("② 기업분석 완료 · 아래 결과를 확인하세요")
 if not source_text.strip() and source_mode == "limited":
     st.caption("먼저 재무분석을 완료하면 AI 분석을 실행할 수 있습니다.")
 elif not source_text.strip() and source_mode == "pdf":
@@ -355,6 +322,46 @@ if (not company_result or force_analysis) and st.button(
         st.error("기업분석 실행 중 오류가 발생했습니다.")
         st.exception(e)
 
+
+with st.expander("다시 분석·AI 설정", expanded=False):
+    force_analysis = (
+        st.checkbox(
+            "기존 결과 다시 분석하기 (AI 사용량 발생)",
+            value=False, key=f"c_force_analysis_{company_id}",
+        )
+        if company_result else False
+    )
+    if st.checkbox("AI 연결 진단 보기", value=False, key=f"c_show_diagnostics_{company_id}"):
+        st.caption(f"AI 모델: {gemini_model}")
+        st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
+        if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=20, max_retries=0)
+                models = client.models.list()
+                names = sorted(str(item.id) for item in models.data if getattr(item, "id", None))
+                st.write(f"조회된 모델 수: {len(names)}")
+                st.write(f"현재 설정 모델: `{gemini_model}`")
+                if gemini_model in names or ("models/" + gemini_model) in names:
+                    st.success("현재 모델이 API 모델 목록에 있습니다.")
+                else:
+                    st.warning("현재 설정 모델이 목록에서 확인되지 않았습니다.")
+                st.code("\n".join(names[:100]) if names else "모델 목록이 비어 있습니다.", language="text")
+            except Exception as exc:
+                st.error(_gemini_diagnostic_error(exc))
+        st.caption("아래 테스트는 짧은 메시지 한 번만 전송하며 API 요청 한도를 사용합니다.")
+        if st.button("현재 모델 최소 호출 테스트", disabled=not api_key_configured):
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=gemini_key, base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=30, max_retries=0)
+                response = client.chat.completions.create(
+                    model=gemini_model, messages=[{"role": "user", "content": "한국어로 연결 성공이라고만 답해주세요."}],
+                    max_tokens=32,
+                )
+                st.success(f"Gemini 호출 성공 (모델: {response.model})")
+            except Exception as exc:
+                st.error(_gemini_diagnostic_error(exc))
+    
 
 # 결과 출력
 company_result = st.session_state.get("company_analysis_result", company_result)
