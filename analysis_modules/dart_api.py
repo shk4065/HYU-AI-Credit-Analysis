@@ -13,7 +13,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 BASE = "https://opendart.fss.or.kr/api/"
-MAX_BYTES = 25_000_000
+MAX_BYTES = 25_000_000  # compressed HTTP download limit
+MAX_XML_BYTES = 250_000_000  # separate decompressed corpCode XML limit
 FIELDS = {
     "revenue": ({"ifrs-full_Revenue", "ifrs_Revenue"}, {"매출액", "매출", "영업수익"}),
     "operating_profit": ({"dart_OperatingIncomeLoss"}, {"영업이익(손실)", "영업이익", "영업손익"}),
@@ -59,24 +60,39 @@ def _json(endpoint, key, **params):
 
 
 def corporation_codes(key):
-    """Read bounded DART XML ZIP; do not log or expose the key."""
+    """Stream the large DART corporation-list XML without retaining its tree."""
     raw = _get("corpCode.xml", key)
+    if not zipfile.is_zipfile(io.BytesIO(raw)):
+        try:
+            body = ET.fromstring(raw)
+            status = (body.findtext("status") or "").strip()
+            message = {"010": "DART 인증키를 확인해 주세요.",
+                       "020": "DART 호출 제한에 도달했습니다. 나중에 다시 시도해 주세요."}
+            raise DartError(message.get(status, "DART 기업 목록을 내려받지 못했습니다. API 상태를 확인해 주세요."))
+        except ET.ParseError:
+            raise DartError("DART 기업 목록 응답이 ZIP 파일이 아닙니다.") from None
+
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            names = [name for name in archive.namelist() if name.lower().endswith(".xml")]
-            if len(names) != 1 or archive.getinfo(names[0]).file_size > MAX_BYTES:
-                raise DartError("DART 기업 목록 파일이 올바르지 않습니다.")
-            with archive.open(names[0]) as handle:
-                root = ET.parse(handle).getroot()
-        records = []
-        for corp in root.findall(".//list"):
-            code = (corp.findtext("corp_code") or "").strip()
-            name = (corp.findtext("corp_name") or "").strip()
-            stock = (corp.findtext("stock_code") or "").strip()
-            if re.fullmatch(r"\d{8}", code) and name:
-                records.append({"corp_code": code, "corp_name": name, "stock_code": stock})
-        return records
-    except (zipfile.BadZipFile, ET.ParseError, KeyError):
+            xml_files = [info for info in archive.infolist()
+                         if not info.is_dir() and info.filename.lower().endswith(".xml")]
+            if len(xml_files) != 1 or not (0 < xml_files[0].file_size <= MAX_XML_BYTES):
+                raise DartError("DART 기업 목록 XML 파일 구성이 예상과 다릅니다.")
+            records = []
+            with archive.open(xml_files[0]) as handle:
+                parser = ET.iterparse(handle, events=("start", "end"))
+                _, root = next(parser)
+                for event, corp in parser:
+                    if event != "end" or corp.tag != "list":
+                        continue
+                    code = (corp.findtext("corp_code") or "").strip()
+                    name = (corp.findtext("corp_name") or "").strip()
+                    stock = (corp.findtext("stock_code") or "").strip()
+                    if re.fullmatch(r"\d{8}", code) and name:
+                        records.append({"corp_code": code, "corp_name": name, "stock_code": stock})
+                    root.clear()
+            return records
+    except (zipfile.BadZipFile, ET.ParseError, KeyError, StopIteration, OSError, RuntimeError):
         raise DartError("DART 기업 목록을 해석하지 못했습니다.") from None
 
 
