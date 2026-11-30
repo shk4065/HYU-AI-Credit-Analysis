@@ -101,7 +101,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     mismatched_year = expected_year is not None and picked["year"] != expected_year
     if mismatched_year:
         st.warning(
-            f"B 재무분석의 당기 연도는 {expected_year}년, 선택한 공시는 {picked['year']}년입니다. "
+            f"재무분석 기준 연도는 {expected_year}년, 선택한 공시는 {picked['year']}년입니다. "
             "서로 다른 연도의 정보를 혼합하지 않도록 원문 가져오기를 차단했습니다."
         )
     if st.button(
