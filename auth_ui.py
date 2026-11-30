@@ -153,6 +153,7 @@ def render_auth_choice():
         return "pending", None
 
     if view == "비로그인 체험":
+        st.caption("처음 화면으로 돌아가면 현재 비로그인 체험 자료는 세션에서 정리됩니다.")
         if st.button("← 로그인 / 비로그인 선택으로 돌아가기", key="guest_back_to_login"):
             # Guest sessions are ephemeral. Wipe uploaded file bytes and
             # derived analyses before leaving a demo to prevent user mixing.
