@@ -190,17 +190,18 @@ st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 �
 financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
 if financial_result:
     indicators = financial_result.get("indicators", {})
-    col1, col2 = st.columns(2)
-    with col1:
-        st.metric("매출액 증가율",
-            f"{indicators.get('revenue_growth_rate')}%" if indicators.get("revenue_growth_rate") is not None else "분석 자료 없음")
-        st.metric("영업이익률",
-            f"{indicators.get('operating_margin')}%" if indicators.get("operating_margin") is not None else "분석 자료 없음")
-    with col2:
-        st.metric("부채비율",
-            f"{indicators.get('debt_ratio')}%" if indicators.get("debt_ratio") is not None else "분석 자료 없음")
-        st.metric("유동비율",
-            f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
+    with st.container(key="mobile_financial_metrics"):
+        col1, col2 = st.columns(2)
+        with col1:
+            st.metric("매출액 증가율",
+                f"{indicators.get('revenue_growth_rate')}%" if indicators.get("revenue_growth_rate") is not None else "분석 자료 없음")
+            st.metric("영업이익률",
+                f"{indicators.get('operating_margin')}%" if indicators.get("operating_margin") is not None else "분석 자료 없음")
+        with col2:
+            st.metric("부채비율",
+                f"{indicators.get('debt_ratio')}%" if indicators.get("debt_ratio") is not None else "분석 자료 없음")
+            st.metric("유동비율",
+                f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
 
     if financial_result.get("source") == "user_reviewed_financial_values":
         years = financial_result.get("financial_years", [])
