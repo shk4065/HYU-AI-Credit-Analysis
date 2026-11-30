@@ -98,7 +98,7 @@ with st.expander("기업 기본정보 보기", expanded=False):
     if not is_guest and company_id:
         st.page_link(
             "app_pages/companies.py",
-            label="기업정보 수정",
+            label="기업 기본정보만 수정하기 (PDF 재업로드 불필요)",
             icon="✏️",
         )
     if company_info:
