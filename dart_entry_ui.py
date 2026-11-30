@@ -10,6 +10,7 @@ import streamlit as st
 from analysis_modules.dart_api import DartError, corporation_codes, search_corporations, fetch_annual_draft
 from analysis_modules.financial_integration import METRIC_FIELDS
 from analysis_modules.amount_display import compact_amount, exact_amount
+from ui_responsive import render_financial_amounts
 from analysis_modules.dart_review import fingerprint, is_dart_review_complete
 
 
@@ -97,7 +98,7 @@ def render_dart_import(scope, company_name, reload_fields):
         st.caption(
             "금액은 읽기 쉬운 단위로 표시됩니다. 실제 계산에는 원본 금액을 사용합니다."
         )
-        st.dataframe([
+        summary_rows = [
             {"항목": name,
              f"전기 {draft['previous_year']}년": compact_amount(
                  draft["values"].get(field, {}).get("previous"), "원"),
@@ -105,17 +106,28 @@ def render_dart_import(scope, company_name, reload_fields):
                  draft["values"].get(field, {}).get("current"), "원"),
              "근거 계정명": draft.get("sources", {}).get(field, {}).get("page", "")}
             for field, name in METRIC_FIELDS
-        ], hide_index=True, use_container_width=True)
+        ]
+        render_financial_amounts(
+            summary_rows, name=f"dart_summary_{scope}",
+            previous_key=f"전기 {draft['previous_year']}년",
+            current_key=f"당기 {draft['current_year']}년",
+            details=("근거 계정명",),
+        )
         if st.checkbox("정확한 원 단위 금액 보기 (원본 대조·복사용)",
                        key=f"dart_show_exact_{scope}"):
-            st.dataframe([
+            exact_rows = [
                 {"항목": name,
                  f"전기 {draft['previous_year']}년 · 원": exact_amount(
                      draft["values"].get(field, {}).get("previous"), "원"),
                  f"당기 {draft['current_year']}년 · 원": exact_amount(
                      draft["values"].get(field, {}).get("current"), "원")}
                 for field, name in METRIC_FIELDS
-            ], hide_index=True, use_container_width=True)
+            ]
+            render_financial_amounts(
+                exact_rows, name=f"dart_exact_{scope}",
+                previous_key=f"전기 {draft['previous_year']}년 · 원",
+                current_key=f"당기 {draft['current_year']}년 · 원",
+            )
             st.caption("표시만 쉼표로 구분했습니다. 원본 수치와 단위를 변경하거나 반올림하지 않았습니다.")
         for warning in draft.get("warnings", []):
             st.warning(warning)
