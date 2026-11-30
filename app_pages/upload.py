@@ -13,17 +13,37 @@ from analysis_modules.employee_latest import choose_latest_employee
 
 st.title("① 기업자료 준비")
 if st.session_state.get("access_mode") == "guest":
-    # Keep the two independent guest entry paths separated. DART does not
-    # require PDF upload, business-profile parsing, or any Supabase calls.
-    guest_upload_method = st.radio(
-        "어떤 자료로 시작하시겠습니까?",
-        ["DART 공시로 시작 (PDF 불필요)", "PDF 파일로 시작"],
-        horizontal=True,
-        key="guest_upload_method",
-        help="공시를 선택하면 PDF 업로드 및 수동 기업정보 입력은 숨겨집니다.",
-    )
-    if guest_upload_method == "DART 공시로 시작 (PDF 불필요)":
-        st.caption("기업을 검색해 선택하세요. PDF 업로드 없이 재무·기업분석을 진행할 수 있습니다.")
+    # First visit: offer exactly two entry choices, with no forms rendered.
+    # The choice is stored only in the browser session. Existing analyses and
+    # company selections are NOT modified by choosing an entry method.
+    guest_upload_method = st.session_state.get("guest_upload_method")
+    if guest_upload_method not in ("dart", "pdf"):
+        col_dart, col_pdf = st.columns(2)
+        with col_dart:
+            if st.button(
+                "DART 공시로 시작 (PDF 불필요)",
+                key="guest_method_choose_dart",
+                use_container_width=True,
+                type="primary",
+            ):
+                st.session_state["guest_upload_method"] = "dart"
+                st.rerun()
+        with col_pdf:
+            if st.button(
+                "PDF 파일로 시작",
+                key="guest_method_choose_pdf",
+                use_container_width=True,
+            ):
+                st.session_state["guest_upload_method"] = "pdf"
+                st.rerun()
+        # Nothing else from this page is rendered before choosing a method.
+        st.stop()
+
+    if st.button("← 다른 방식 선택", key="guest_method_back"):
+        st.session_state.pop("guest_upload_method", None)
+        st.rerun()
+
+    if guest_upload_method == "dart":
         from dart_entry_ui import render_guest_dart_start
         render_guest_dart_start()
         selected_guest = st.session_state.get("company_data") or {}
@@ -34,10 +54,9 @@ if st.session_state.get("access_mode") == "guest":
             if picked_name:
                 st.success(f"선택한 기업: {picked_name}")
                 st.page_link("app_pages/analysis.py", label="분석 결과로 이동", icon="📊")
-        # Stop only this screen render. Switching to the PDF option still
-        # exposes the entire original uploader on the next Streamlit rerun.
+        # DART mode never renders the PDF upload or manual company forms.
         st.stop()
-    st.caption("사업계획서·IR·재무제표 PDF를 업로드하거나 기업정보를 직접 입력할 수 있습니다.")
+    st.caption("PDF 파일을 업로드하거나 기업정보를 직접 입력해 주세요.")
 else:
     st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
 if st.session_state.get("access_mode") == "signed_in":
