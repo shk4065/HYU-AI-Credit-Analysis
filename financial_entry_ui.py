@@ -173,7 +173,12 @@ def render_financial_entry(company_id, company_name):
             st.info("먼저 위의 DART 재무정보를 조회해 주세요. 조회 결과를 확인한 뒤 계산으로 진행할 수 있습니다.")
         return
 
-    with st.expander("재무비율 계산 및 금액 확인", expanded=not bool(existing_result)):
+    if st.session_state.pop(f"dart_apply_just_completed_{scope}", False):
+        st.toast("✅ DART 조회 금액 반영 완료! 아래에서 재무비율을 계산하세요.", icon="✅")
+
+    with st.expander("재무비율 계산 및 금액 확인", expanded=(imported_current_dart or not bool(existing_result))):
+        if imported_current_dart:
+            st.success("✅ DART 조회 금액을 입력칸에 반영했습니다. 아래 연도와 금액을 확인한 뒤 '재무비율 계산하기'를 눌러주세요.")
         if draft and draft.get("values"):
             st.success(
                 f"PDF에서 재무 수치 {len(draft['values'])}개 항목의 전기·당기 후보를 자동 추출했습니다. "
