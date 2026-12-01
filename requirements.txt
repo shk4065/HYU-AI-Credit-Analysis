@@ -4,3 +4,5 @@ supabase
 pandas
 openpyxl
 openai
+python-docx
+fpdf2
