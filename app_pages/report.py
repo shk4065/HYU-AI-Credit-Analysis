@@ -1,4 +1,3 @@
-
 import streamlit as st
 from datetime import datetime
 import hashlib
@@ -9,6 +8,11 @@ from analysis_modules.report_quality import (
     stale_opinion_note, quality_warnings,
 )
 from analysis_modules.c_review import ASSESSMENT_CRITERIA, build_inspection_report_section, is_rubric_caution_echo
+from analysis_modules.report_exporter import (
+    generate_docx_bytes,
+    generate_pdf_bytes,
+    generate_hwpx_bytes,
+)
 from supabase_client import get_supabase_client
 
 is_guest = st.session_state.get("access_mode") == "guest"
@@ -129,7 +133,6 @@ if st.button("종합 검토의견 Supabase에 저장", disabled=is_guest):
     else:
         try:
             db = get_supabase_client()
-            # 이전 실행에서 DB 저장은 성공했지만 화면 상태 갱신이 실패했을 수 있으므로 중복 저장 방지
             latest = (db.table("review_opinions").select("opinion_data")
                       .eq("company_id", company_id)
                       .order("created_at", desc=True).limit(1).execute())
@@ -143,7 +146,6 @@ if st.button("종합 검토의견 Supabase에 저장", disabled=is_guest):
                 }).execute()
                 st.success("종합 검토의견을 Supabase에 저장했습니다. 재접속 시 복원할 수 있습니다.")
             st.session_state[opinion_key] = opinion
-            # editor_key는 이미 생성된 st.text_area에 연결되어 있으므로 여기서 수정하면 Streamlit 오류 발생
             st.session_state[loaded_key] = True
         except Exception as exc:
             st.error(f"DB 저장 실패: {type(exc).__name__}. review_opinions 테이블 및 권한을 확인해 주세요.")
@@ -259,7 +261,6 @@ AI 기업진단 지원 서비스
 """
 
 # C 분석이 생성한 사전 실사 질문·자료 요청을 별도로 보존합니다.
-# 실사 답변이 없거나 기존 저장 질문 수보다 많더라도 누락하지 않습니다.
 report_text += "\n\n" + build_inspection_report_section(company_result, inspection_result)
 report_text += f"""
 
@@ -305,11 +306,39 @@ with st.container(key="mobile_report_editor"):
         key=f"report_editor_{company_id}_{report_hash}",
     )
 
+# 파일 형식 선택 및 다운로드
+st.markdown("##### 📥 다운로드 파일 형식 선택")
+export_format = st.radio(
+    "원하는 문서 형식을 선택하세요:",
+    options=["워드 (.docx)", "PDF (.pdf)", "한글 (.hwpx)", "텍스트 (.txt)"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+
+safe_company_name = company_name.replace(" ", "_")
+
+if export_format == "워드 (.docx)":
+    download_data = generate_docx_bytes(edited_report, company_name)
+    download_name = f"{safe_company_name}_기업검토보고서.docx"
+    download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+elif export_format == "PDF (.pdf)":
+    download_data = generate_pdf_bytes(edited_report, company_name)
+    download_name = f"{safe_company_name}_기업검토보고서.pdf"
+    download_mime = "application/pdf"
+elif export_format == "한글 (.hwpx)":
+    download_data = generate_hwpx_bytes(edited_report, company_name)
+    download_name = f"{safe_company_name}_기업검토보고서.hwpx"
+    download_mime = "application/hwp+zip"
+else:
+    download_data = edited_report.encode("utf-8-sig")
+    download_name = f"{safe_company_name}_기업검토보고서.txt"
+    download_mime = "text/plain"
+
 st.download_button(
-    label="보고서 초안 다운로드",
-    data=edited_report,
-    file_name=f"{company_name}_기업검토보고서.txt",
-    mime="text/plain",
+    label=f"보고서 초안 다운로드 ({export_format})",
+    data=download_data,
+    file_name=download_name,
+    mime=download_mime,
     type="primary",
     use_container_width=True,
 )
