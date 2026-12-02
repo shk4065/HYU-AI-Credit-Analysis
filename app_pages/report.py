@@ -56,6 +56,7 @@ if industry_label == "미입력" or establishment_label == "미입력":
     st.warning("선택한 기업의 기본정보 중 업종 또는 설립일이 저장되어 있지 않습니다. 확인된 정보를 입력한 뒤 보고서를 다시 작성해 주세요.")
     if not is_guest:
         st.page_link("app_pages/companies.py", label="저장된 기업 기본정보 수정하기", icon="✏️")
+        st.page_link("app_pages/analysis.py", label="DART 기업 기본정보 다시 조회하기", icon="🔄")
     else:
         st.caption("DART 기업개황을 다시 확인하거나 기업자료 입력 화면에서 기본정보를 보완해 주세요.")
 
