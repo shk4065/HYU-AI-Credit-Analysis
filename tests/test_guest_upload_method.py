@@ -16,7 +16,7 @@ class GuestUploadChoiceTests(unittest.TestCase):
         stop = SOURCE.index("        st.stop()", first)
         initial_ui = SOURCE[first:stop]
         self.assertIn('"DART 공시로 시작 (PDF 불필요)"', initial_ui)
-        self.assertIn('"PDF 파일로 시작"', initial_ui)
+        self.assertIn('"파일 업로드로 시작 (PDF·워드·한글·텍스트)"', initial_ui)
         self.assertIn('key="guest_method_choose_dart"', initial_ui)
         self.assertIn('key="guest_method_choose_pdf"', initial_ui)
         self.assertNotIn("st.radio(", initial_ui)
