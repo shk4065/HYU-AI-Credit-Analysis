@@ -261,3 +261,22 @@
 **증빙 및 작업 주체:** 원래 4종 기능의 최초 구현·로컬 검증은 팀원의 보고에 근거하고, 위 CI·PDF·HWPX 수정은 A의 후속 통합 작업임. [CI 최종 성공](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46894473477) · [A 12/02 개인일지](personal-work/A_김서현/2026-12-02.md).
 
 **별도 미해결 관찰:** 다운로드 테스트 당시 삼성전자 보고서에 업종/설립일 `None`, 재무 및 사업분석 `분석 자료 없음`이 출력됨. 작성 데이터·기업 선택/저장 결과 연결 문제는 아직 확정 진단되지 않았으며 다운로드 문제와 구분함.
+
+---
+
+## 2026-12-02 ~ 12-03 — 로그인 DART 조회·4종 파일 입력 문제
+
+| 일자·문제 | 확인된 원인 / 불확실성 | A 담당 수정 | 검증 상태 |
+|---|---|---|---|
+| 12/02 삼성전자 보고서 업종·설립일 `None` 출력 | Python `dict.get(default)`는 값이 DB `NULL`인 경우 기본 문자열로 대체하지 않음. 실제 누락 발생 지점은 미확인 | `report.py`의 ‘미입력’ 정규화 및 재조회 링크; `company_selector.py`의 세션 값 정리 | 코드 반영, DB 원본 행 대조는 아직 |
+| 12/02 로그인 기존 기업에서 DART 재조회 경로 없음 | 기존 기업은 저장 정보만 사용하고 비로그인 DART 보완 기능에 한정 | 저장 기업별 조회 버튼·조회 결과 미리보기·빈 항목만 별도 저장. 기존 값 덮어쓰기 방지 | [CI 성공 46897288665](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46897288665), 실제 DB 저장 미검증 |
+| 12/02 로그인 기업자료 준비에 DART 시작 선택 없음 | DART 시작 코드는 게스트 분기에만 구현 | 로그인에서도 공시/PDF 시작 선택, 계정별 기존 기업 복원과 동일 회사명 보호 | [CI 성공 46900602429](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46900602429) |
+| 12/02 모바일 삼성전자 ‘DART 기업 찾기’ → ‘DART에 연결하지 못했습니다’ | `corpCode.xml` 전체 목록 조회에서 연결 실패. 구체적 HTTP/네트워크 원인은 구분 불가 | DART 외부 호출 일시 오류 재시도, HTTP/타임아웃 안내 분리, `company.json` 개별 법인번호 8자리 대체 조회 | [CI 성공 46901333106](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46901333106); 실 API 성공 미확인 |
+| 12/02 대체 조회 코드가 CI `SyntaxError` | 추가 import의 줄바꿈 문자 표현이 잘못 들어감 | 소스 문법 수정(`e52cdbf`) | 최종 CI 통과 |
+| 12/03 PDF만 기업자료 업로드 가능 | 업로드한 모든 파일을 `fitz.open(..., filetype='pdf')`로 해석, 확장자 제한 `type=['pdf']` | 비PDF DOCX·HWPX·TXT 별도 텍스트 추출 함수 도입, 업로드 UI 4종 제공, PDF 재무 파서만 PDF에 한정 | DOCX/HWPX/TXT/PDF 실파일 자동검사 통과; 실사이트 미확인 |
+| 12/03 새 파일 버튼 명칭으로 이전 테스트 실패 | 모바일 검사에 이전 리터럴 ‘PDF 파일로 시작’ 고정 | 게스트·로그인·모바일 시작 화면 검사 기대값 갱신 | 최종 CI 통과 |
+| 12/03 CI 신규 테스트 `ModuleNotFoundError: docx`·`No module named 'fitz'` | 새 파일 테스트를 문서 라이브러리/PyMuPDF 설치 전 실행 | 출력·입력 공통 의존성 설치 후 4종 문서 테스트 실행하도록 Workflow 순서 변경 | [CI 46994597305 전체 성공](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46994597305) |
+
+**정확성·보안:** 4종 업로드에서 ‘텍스트 추출’과 ‘재무 숫자 원본 검증’을 혼동하지 않음. 손상된 ZIP, 미지원 HWP/DOC, OCR 필요 문서 및 길이 제한 안내는 명시. 기존 B 비율 계산·C 분석 원형과 Supabase 스키마·기존 행은 변경하지 않음.
+
+**자세한 기록:** [A 12/02](personal-work/A_김서현/2026-12-02.md) · [A 12/03](personal-work/A_김서현/2026-12-03.md).
