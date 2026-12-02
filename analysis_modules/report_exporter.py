@@ -1,7 +1,7 @@
 import io
 import os
 import zipfile
-from xml.sax.saxutils import escape
+from pathlib import Path
 from docx import Document
 from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -11,6 +11,7 @@ from fpdf import FPDF
 def _find_korean_font() -> str | None:
     """Streamlit Cloud(Linux) 및 로컬 OS에서 사용 가능한 한글 TTF 폰트 탐색"""
     candidates = [
+        str(Path(__file__).resolve().parents[1] / "assets" / "NanumGothic.ttf"),
         "assets/NanumGothic.ttf",
         "NanumGothic.ttf",
         "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
@@ -74,25 +75,35 @@ def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes
 
 
 def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
-    """수정된 보고서 텍스트를 한글 폰트가 적용된 PDF(.pdf) 바이트로 변환"""
+    """Build Korean PDF without leaking horizontal cursor positions between lines."""
+    font_path = _find_korean_font()
+    if not font_path:
+        raise RuntimeError("한글 PDF 생성에 필요한 글꼴을 찾지 못했습니다. NanumGothic.ttf 배포 여부를 확인해 주세요.")
+
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.set_margins(left=15, top=15, right=15)
+    pdf.add_font("KoreanFont", "", font_path)
+    pdf.add_font("KoreanFont", "B", font_path)
     pdf.add_page()
 
-    font_path = _find_korean_font()
-    if font_path:
-        pdf.add_font("KoreanFont", "", font_path)
-        pdf.add_font("KoreanFont", "B", font_path)
-        font_family = "KoreanFont"
-    else:
-        font_family = "Helvetica"
+    # multi_cell() normally leaves X at the right edge (version-dependent).
+    # Reset both X and Y after EVERY paragraph, even for section headings.
+    def paragraph(value: str, *, size: float = 10, bold: bool = False,
+                  line_height: float = 6, color=(0, 0, 0)):
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("KoreanFont", "B" if bold else "", size)
+        pdf.set_text_color(*color)
+        pdf.multi_cell(
+            w=pdf.w - pdf.l_margin - pdf.r_margin,
+            h=line_height,
+            text=value,
+            new_x="LMARGIN", new_y="NEXT", wrapmode="CHAR",
+        )
+        pdf.set_text_color(0, 0, 0)
 
-    pdf.set_font(font_family, "B", 16)
-    pdf.cell(
-        0, 12,
-        f"[{company_name}] AI 기업진단 검토보고서 초안",
-        new_x="LMARGIN", new_y="NEXT", align="C",
-    )
+    paragraph(f"[{company_name}] AI 기업진단 검토보고서 초안",
+              size=16, bold=True, line_height=10, color=(20, 55, 115))
     pdf.ln(4)
 
     section_prefixes = ("1. ", "2. ", "3. ", "4. ", "5. ", "6. ")
@@ -100,7 +111,6 @@ def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
         "재무 위험요인", "추가 확인사항", "사업 위험요인",
         "자료 검증사항", "5개 평가항목별", "사전 현장실사",
     )
-
     for raw_line in report_text.splitlines():
         line = raw_line.strip()
         if not line:
@@ -108,77 +118,45 @@ def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
             continue
         if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안"):
             continue
-
         if any(line.startswith(p) for p in section_prefixes):
             pdf.ln(3)
-            pdf.set_font(font_family, "B", 13)
-            pdf.set_text_color(20, 55, 115)
-            pdf.multi_cell(0, 8, line)
-            pdf.set_text_color(0, 0, 0)
+            paragraph(line, size=13, bold=True, line_height=8, color=(20, 55, 115))
         elif any(line.startswith(p) for p in sub_prefixes):
             pdf.ln(1.5)
-            pdf.set_font(font_family, "B", 11)
-            pdf.set_text_color(45, 85, 150)
-            pdf.multi_cell(0, 7, line)
-            pdf.set_text_color(0, 0, 0)
+            paragraph(line, size=11, bold=True, line_height=7, color=(45, 85, 150))
         elif line.startswith("※"):
-            pdf.set_font(font_family, "", 9)
-            pdf.set_text_color(100, 100, 100)
-            pdf.multi_cell(0, 5.5, line)
-            pdf.set_text_color(0, 0, 0)
+            paragraph(line, size=9, line_height=5.5, color=(100, 100, 100))
         else:
-            pdf.set_font(font_family, "", 10)
-            pdf.multi_cell(0, 6, line)
-
+            paragraph(line)
     return bytes(pdf.output())
 
 
 def generate_hwpx_bytes(report_text: str, company_name: str = "기업") -> bytes:
-    """한글(Hancom Office)에서 바로 열리고 편집되는 표준 개방형 한글 포맷(.hwpx) 생성"""
-    paragraphs_xml = []
-    full_lines = [f"[{company_name}] AI 기업진단 검토보고서 초안", ""] + report_text.splitlines()
+    """Use a standards-aware HWPX engine rather than hand-assembled invalid XML.
 
-    for line in full_lines:
-        escaped_line = escape(line)
-        paragraphs_xml.append(
-            f'<hp:p paraPrIDRef="0" styleIDRef="0">'
-            f'<hp:run charPrIDRef="0"><hp:t>{escaped_line}</hp:t></hp:run>'
-            f'</hp:p>'
-        )
+    python-hwpx provides a real Hancom-compatible package template, section
+    properties, style references and manifest. Save to an in-memory stream only.
+    """
+    from hwpx import HwpxDocument
 
-    section_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<hs:sec xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"
-        xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section">
-    {''.join(paragraphs_xml)}
-</hs:sec>"""
-
-    header_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<hh:head xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" version="1.4" secCnt="1">
-    <hh:beginNum page="1" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/>
-</hh:head>"""
-
-    content_hpf = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<opf:package xmlns:opf="http://www.idpf.org/2007/opf/" version="" unique-identifier="" id="">
-    <opf:metadata>
-        <opf:title>AI 기업진단 검토보고서</opf:title>
-        <opf:language>ko</opf:language>
-    </opf:metadata>
-    <opf:manifest>
-        <opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>
-        <opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>
-    </opf:manifest>
-    <opf:spine>
-        <opf:itemref idref="header" linear="yes"/>
-        <opf:itemref idref="section0" linear="yes"/>
-    </opf:spine>
-</opf:package>"""
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("mimetype", "application/hwp+zip", compress_type=zipfile.ZIP_STORED)
-        zf.writestr("Contents/header.xml", header_xml)
-        zf.writestr("Contents/section0.xml", section_xml)
-        zf.writestr("Contents/content.hpf", content_hpf)
-
-    buf.seek(0)
-    return buf.getvalue()
+    doc = HwpxDocument.new()
+    doc.add_paragraph(f"[{company_name}] AI 기업진단 검토보고서 초안")
+    for line in report_text.splitlines():
+        # Retain blank lines and Korean source text without inventing details.
+        doc.add_paragraph(line)
+    stream = io.BytesIO()
+    doc.save(stream)
+    data = stream.getvalue()
+    # Reject malformed output rather than handing users an unusable .hwpx.
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        names = set(archive.namelist())
+        required = {
+            "mimetype", "version.xml", "META-INF/container.xml",
+            "Contents/header.xml", "Contents/section0.xml",
+            "Contents/content.hpf",
+        }
+        if not required.issubset(names) or archive.read("mimetype") != b"application/hwp+zip":
+            raise ValueError("HWPX 문서 필수 구성정보가 누락되었습니다.")
+        if archive.testzip() is not None:
+            raise ValueError("HWPX 압축 파일 무결성 확인에 실패했습니다.")
+    return data
