@@ -35,6 +35,16 @@ class SignedInDartStartTests(unittest.TestCase):
         self.assertNotIn('.update(', source)
         self.assertNotIn('.delete(', source)
 
+    def test_direct_official_corporation_lookup_has_identity_guard(self):
+        source = (ROOT / "signed_in_dart_start.py").read_text(encoding="utf-8")
+        ast.parse(source)
+        self.assertIn('고유번호로 기업 확인', source)
+        self.assertIn('_json("company.json", api_key, corp_code=direct_code)', source)
+        self.assertIn('len(direct_code) != 8 or not direct_code.isdigit()', source)
+        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', source)
+        self.assertIn('parse_company_overview(data, direct_code, official_name)', source)
+        self.assertIn('st.session_state["signed_dart_start_matches"]', source)
+
     def test_existing_guest_flow_remains_isolated(self):
         source = (ROOT / "app_pages" / "upload.py").read_text(encoding="utf-8")
         self.assertIn('if st.session_state.get("access_mode") == "guest":', source)
