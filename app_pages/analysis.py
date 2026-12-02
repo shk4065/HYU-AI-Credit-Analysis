@@ -184,6 +184,13 @@ with st.expander("기업 기본정보 보기", expanded=False):
     else:
         st.info("먼저 기업을 선택하거나 자료를 등록해 주세요.")
 
+    if not is_guest and company_id and company_info.get("company_name"):
+        st.divider()
+        from dart_profile_refresh_ui import render_signed_in_dart_basics_refresh
+        render_signed_in_dart_basics_refresh(
+            company_id, company_data, company_info, supabase,
+        )
+
 st.divider()
 
 # 재무 분석 결과 (B 담당)
