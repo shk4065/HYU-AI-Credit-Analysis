@@ -37,7 +37,9 @@ class GuestUploadChoiceTests(unittest.TestCase):
         self.assertIn('.st-key-guest_start_banner_cards', choices)
         self.assertIn('st.columns(2, gap="large")', choices)
         # Never apply banner dimensions to form/save buttons elsewhere.
-        self.assertNotIn('<style>', SOURCE[end:])
+        # The other (signed-in) start screen has its own scoped styling.
+        guest_tail = SOURCE[end:SOURCE.index('else:\n    # Signed-in users may start')]
+        self.assertNotIn('<style>', guest_tail)
 
     def test_dart_mode_renders_only_dart_before_pdf_widgets(self):
         self.assertIn('if guest_upload_method == "dart":', SOURCE)
