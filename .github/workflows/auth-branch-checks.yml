@@ -101,6 +101,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_report_exports.py' -v
       - name: Execute the actual report page and check live warning and TXT output
         run: python -m unittest discover -s tests -p 'test_report_warning_page_execution.py' -v
+      - name: Check signed-in DART or PDF start without overwriting existing companies
+        run: python -m unittest discover -s tests -p 'test_signed_in_dart_start.py' -v
       - name: Verify signed-in DART company overview refresh never overwrites stored values
         run: python -m unittest discover -s tests -p 'test_signed_in_dart_refresh.py' -v
       - name: Check DART-first guest flow hides unused PDF uploader
