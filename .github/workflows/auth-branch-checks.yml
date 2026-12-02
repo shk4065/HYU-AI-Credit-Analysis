@@ -73,8 +73,6 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_dart_api.py' -v
       - name: Test B financial calculations and validation
         run: python -m unittest discover -s tests -p 'test_financial_integration.py' -v
-      - name: Test PDF DOCX HWPX TXT document uploads and text extraction
-        run: python -m unittest discover -s tests -p 'test_document_ingest.py' -v
       - name: Test PDF financial-statement autofill safety and B ratio handoff
         run: python -m unittest discover -s tests -p 'test_financial_autofill.py' -v
       - name: Test PDF word coordinate reconstruction without storing files
@@ -98,7 +96,9 @@ jobs:
       - name: Verify report provenance and quality warnings
         run: python -m unittest discover -s tests -p 'test_final_report_quality.py' -v
       - name: Install report export dependencies for actual report page tests
-        run: python -m pip install python-docx fpdf2 python-hwpx==7.0.0
+        run: python -m pip install python-docx fpdf2 python-hwpx==7.0.0 PyMuPDF
+      - name: Test PDF DOCX HWPX TXT document uploads and text extraction
+        run: python -m unittest discover -s tests -p 'test_document_ingest.py' -v
       - name: Validate Word PDF and HWPX exports with Korean text
         run: python -m unittest discover -s tests -p 'test_report_exports.py' -v
       - name: Execute the actual report page and check live warning and TXT output
