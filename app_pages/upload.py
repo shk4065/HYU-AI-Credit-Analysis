@@ -107,6 +107,63 @@ if st.session_state.get("access_mode") == "guest":
         st.stop()
     st.caption("PDF 파일을 업로드하거나 기업정보를 직접 입력해 주세요.")
 else:
+    # Signed-in users may start with public DART filings without any PDF.
+    # Choosing a path is UI-only: it does not create or overwrite DB records.
+    signed_method = st.session_state.get("signed_upload_method")
+    if signed_method not in ("dart", "pdf"):
+        st.caption("공시 기업 검색 또는 PDF 업로드 중 시작할 방법을 선택해 주세요.")
+        st.markdown(
+            """
+            <style>
+            .st-key-signed_start_banner_cards [data-testid="stButton"] button {
+                width: 100%; min-height: 148px; border-radius: 18px;
+                padding: 22px 18px; font-size: 1.35rem; font-weight: 750;
+                white-space: normal;
+            }
+            @media (max-width: 760px) {
+                .st-key-signed_start_banner_cards [data-testid="stHorizontalBlock"] {
+                    flex-direction: column !important; align-items: stretch !important;
+                }
+                .st-key-signed_start_banner_cards [data-testid="stHorizontalBlock"] > * {
+                    width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+                }
+                .st-key-signed_start_banner_cards [data-testid="stButton"] button {
+                    min-height: 112px; font-size: 1.18rem;
+                }
+            }
+            </style>
+            """, unsafe_allow_html=True,
+        )
+        with st.container(key="signed_start_banner_cards"):
+            dart_col, pdf_col = st.columns(2, gap="large")
+            with dart_col:
+                if st.button(
+                    "DART 공시로 시작 (PDF 불필요)",
+                    key="signed_method_choose_dart", type="primary",
+                    use_container_width=True,
+                ):
+                    st.session_state["signed_upload_method"] = "dart"
+                    st.rerun()
+            with pdf_col:
+                if st.button(
+                    "PDF 파일로 시작",
+                    key="signed_method_choose_pdf",
+                    use_container_width=True,
+                ):
+                    st.session_state["signed_upload_method"] = "pdf"
+                    st.rerun()
+        st.stop()
+
+    if st.button("← 다른 방식 선택", key="signed_method_back"):
+        st.session_state.pop("signed_upload_method", None)
+        st.rerun()
+
+    if signed_method == "dart":
+        from signed_in_dart_start import render_signed_in_dart_start
+        render_signed_in_dart_start()
+        # Never render PDF upload, manual company forms, or save action here.
+        st.stop()
+
     st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
 if st.session_state.get("access_mode") == "signed_in":
     st.caption("이미 저장한 기업의 직원 수·업종 등만 고치려면 '저장된 기업 조회 → 기업 기본정보 수정'을 이용하세요. PDF 재업로드는 필요하지 않습니다.")
