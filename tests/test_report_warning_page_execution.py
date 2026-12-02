@@ -97,9 +97,9 @@ def fake_streamlit_page(session):
     streamlit.text_area = lambda label, value="", **kw: (
         rendered["areas"].append((label, value, kw)) or value
     )
-    for name in ("title", "caption", "write", "subheader", "divider", "success"):
+    for name in ("title", "caption", "write", "subheader", "divider", "success", "markdown"):
         setattr(streamlit, name, lambda *args, **kwargs: None)
-    streamlit.button = lambda *args, **kwargs: False
+    # Select TXT deterministically to preserve the original smoke-test purpose.\n    streamlit.radio = lambda *args, **kwargs: "텍스트 (.txt)"\n    streamlit.button = lambda *args, **kwargs: False
     streamlit.checkbox = lambda *args, **kwargs: False
     streamlit.stop = lambda: (_ for _ in ()).throw(
         AssertionError("Guest report had no selected company")
@@ -137,17 +137,17 @@ class ReportWarningExecutionSmokeTests(TestCase):
         self.assertIn("docs.google.com/forms/", survey_links[0][0][1])
         downloaded = rendered["downloads"]
         self.assertEqual(len(downloaded), 1)
-        self.assertEqual(downloaded[0][1]["label"], "보고서 초안 다운로드")
+        self.assertEqual(downloaded[0][1]["label"], "보고서 초안 다운로드 (텍스트 (.txt))")
         body = downloaded[0][1]["data"]
-        self.assertIn("직원 수: 317", body)
-        self.assertIn("직원 수 기준일: 직원 수 기준일 미기록", body)
-        self.assertIn("2023~2024년 · 단위 원", body)
-        self.assertIn("매출액 증가율: 1.50%", body)
-        self.assertIn("부채비율: 40.76%", body)
-        self.assertIn("자동 탐지된 위험요인 없음", body)
-        self.assertIn("담당자 입력 기준 확인 완료: 0건 / 총 1건", body)
-        self.assertIn("현재 기업정보·재무분석·현장실사 입력이 다릅니다", body)
-        self.assertIn("25년 상반기 양산 예정", body)
+        self.assertIn("직원 수: 317", body.decode("utf-8-sig"))
+        self.assertIn("직원 수 기준일: 직원 수 기준일 미기록", body.decode("utf-8-sig"))
+        self.assertIn("2023~2024년 · 단위 원", body.decode("utf-8-sig"))
+        self.assertIn("매출액 증가율: 1.50%", body.decode("utf-8-sig"))
+        self.assertIn("부채비율: 40.76%", body.decode("utf-8-sig"))
+        self.assertIn("자동 탐지된 위험요인 없음", body.decode("utf-8-sig"))
+        self.assertIn("담당자 입력 기준 확인 완료: 0건 / 총 1건", body.decode("utf-8-sig"))
+        self.assertIn("현재 기업정보·재무분석·현장실사 입력이 다릅니다", body.decode("utf-8-sig"))
+        self.assertIn("25년 상반기 양산 예정", body.decode("utf-8-sig"))
         self.assertIn("현장실사 추가 메모\nㅇㅇ", body)
         self.assertTrue(downloaded[0][1]["file_name"].endswith(".txt"))
 
