@@ -6,6 +6,8 @@ provisional until a user verifies the DART filing.
 import io
 import json
 import re
+import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,18 +32,49 @@ class DartError(ValueError):
 
 
 def _get(endpoint, key, **params):
+    """Fetch one DART resource and explain safe, actionable network failures."""
     if not key:
         raise DartError("DART 인증키가 설정되지 않았습니다.")
     query = urllib.parse.urlencode({"crtfc_key": key, **params})
-    request = urllib.request.Request(BASE + endpoint + "?" + query, headers={"User-Agent": "HYU-AI-Credit-Analysis/1.0"})
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise DartError("DART에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.") from None
-    if len(data) > MAX_BYTES:
-        raise DartError("DART 응답 파일이 허용 크기를 초과했습니다.")
-    return data
+    request = urllib.request.Request(
+        BASE + endpoint + "?" + query,
+        headers={"User-Agent": "HYU-AI-Credit-Analysis/1.0"},
+    )
+    # The large corporation-code ZIP is prone to transient Cloud timeouts.
+    # Only retry connection or transient server errors, not invalid credentials.
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                data = response.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise DartError("DART 응답 파일이 허용 크기를 초과했습니다.")
+            return data
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            if status in (429, 500, 502, 503, 504) and attempt == 0:
+                time.sleep(0.7)
+                continue
+            if status in (401, 403):
+                raise DartError(
+                    f"DART 서버가 접근을 거부했습니다(HTTP {status}). "
+                    "API 인증키 또는 배포 서버 접근 제한을 확인해 주세요."
+                ) from None
+            if status == 429:
+                raise DartError("DART 서버에서 요청을 제한했습니다(HTTP 429). 나중에 다시 시도해 주세요.") from None
+            raise DartError(f"DART 서버 응답 오류(HTTP {status}). 잠시 후 다시 시도해 주세요.") from None
+        except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
+            if attempt == 0:
+                time.sleep(0.7)
+                continue
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower():
+                raise DartError(
+                    "DART 서버 연결 시간이 초과되었습니다. 배포 서버에서 공시 API로의 연결이 지연되고 있습니다."
+                ) from None
+            raise DartError(
+                f"DART 서버 네트워크 연결 실패({type(reason).__name__}). "
+                "배포 서버의 외부 인터넷 연결 또는 DART API 상태를 확인해 주세요."
+            ) from None
 
 
 def _json(endpoint, key, **params):
