@@ -73,6 +73,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_dart_api.py' -v
       - name: Test B financial calculations and validation
         run: python -m unittest discover -s tests -p 'test_financial_integration.py' -v
+      - name: Test PDF DOCX HWPX TXT document uploads and text extraction
+        run: python -m unittest discover -s tests -p 'test_document_ingest.py' -v
       - name: Test PDF financial-statement autofill safety and B ratio handoff
         run: python -m unittest discover -s tests -p 'test_financial_autofill.py' -v
       - name: Test PDF word coordinate reconstruction without storing files
