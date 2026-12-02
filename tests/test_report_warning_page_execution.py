@@ -99,7 +99,9 @@ def fake_streamlit_page(session):
     )
     for name in ("title", "caption", "write", "subheader", "divider", "success", "markdown"):
         setattr(streamlit, name, lambda *args, **kwargs: None)
-    # Select TXT deterministically to preserve the original smoke-test purpose.\n    streamlit.radio = lambda *args, **kwargs: "텍스트 (.txt)"\n    streamlit.button = lambda *args, **kwargs: False
+    # Select TXT deterministically to preserve the original smoke-test purpose.
+    streamlit.radio = lambda *args, **kwargs: "텍스트 (.txt)"
+    streamlit.button = lambda *args, **kwargs: False
     streamlit.checkbox = lambda *args, **kwargs: False
     streamlit.stop = lambda: (_ for _ in ()).throw(
         AssertionError("Guest report had no selected company")
@@ -148,7 +150,7 @@ class ReportWarningExecutionSmokeTests(TestCase):
         self.assertIn("담당자 입력 기준 확인 완료: 0건 / 총 1건", body.decode("utf-8-sig"))
         self.assertIn("현재 기업정보·재무분석·현장실사 입력이 다릅니다", body.decode("utf-8-sig"))
         self.assertIn("25년 상반기 양산 예정", body.decode("utf-8-sig"))
-        self.assertIn("현장실사 추가 메모\nㅇㅇ", body)
+        self.assertIn("현장실사 추가 메모\nㅇㅇ", body.decode("utf-8-sig"))
         self.assertTrue(downloaded[0][1]["file_name"].endswith(".txt"))
 
     def test_no_downloaded_file_is_written_to_db(self):
