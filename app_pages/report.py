@@ -35,12 +35,29 @@ inspection_result = st.session_state.get(
     "inspection_results", {}
 )
 
-company_name = company_info.get("company_name", "기업명 미입력")
+def _display_basic(value):
+    """Never render database NULL/None as a literal in report text."""
+    if value is None or not str(value).strip() or str(value).strip().lower() in ("none", "null"):
+        return "미입력"
+    return str(value).strip()
+
+
+company_name = _display_basic(company_info.get("company_name"))
+industry_label = _display_basic(company_info.get("industry"))
+establishment_label = _display_basic(company_info.get("establishment_date"))
+employee_label = _display_basic(company_info.get("employee_count"))
 
 st.subheader("① 보고서 기본정보")
 st.write("기업명:", company_name)
-st.write("업종:", company_info.get("industry", "미입력"))
-st.write("설립일:", company_info.get("establishment_date", "미입력"))
+st.write("업종:", industry_label)
+st.write("설립일:", establishment_label)
+
+if industry_label == "미입력" or establishment_label == "미입력":
+    st.warning("선택한 기업의 기본정보 중 업종 또는 설립일이 저장되어 있지 않습니다. 확인된 정보를 입력한 뒤 보고서를 다시 작성해 주세요.")
+    if not is_guest:
+        st.page_link("app_pages/companies.py", label="저장된 기업 기본정보 수정하기", icon="✏️")
+    else:
+        st.caption("DART 기업개황을 다시 확인하거나 기업자료 입력 화면에서 기본정보를 보완해 주세요.")
 
 st.divider()
 
@@ -224,9 +241,9 @@ AI 기업진단 지원 서비스
 기업명: {company_name}
 
 1. 기업 기본정보
-업종: {company_info.get("industry", "미입력")}
-설립일: {company_info.get("establishment_date", "미입력")}
-직원 수: {company_info.get("employee_count", "미입력")}
+업종: {industry_label}
+설립일: {establishment_label}
+직원 수: {employee_label}
 직원 수 기준일: {employee_reference_note(company_info)}
 
 2. 재무 분석 결과
