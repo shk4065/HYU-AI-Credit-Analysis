@@ -8,7 +8,8 @@ import streamlit as st
 
 from analysis_modules.dart_api import DartError, search_corporations, _json
 from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,\n    parse_company_overview,
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+    parse_company_overview,
 )
 from dart_entry_ui import _directory
 from supabase_client import get_supabase_client
