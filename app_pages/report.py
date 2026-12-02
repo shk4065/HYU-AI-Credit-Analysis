@@ -317,31 +317,40 @@ export_format = st.radio(
 
 safe_company_name = company_name.replace(" ", "_")
 
-if export_format == "워드 (.docx)":
-    download_data = generate_docx_bytes(edited_report, company_name)
-    download_name = f"{safe_company_name}_기업검토보고서.docx"
-    download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-elif export_format == "PDF (.pdf)":
-    download_data = generate_pdf_bytes(edited_report, company_name)
-    download_name = f"{safe_company_name}_기업검토보고서.pdf"
-    download_mime = "application/pdf"
-elif export_format == "한글 (.hwpx)":
-    download_data = generate_hwpx_bytes(edited_report, company_name)
-    download_name = f"{safe_company_name}_기업검토보고서.hwpx"
-    download_mime = "application/hwp+zip"
-else:
-    download_data = edited_report.encode("utf-8-sig")
-    download_name = f"{safe_company_name}_기업검토보고서.txt"
-    download_mime = "text/plain"
+download_data = None
+download_name = ""
+download_mime = ""
+try:
+    if export_format == "워드 (.docx)":
+        download_data = generate_docx_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.docx"
+        download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif export_format == "PDF (.pdf)":
+        download_data = generate_pdf_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.pdf"
+        download_mime = "application/pdf"
+    elif export_format == "한글 (.hwpx)":
+        download_data = generate_hwpx_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.hwpx"
+        download_mime = "application/hwp+zip"
+    else:
+        download_data = edited_report.encode("utf-8-sig")
+        download_name = f"{safe_company_name}_기업검토보고서.txt"
+        download_mime = "text/plain"
+except Exception as exc:
+    # Export errors must not crash the report page or discard the edited draft.
+    st.error(f"{export_format} 파일 생성에 실패했습니다. 관리자에게 오류 유형({type(exc).__name__})을 알려주세요.")
+    st.info("현재 보고서 내용은 유지됩니다. 텍스트 또는 워드 형식으로 내려받을 수 있습니다.")
 
-st.download_button(
-    label=f"보고서 초안 다운로드 ({export_format})",
-    data=download_data,
-    file_name=download_name,
-    mime=download_mime,
-    type="primary",
-    use_container_width=True,
-)
+if download_data is not None:
+    st.download_button(
+        label=f"보고서 초안 다운로드 ({export_format})",
+        data=download_data,
+        file_name=download_name,
+        mime=download_mime,
+        type="primary",
+        use_container_width=True,
+    )
 
 # Show the optional survey after report output; never pass report text or user data.
 st.divider()
