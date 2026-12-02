@@ -46,10 +46,10 @@ def load_company(company_id):
         "company_info": {
             "company_name": record.get("company_name") or "",
             "business_registration_number": record.get("business_registration_number"),
-            "industry": record.get("industry"),
+            "industry": record.get("industry") or "",
             "industry_code": record.get("industry_code"),
             "industry_name": record.get("industry_name"),
-            "establishment_date": record.get("establishment_date"),
+            "establishment_date": record.get("establishment_date") or "",
             "employee_count": record.get("employee_count"),
         },
         "documents": documents,
