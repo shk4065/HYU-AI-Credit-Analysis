@@ -96,7 +96,9 @@ jobs:
       - name: Verify report provenance and quality warnings
         run: python -m unittest discover -s tests -p 'test_final_report_quality.py' -v
       - name: Install report export dependencies for actual report page tests
-        run: python -m pip install python-docx fpdf2
+        run: python -m pip install python-docx fpdf2 python-hwpx==7.0.0
+      - name: Validate Word PDF and HWPX exports with Korean text
+        run: python -m unittest discover -s tests -p 'test_report_exports.py' -v
       - name: Execute the actual report page and check live warning and TXT output
         run: python -m unittest discover -s tests -p 'test_report_warning_page_execution.py' -v
       - name: Check DART-first guest flow hides unused PDF uploader
