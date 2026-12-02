@@ -79,7 +79,7 @@ if st.session_state.get("access_mode") == "guest":
                     st.rerun()
             with col_pdf:
                 if st.button(
-                    "PDF 파일로 시작",
+                    "파일 업로드로 시작 (PDF·워드·한글·텍스트)",
                     key="guest_method_choose_pdf",
                     use_container_width=True,
                 ):
@@ -146,7 +146,7 @@ else:
                     st.rerun()
             with pdf_col:
                 if st.button(
-                    "PDF 파일로 시작",
+                    "파일 업로드로 시작 (PDF·워드·한글·텍스트)",
                     key="signed_method_choose_pdf",
                     use_container_width=True,
                 ):
