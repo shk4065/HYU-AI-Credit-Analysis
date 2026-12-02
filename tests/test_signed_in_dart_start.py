@@ -11,7 +11,7 @@ class SignedInDartStartTests(unittest.TestCase):
         source = (ROOT / "app_pages" / "upload.py").read_text(encoding="utf-8")
         ast.parse(source)
         self.assertIn('"DART 공시로 시작 (PDF 불필요)"', source)
-        self.assertIn('"PDF 파일로 시작"', source)
+        self.assertIn('"파일 업로드로 시작 (PDF·워드·한글·텍스트)"', source)
         self.assertIn('signed_method == "dart"', source)
         self.assertIn('render_signed_in_dart_start()', source)
         self.assertIn('st.session_state.pop("signed_upload_method", None)', source)
