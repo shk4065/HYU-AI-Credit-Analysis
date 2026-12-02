@@ -105,7 +105,7 @@ if st.session_state.get("access_mode") == "guest":
                 render_next_step("app_pages/analysis.py", label="분석 결과", key="upload_dart")
         # DART mode never renders the PDF upload or manual company forms.
         st.stop()
-    st.caption("PDF 파일을 업로드하거나 기업정보를 직접 입력해 주세요.")
+    st.caption("PDF·워드·한글·텍스트 파일을 업로드하거나 기업정보를 직접 입력해 주세요.")
 else:
     # Signed-in users may start with public DART filings without any PDF.
     # Choosing a path is UI-only: it does not create or overwrite DB records.
@@ -164,7 +164,7 @@ else:
         # Never render PDF upload, manual company forms, or save action here.
         st.stop()
 
-    st.caption("기업의 사업계획서, IR 자료 및 재무제표를 업로드하세요.")
+    st.caption("기업의 사업계획서, IR 자료 및 재무제표를 PDF·워드·한글·텍스트 형식으로 업로드하세요.")
 if st.session_state.get("access_mode") == "signed_in":
     st.caption("이미 저장한 기업의 직원 수·업종 등만 고치려면 '저장된 기업 조회 → 기업 기본정보 수정'을 이용하세요. PDF 재업로드는 필요하지 않습니다.")
 
@@ -185,8 +185,8 @@ def classify_document(file_name):
 
 # PDF 텍스트 추출
 uploaded_files = st.file_uploader(
-    "기업 관련 PDF 파일을 업로드하세요.",
-    type=["pdf"],
+    "기업 관련 파일을 업로드하세요 (PDF, 워드 DOCX, 한글 HWPX, 텍스트 TXT).",
+    type=["pdf", "docx", "hwpx", "txt"],
     accept_multiple_files=True,
     key="company_pdf_uploads",
 )
@@ -195,63 +195,80 @@ all_text = ""
 documents = []
 
 if uploaded_files:
+    from analysis_modules.document_ingest import extract_document_text, DocumentReadError
     for uploaded_file in uploaded_files:
         try:
-            pdf_document = fitz.open(
-                stream=uploaded_file.getvalue(),
-                filetype="pdf"
-            )
-
-            document_text = ""
-            # Keep only a tiny list of statement-candidate pages for the
-            # coordinate-aware parser; never retain raw PDF bytes in the DB.
-            geometry_page_candidates = []
-
-            for page_number, page in enumerate(pdf_document):
-                page_text = page.get_text("text", sort=True)
-                # Actual amounts may be printed in separate PDF columns and
-                # disappear from the row-based text representation.
-                if any(term in re.sub(r"\s+", "", page_text) for term in (
-                    "재무상태표", "포괄손익계산서", "손익계산서"
-                )):
-                    if len(geometry_page_candidates) < 200:
-                        geometry_page_candidates.append((page_number + 1, page_text))
-                document_text += (
-                    f"\n\n--- {uploaded_file.name} "
-                    f"{page_number + 1}페이지 ---\n"
+            if Path(uploaded_file.name).suffix.lower() == ".pdf":
+                if not uploaded_file.getvalue() or len(uploaded_file.getvalue()) > 25 * 1024 * 1024:
+                    raise DocumentReadError("PDF는 25MB 이하의 파일만 업로드할 수 있습니다.")
+                pdf_document = fitz.open(
+                    stream=uploaded_file.getvalue(),
+                    filetype="pdf"
                 )
-                document_text += page_text
-
-            # Only structured numeric candidates go to the current session.
-            # Extraction issues never prevent basic PDF upload.
-            geometry_rows = []
-            try:
-                from analysis_modules.financial_geometry import extract_geometry_rows_from_document
-                geometry_rows = extract_geometry_rows_from_document(
-                    pdf_document, geometry_page_candidates, uploaded_file.name
-                )
-            except (ValueError, RuntimeError, TypeError):
-                pass
-            finally:
-                pdf_document.close()
-
-            all_text += document_text
-
-            documents.append({
-                "file_name": uploaded_file.name,
-                "document_type": classify_document(uploaded_file.name),
-                "text": document_text,
-                "geometry_rows": geometry_rows,
-                "geometry_pages_checked": len(geometry_page_candidates),
-            })
+    
+                document_text = ""
+                # Keep only a tiny list of statement-candidate pages for the
+                # coordinate-aware parser; never retain raw PDF bytes in the DB.
+                geometry_page_candidates = []
+    
+                for page_number, page in enumerate(pdf_document):
+                    page_text = page.get_text("text", sort=True)
+                    # Actual amounts may be printed in separate PDF columns and
+                    # disappear from the row-based text representation.
+                    if any(term in re.sub(r"\s+", "", page_text) for term in (
+                        "재무상태표", "포괄손익계산서", "손익계산서"
+                    )):
+                        if len(geometry_page_candidates) < 200:
+                            geometry_page_candidates.append((page_number + 1, page_text))
+                    document_text += (
+                        f"\n\n--- {uploaded_file.name} "
+                        f"{page_number + 1}페이지 ---\n"
+                    )
+                    document_text += page_text
+    
+                # Only structured numeric candidates go to the current session.
+                # Extraction issues never prevent basic PDF upload.
+                geometry_rows = []
+                try:
+                    from analysis_modules.financial_geometry import extract_geometry_rows_from_document
+                    geometry_rows = extract_geometry_rows_from_document(
+                        pdf_document, geometry_page_candidates, uploaded_file.name
+                    )
+                except (ValueError, RuntimeError, TypeError):
+                    pass
+                finally:
+                    pdf_document.close()
+    
+                all_text += document_text
+    
+                documents.append({
+                    "file_name": uploaded_file.name,
+                    "document_type": classify_document(uploaded_file.name),
+                    "text": document_text,
+                    "geometry_rows": geometry_rows,
+                    "geometry_pages_checked": len(geometry_page_candidates),
+                })
+    
+            else:
+                document_text = extract_document_text(uploaded_file.getvalue(), uploaded_file.name)
+                geometry_rows = []
+                geometry_page_candidates = []
+                all_text += document_text
+                documents.append({
+                    "file_name": uploaded_file.name,
+                    "document_type": classify_document(uploaded_file.name),
+                    "text": document_text,
+                    "geometry_rows": geometry_rows,
+                    "geometry_pages_checked": 0,
+                })
 
         except Exception as e:
             st.error(f"{uploaded_file.name} 파일 읽기 오류: {e}")
 
     if all_text.strip():
-        st.success("PDF 문서 내용을 읽었습니다.")
+        st.success("업로드한 문서 텍스트를 읽었습니다. 추출 내용을 확인해 주세요.")
 
-        with st.expander("추출된 PDF 내용 확인하기"):
+        with st.expander("추출된 문서 내용 확인하기"):
             st.text_area(
                 "문서 내용",
                 value=all_text,
@@ -263,12 +280,13 @@ st.divider()
 
 # B팀 PDF 추출 기능: 금액 후보를 확인용으로만 표시합니다.
 # 연결/별도 기준, 기간, 단위가 확정되지 않은 값은 비율 계산에 사용하지 않습니다.
-if uploaded_files:
+pdf_uploaded_files = [f for f in (uploaded_files or []) if Path(f.name).suffix.lower() == ".pdf"]
+if pdf_uploaded_files:
     with st.expander("PDF 재무정보 자동 추출 (선택)"):
         st.caption("금액 후보는 원문 확인을 돕는 참고자료입니다. 같은 항목이 주석/표에 반복될 수 있으며, "
                    "연도별 숫자와 금액 단위를 자동 확정하지 않습니다.")
         fingerprint = hashlib.sha256()
-        for file in uploaded_files:
+        for file in pdf_uploaded_files:
             fingerprint.update(file.name.encode("utf-8"))
             fingerprint.update(file.getvalue())
         digest = fingerprint.hexdigest()
@@ -278,7 +296,7 @@ if uploaded_files:
             try:
                 from analysis_modules.pdf_extractor import extract_financial_candidates
                 with tempfile.TemporaryDirectory(prefix="credit_fin_") as folder:
-                    for index, uploaded in enumerate(uploaded_files):
+                    for index, uploaded in enumerate(pdf_uploaded_files):
                         temp_file = Path(folder) / f"{index}.pdf"
                         temp_file.write_bytes(uploaded.getvalue())
                         found = extract_financial_candidates(str(temp_file))
@@ -457,9 +475,9 @@ def extract_company_profile(text):
 
 st.subheader("② 기업 기본정보")
 
-if st.button("PDF에서 기업정보 자동 추출"):
+if st.button("업로드 문서에서 기업정보 자동 추출"):
     if not all_text.strip():
-        st.warning("먼저 PDF 파일을 업로드해 주세요.")
+        st.warning("먼저 지원되는 문서 파일을 업로드해 주세요.")
     else:
         ordered = sorted(documents, key=lambda d: (0 if "사업보고서" in d["file_name"] else 1, d["file_name"]))
         profile = {key: "" for key in ("company_name", "business_type", "established_date", "employee_count", "business_registration_number")}
@@ -501,7 +519,7 @@ if st.button("PDF에서 기업정보 자동 추출"):
         if found:
             st.success(f"기업정보 {len(found)}개 항목의 후보를 추출했습니다. 원문과 대조해 주세요.")
         else:
-            st.warning("기본정보를 찾지 못했습니다. '추출된 PDF 내용 확인하기'에서 텍스트 추출 여부를 확인해 주세요.")
+            st.warning("기본정보를 찾지 못했습니다. '추출된 문서 내용 확인하기'에서 텍스트 추출 여부를 확인해 주세요.")
         st.caption("직원 수·사업자등록번호 등 문서에서 확인되지 않은 항목은 자동으로 채우지 않습니다.")
         with st.expander("자동 추출 진단 정보"):
             st.write("업로드된 문서 수:", len(documents))
