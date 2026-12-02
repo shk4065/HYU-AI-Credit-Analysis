@@ -39,7 +39,7 @@ class MobileLayoutTests(unittest.TestCase):
 
     def test_two_entry_modes_and_back_button_remain(self):
         self.assertIn('"DART 공시로 시작 (PDF 불필요)"', UPLOAD)
-        self.assertIn('"PDF 파일로 시작"', UPLOAD)
+        self.assertIn('"파일 업로드로 시작 (PDF·워드·한글·텍스트)"', UPLOAD)
         self.assertIn('key="guest_start_banner_cards"', UPLOAD)
         self.assertIn('if guest_upload_method == "dart":', UPLOAD)
         self.assertIn('st.session_state.pop("guest_upload_method", None)', UPLOAD)
