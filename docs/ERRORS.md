@@ -244,3 +244,20 @@
 | 조회값 반영 후 아무런 피드백 없음 | 성공 문구 출력 직후 `st.rerun()`으로 사라짐 | 적용 지문을 기준으로 지속 안내·toast·입력 폼 자동 펼침·다시 반영 표시 | DART 정확한 수치 대조 |
 
 **해결 상태 해석:** 표의 “수정”은 해당 GitHub 코드 변경을 의미. CI 최신 전체 결과 및 스마트폰 실기기에서 모든 동선을 재검증했다고 의미하지 않음. Supabase 기존 자료·B/C 원형 코드 보존. 상세 증빙: [A 12/1 개인 업무일지](personal-work/A_김서현/2026-12-01.md) · [프로젝트 진행일지](PROGRESS.md).
+
+---
+
+## 2026-12-02 — 보고서 내보내기 4종 중 PDF/HWPX 및 CI 오류 해결
+
+| 관찰 오류 | 원인과 판단 근거 | 수정 작업 | 검증 결과 |
+|---|---|---|---|
+| 보고서 테스트 `ModuleNotFoundError: No module named 'docx'` | CI가 새 Word 출력에 필요한 `python-docx`를 설치하지 않음. GitHub Actions 실패 로그 46673353928 | Workflow 내 라이브러리 설치. PDF 의존성도 준비 | 다음 실행에서 라이브러리 설치 성공 확인 |
+| B 모듈 정적 가드가 삭제된 확인 체크박스를 요구 | 현행 재무 UI에서 필수 checkbox를 제거했으나 기존 Workflow 검사 조건이 낡음 | `if submitted:` 및 계산 제출 버튼 확인으로 변경 | 뒤이은 CI 전체 성공 |
+| `AttributeError: module 'streamlit' has no attribute 'markdown'` | 보고서 실실행 스모크 테스트용 fake Streamlit 객체가 신규 UI 메서드를 구현하지 않음. 46892611880 로그 | `markdown`/다운로드 형식 `radio`, TXT 바이트 디코딩 테스트 보완 | 전체 CI 성공 |
+| PDF 생성 중 `FPDFException: Not enough horizontal space to render a single character` | `fpdf2` 문단 사이 `multi_cell`의 커서 위치와 긴 한국어 텍스트 줄바꿈 문제 | 각 문단 좌측 여백으로 X 재설정, `new_x='LMARGIN',new_y='NEXT',wrapmode='CHAR'` 적용, 폰트 경로 개선 | 긴 한국어 PDF 자동 생성 테스트 통과, 사용자 실사이트에서 정상 확인 |
+| HWPX “알 수 없는 오류” | 기존 수동 ZIP/XML 파일에서 한글 문서 필수 정보 누락 및 호환 불량 | `python-hwpx`로 생성, 필수 ZIP 내부파일·mimetype 및 무결성 검사 | 생성·재열기 자동검사 통과, 사용자 실사이트에서 정상 확인 |
+| 생성 도중 보고서 페이지 전체 중단 | 예외가 Streamlit 화면까지 전파 | 형식별 예외 처리 및 TXT/Word 대체 안내, 편집 초안 유지 | CI 성공, 사용자 다운로드 정상 확인 |
+
+**증빙 및 작업 주체:** 원래 4종 기능의 최초 구현·로컬 검증은 팀원의 보고에 근거하고, 위 CI·PDF·HWPX 수정은 A의 후속 통합 작업임. [CI 최종 성공](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/46894473477) · [A 12/02 개인일지](personal-work/A_김서현/2026-12-02.md).
+
+**별도 미해결 관찰:** 다운로드 테스트 당시 삼성전자 보고서에 업종/설립일 `None`, 재무 및 사업분석 `분석 자료 없음`이 출력됨. 작성 데이터·기업 선택/저장 결과 연결 문제는 아직 확정 진단되지 않았으며 다운로드 문제와 구분함.
