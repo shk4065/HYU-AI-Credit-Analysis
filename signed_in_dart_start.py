@@ -6,9 +6,9 @@ are reloaded without modifying their records or previous analyses.
 from datetime import date
 import streamlit as st
 
-from analysis_modules.dart_api import DartError, search_corporations
+from analysis_modules.dart_api import DartError, search_corporations, _json
 from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,\n    parse_company_overview,
 )
 from dart_entry_ui import _directory
 from supabase_client import get_supabase_client
@@ -38,6 +38,41 @@ def render_signed_in_dart_start():
             st.session_state.pop("signed_dart_start_matches", None)
             st.warning(str(exc))
 
+    # Fallback when fetching the entire corpCode.xml directory times out.
+    # A single corporate overview API request is lighter, but the supplied
+    # corporation code must independently match the entered company name.
+    with st.expander("DART 전체 기업 목록 연결이 안 될 때 · 고유번호로 조회"):
+        st.caption("Open DART 고유번호(숫자 8자리)를 알고 있다면 전체 기업 목록 다운로드 없이 조회할 수 있습니다. "
+                   "회사명과 공식 기업개황이 일치해야 다음 단계로 진행됩니다.")
+        st.link_button("Open DART에서 고유번호 확인하기", "https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019018")
+        direct_code = st.text_input(
+            "DART 기업 고유번호 (8자리)", max_chars=8,
+            key="signed_dart_direct_code",
+            placeholder="숫자 8자리",
+        ).strip()
+        if st.button("고유번호로 기업 확인", key="signed_dart_direct_lookup",
+                     use_container_width=True):
+            if not query.strip():
+                st.warning("먼저 위의 기업명을 입력해 주세요.")
+            elif len(direct_code) != 8 or not direct_code.isdigit():
+                st.warning("DART 고유번호를 숫자 8자리로 입력해 주세요.")
+            else:
+                try:
+                    data = _json("company.json", api_key, corp_code=direct_code)
+                    official_name = str(data.get("corp_name") or "")
+                    if normalized_corp_name(official_name) != normalized_corp_name(query):
+                        st.error("입력한 기업명과 DART 고유번호의 공식 회사명이 다릅니다. 연결하지 않았습니다.")
+                    else:
+                        parse_company_overview(data, direct_code, official_name)
+                        st.session_state["signed_dart_start_matches"] = [{
+                            "corp_name": official_name,
+                            "corp_code": direct_code,
+                            "stock_code": str(data.get("stock_code") or ""),
+                        }]
+                        st.success("DART 기업개황에서 정확한 기업명을 확인했습니다.")
+                        st.rerun()
+                except DartError as exc:
+                    st.warning(str(exc))
     matches = st.session_state.get("signed_dart_start_matches") or []
     if not matches:
         return
