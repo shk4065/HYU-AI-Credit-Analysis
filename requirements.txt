@@ -6,3 +6,4 @@ openpyxl
 openai
 python-docx
 fpdf2
+python-hwpx==7.0.0
