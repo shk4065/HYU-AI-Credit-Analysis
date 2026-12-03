@@ -37,6 +37,13 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertIn("min-width: 0 !important", MAIN)
         self.assertIn("word-break: keep-all", MAIN)
 
+    def test_survey_feedback_adds_section_spacing_only_in_main_content(self):
+        self.assertIn('External survey feedback (2026-12-03)', MAIN)
+        self.assertIn('[data-testid="stMain"] [data-testid="stVerticalBlock"]', MAIN)
+        self.assertIn('row-gap: 1.35rem', MAIN)
+        self.assertIn('[data-testid="stMain"] [data-testid="stDivider"]', MAIN)
+        self.assertNotIn('[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {', MAIN)
+
     def test_two_entry_modes_and_back_button_remain(self):
         self.assertIn('"DART 공시로 시작 (PDF 불필요)"', UPLOAD)
         self.assertIn('"파일 업로드로 시작 (PDF·워드·한글·텍스트)"', UPLOAD)
