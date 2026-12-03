@@ -120,3 +120,83 @@ def test_balance_sheet_warning_in_analysis():
         "원본 재무제표의 자산·부채·자본 금액과 표시 단위를 재확인하세요."
         in result["additional_checks"]
     )
+
+from analysis_modules.financial_analysis import analyze_financial_trends
+
+
+def test_continuous_revenue_decline():
+    data = [
+        {"year": 2023, "revenue": 1500},
+        {"year": 2024, "revenue": 1200},
+        {"year": 2025, "revenue": 900},
+    ]
+
+    risks = analyze_financial_trends(data)
+
+    assert any(
+        risk["result"] == "2년 연속 매출 감소"
+        for risk in risks
+    )
+
+
+def test_continuous_operating_loss():
+    data = [
+        {"year": 2023, "operating_profit": -100},
+        {"year": 2024, "operating_profit": -200},
+        {"year": 2025, "operating_profit": -350},
+    ]
+
+    risks = analyze_financial_trends(data)
+
+    assert any(
+        risk["result"] == "3개년 연속 영업손실"
+        for risk in risks
+    )
+
+
+def test_insufficient_trend_data():
+    data = [
+        {"year": 2024, "revenue": 1200},
+        {"year": 2025, "revenue": 900},
+    ]
+
+    assert analyze_financial_trends(data) == []
+
+
+def test_nonconsecutive_years():
+    data = [
+        {"year": 2021, "revenue": 1500},
+        {"year": 2023, "revenue": 1200},
+        {"year": 2025, "revenue": 900},
+    ]
+
+    assert analyze_financial_trends(data) == []
+
+
+def test_healthy_financial_trends():
+    data = [
+        {"year": 2023, "revenue": 1000, "operating_profit": 100},
+        {"year": 2024, "revenue": 1200, "operating_profit": 150},
+        {"year": 2025, "revenue": 1500, "operating_profit": 200},
+    ]
+
+    assert analyze_financial_trends(data) == []
+
+
+def test_trend_integration():
+    data = {
+        "company_name": "가상기업",
+        "financials": [
+            {"year": 2023, "revenue": 1500, "operating_profit": -100},
+            {"year": 2024, "revenue": 1200, "operating_profit": -200},
+            {"year": 2025, "revenue": 900, "operating_profit": -350},
+        ],
+    }
+
+    result = analyze_financials(data)
+    names = [risk["result"] for risk in result["risk_factors"]]
+
+    assert result["status"] == "success"
+    assert "2년 연속 매출 감소" in names
+    assert "3개년 연속 영업손실" in names
+    assert "지속적인 매출 감소 원인과 매출 회복계획을 확인하세요." in result["additional_checks"]

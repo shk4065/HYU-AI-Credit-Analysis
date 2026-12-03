@@ -321,6 +321,8 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
                 )
             })
 
+    risks.extend(analyze_financial_trends(financials))
+
     return risks
 
 def generate_additional_checks(data: dict, risks: list) -> list:
@@ -329,6 +331,8 @@ def generate_additional_checks(data: dict, risks: list) -> list:
     checks = []
 
     check_rules = {
+        "2년 연속 매출 감소": "지속적인 매출 감소 원인과 매출 회복계획을 확인하세요.",
+        "3개년 연속 영업손실": "누적 영업손실 원인과 사업 지속가능성 및 수익성 개선계획을 확인하세요.",
         "회계등식 불일치": "원본 재무제표의 자산·부채·자본 금액과 표시 단위를 재확인하세요.",
         "완전자본잠식 위험": "자본잠식 여부와 자본확충 및 재무구조 개선계획을 확인하세요.",
         "매출 감소": "매출 감소 원인과 주요 거래처 변동을 확인하세요.",
@@ -395,3 +399,58 @@ def validate_balance_sheet(
         "difference": difference,
         "message": "회계등식이 일치합니다."
     }
+
+
+def analyze_financial_trends(financials: list) -> list:
+    """최근 3개년 재무정보에서 지속적인 위험 추세를 탐지합니다."""
+    import math
+
+    risks = []
+
+    if len(financials) < 3:
+        return risks
+
+    recent = sorted(
+        financials, key=lambda x: x["year"]
+    )[-3:]
+
+    years = [int(row["year"]) for row in recent]
+
+    # 연속된 3개년 자료인지 확인
+    if years[1] - years[0] != 1 or years[2] - years[1] != 1:
+        return risks
+
+    revenues = [row.get("revenue") for row in recent]
+    profits = [row.get("operating_profit") for row in recent]
+
+    def valid_numbers(values):
+        return all(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+            for value in values
+        )
+
+    # 2년 연속 매출 감소
+    if valid_numbers(revenues):
+        if revenues[0] > revenues[1] > revenues[2]:
+            risks.append({
+                "item": "매출액 추세",
+                "result": "2년 연속 매출 감소",
+                "reason": (
+                    f"{years[0]}년부터 {years[2]}년까지 "
+                    "매출액이 지속적으로 감소했습니다."
+                )
+            })
+
+    # 3개년 연속 영업손실
+    if valid_numbers(profits):
+        if all(profit < 0 for profit in profits):
+            risks.append({
+                "item": "영업이익 추세",
+                "result": "3개년 연속 영업손실",
+                "reason": "최근 3개년 모두 영업손실이 발생했습니다."
+            })
+
+    return risks
+
