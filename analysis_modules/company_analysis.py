@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -439,7 +440,18 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
             ],
         }
         try:
-            response = client.chat.completions.create(**request)
+            # Only one bounded retry for Gemini's transient server overload.
+            # Do not retry quota, authentication, invalid model or safety
+            # failures; requests may consume API usage.
+            for server_attempt in range(2):
+                try:
+                    response = client.chat.completions.create(**request)
+                    break
+                except Exception as server_exc:
+                    status = getattr(server_exc, "status_code", None)
+                    if status not in (500, 502, 503, 504) or server_attempt:
+                        raise
+                    time.sleep(1.5)
         except json.JSONDecodeError:
             failure = GeminiResponseFormatError(
                 "Gemini API가 읽을 수 있는 JSON 응답을 보내지 않았습니다.",
