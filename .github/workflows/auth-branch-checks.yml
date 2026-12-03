@@ -37,6 +37,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_c_integration.py' -v
       - name: Test Gemini malformed JSON recovery and bounded retry safety
         run: python -m unittest discover -s tests -p 'test_gemini_json_recovery.py' -v
+      - name: Test Gemini 503 server overload recovery without quota retries
+        run: python -m unittest discover -s tests -p 'test_gemini_transient_retry.py' -v
       - name: Test existing C postprocessing compatibility
         run: python -m unittest discover -s tests -p 'test_gemini_postprocessing.py' -v
       - name: Check B-to-C and report wiring without database writes
