@@ -75,6 +75,41 @@ st.markdown(
             flex: 1 1 100% !important;
         }
     }
+    /* External survey feedback (2026-12-03): sections felt crowded.
+       Apply only to main content, never to sidebar or login navigation.
+       Keep form controls together while giving headings and section breaks
+       more breathing room on desktop and mobile. */
+    [data-testid="stMain"] [data-testid="stVerticalBlock"] {
+        row-gap: 1.15rem;
+    }
+    [data-testid="stMain"] h2,
+    [data-testid="stMain"] h3 {
+        margin-top: 0.7rem;
+        margin-bottom: 0.45rem;
+        line-height: 1.45;
+    }
+    [data-testid="stMain"] [data-testid="stDivider"] {
+        margin-top: 0.7rem;
+        margin-bottom: 0.7rem;
+    }
+    [data-testid="stMain"] [data-testid="stExpander"] {
+        border-radius: 12px;
+    }
+    @media screen and (max-width: 760px) {
+        [data-testid="stMain"] [data-testid="stVerticalBlock"] {
+            row-gap: 1.35rem;
+        }
+        [data-testid="stMain"] h2,
+        [data-testid="stMain"] h3 {
+            margin-top: 0.9rem;
+            margin-bottom: 0.55rem;
+            line-height: 1.5 !important;
+        }
+        [data-testid="stMain"] [data-testid="stDivider"] {
+            margin-top: 0.9rem;
+            margin-bottom: 0.9rem;
+        }
+    }
     /* Next-stage actions are obvious buttons instead of sidebar links. */
     [class*="st-key-next_step_"] [data-testid="stButton"] button {
         min-height: 64px;
