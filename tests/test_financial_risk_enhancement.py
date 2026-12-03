@@ -253,3 +253,53 @@ def test_current_ratio_at_threshold():
         risk["result"] == "단기 유동성 위험"
         for risk in result["risk_factors"]
     )
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "liabilities, expected",
+    [(1990, False), (2000, True), (2500, True)],
+)
+def test_high_debt_ratio(liabilities, expected):
+    data = {
+        "financials": [
+            {"year": 2024},
+            {
+                "year": 2025,
+                "total_liabilities": liabilities,
+                "total_equity": 1000,
+            },
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    detected = any(
+        risk["result"] == "높은 부채비율"
+        for risk in result["risk_factors"]
+    )
+
+    assert detected == expected
+
+
+@pytest.mark.parametrize(
+    "revenue, expected",
+    [(810, False), (800, True), (700, True)],
+)
+def test_sharp_revenue_decline(revenue, expected):
+    data = {
+        "financials": [
+            {"year": 2024, "revenue": 1000},
+            {"year": 2025, "revenue": revenue},
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    detected = any(
+        risk["result"] == "매출액 급감"
+        for risk in result["risk_factors"]
+    )
+
+    assert detected == expected

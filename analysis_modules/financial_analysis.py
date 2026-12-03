@@ -1,3 +1,9 @@
+# 기업 재무 위험 탐지 참고 기준
+# 기업의 재무상태 분석을 위한 기본 참고값
+CURRENT_RATIO_THRESHOLD = 100.0
+DEBT_RATIO_THRESHOLD = 200.0
+REVENUE_DECLINE_THRESHOLD = -20.0
+
 def calculate_operating_margin(revenue, operating_profit):
     """매출액과 영업이익으로 영업이익률을 계산합니다."""
 
@@ -299,18 +305,57 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
                 )
             })
 
+    # 높은 부채비율 확인
+    debt_ratio = ratios.get("debt_ratio")
+
+    if (
+        debt_ratio is not None
+        and debt_ratio >= DEBT_RATIO_THRESHOLD
+    ):
+        risks.append({
+            "item": "부채비율",
+            "result": "높은 부채비율",
+            "reason": (
+                f"당기 부채비율이 {debt_ratio}%로 "
+                f"참고 기준 {DEBT_RATIO_THRESHOLD}% 이상입니다."
+            )
+        })
+
+    # 매출액 급감 확인
+    revenue_growth = ratios.get("revenue_growth_rate")
+
+    if (
+        revenue_growth is not None
+        and revenue_growth <= REVENUE_DECLINE_THRESHOLD
+    ):
+        risks.append({
+            "item": "매출액 증가율",
+            "result": "매출액 급감",
+            "reason": (
+                f"당기 매출액 증가율이 {revenue_growth}%로 "
+                f"참고 기준 {REVENUE_DECLINE_THRESHOLD}% 이하입니다."
+            )
+        })
+
+
+
     # 단기 유동성 위험 확인
     current_ratio = ratios.get("current_ratio")
 
-    if current_ratio is not None and current_ratio < 100:
+    if (
+        current_ratio is not None
+        and current_ratio < CURRENT_RATIO_THRESHOLD
+    ):
         risks.append({
             "item": "유동비율",
             "result": "단기 유동성 위험",
             "reason": (
                 f"당기 유동비율이 {current_ratio}%로 "
-                "100% 미만입니다."
+                f"{CURRENT_RATIO_THRESHOLD}% 미만입니다."
             )
         })
+
+
 
 
     # 5. 유동비율 하락 확인
