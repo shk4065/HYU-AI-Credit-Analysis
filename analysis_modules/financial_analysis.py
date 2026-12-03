@@ -190,7 +190,26 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
     current = financials[-1]
     previous = financials[-2] if len(financials) >= 2 else None
 
-    # 자본총계 0 이하 위험 확인
+    
+
+    # 재무상태표 정합성 검증
+    for financial in financials:
+        validation = validate_balance_sheet(financial)
+
+        if validation["status"] == "warning":
+            risks.append({
+                "item": "재무데이터 정합성",
+                "result": "회계등식 불일치",
+                "reason": (
+                    f"{financial['year']}년 자산총계와 "
+                    "부채·자본 합계가 일치하지 않습니다. "
+                    f"차이: {validation['difference']:,}"
+                )
+            })
+
+
+
+# 자본총계 0 이하 위험 확인
     total_equity = current.get("total_equity")
 
     if (
@@ -310,6 +329,7 @@ def generate_additional_checks(data: dict, risks: list) -> list:
     checks = []
 
     check_rules = {
+        "회계등식 불일치": "원본 재무제표의 자산·부채·자본 금액과 표시 단위를 재확인하세요.",
         "완전자본잠식 위험": "자본잠식 여부와 자본확충 및 재무구조 개선계획을 확인하세요.",
         "매출 감소": "매출 감소 원인과 주요 거래처 변동을 확인하세요.",
         "영업손실 발생": "영업손실 원인과 수익성 개선계획을 확인하세요.",
@@ -331,3 +351,47 @@ def generate_additional_checks(data: dict, risks: list) -> list:
                 checks.append(check)
 
     return checks
+
+
+def validate_balance_sheet(
+    financial: dict,
+    tolerance: float = 0,
+) -> dict:
+    """자산·부채·자본의 회계등식 일치 여부를 검증합니다."""
+    import math
+
+    if not math.isfinite(tolerance) or tolerance < 0:
+        raise ValueError("허용 오차는 0 이상이어야 합니다.")
+
+    assets = financial.get("total_assets")
+    liabilities = financial.get("total_liabilities")
+    equity = financial.get("total_equity")
+
+    values = [assets, liabilities, equity]
+
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        for value in values
+    ):
+        return {
+            "status": "unavailable",
+            "difference": None,
+            "message": "재무자료 누락 또는 오류로 검증할 수 없습니다."
+        }
+
+    difference = assets - (liabilities + equity)
+
+    if abs(difference) > tolerance:
+        return {
+            "status": "warning",
+            "difference": difference,
+            "message": "자산총계와 부채·자본 합계가 일치하지 않습니다."
+        }
+
+    return {
+        "status": "success",
+        "difference": difference,
+        "message": "회계등식이 일치합니다."
+    }
