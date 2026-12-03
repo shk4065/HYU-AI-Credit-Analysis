@@ -200,3 +200,56 @@ def test_trend_integration():
     assert "2년 연속 매출 감소" in names
     assert "3개년 연속 영업손실" in names
     assert "지속적인 매출 감소 원인과 매출 회복계획을 확인하세요." in result["additional_checks"]
+
+def test_low_current_ratio_risk():
+    data = {
+        "company_name": "가상기업",
+        "financials": [
+            {
+                "year": 2024,
+                "current_assets": 1200,
+                "current_liabilities": 1000,
+            },
+            {
+                "year": 2025,
+                "current_assets": 800,
+                "current_liabilities": 1000,
+            },
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    assert result["indicators"]["current_ratio"] == 80.0
+
+    assert any(
+        risk["result"] == "단기 유동성 위험"
+        for risk in result["risk_factors"]
+    )
+
+    assert (
+        "단기 채무 상환능력과 현금흐름 및 자금조달계획을 확인하세요."
+        in result["additional_checks"]
+    )
+
+
+def test_current_ratio_at_threshold():
+    data = {
+        "financials": [
+            {"year": 2024},
+            {
+                "year": 2025,
+                "current_assets": 1000,
+                "current_liabilities": 1000,
+            },
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    assert result["indicators"]["current_ratio"] == 100.0
+
+    assert not any(
+        risk["result"] == "단기 유동성 위험"
+        for risk in result["risk_factors"]
+    )

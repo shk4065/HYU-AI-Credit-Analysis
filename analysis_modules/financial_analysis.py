@@ -299,6 +299,20 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
                 )
             })
 
+    # 단기 유동성 위험 확인
+    current_ratio = ratios.get("current_ratio")
+
+    if current_ratio is not None and current_ratio < 100:
+        risks.append({
+            "item": "유동비율",
+            "result": "단기 유동성 위험",
+            "reason": (
+                f"당기 유동비율이 {current_ratio}%로 "
+                "100% 미만입니다."
+            )
+        })
+
+
     # 5. 유동비율 하락 확인
     if previous is not None:
         prev_current = calculate_current_ratio(
@@ -331,6 +345,7 @@ def generate_additional_checks(data: dict, risks: list) -> list:
     checks = []
 
     check_rules = {
+        "단기 유동성 위험": "단기 채무 상환능력과 현금흐름 및 자금조달계획을 확인하세요.",
         "2년 연속 매출 감소": "지속적인 매출 감소 원인과 매출 회복계획을 확인하세요.",
         "3개년 연속 영업손실": "누적 영업손실 원인과 사업 지속가능성 및 수익성 개선계획을 확인하세요.",
         "회계등식 불일치": "원본 재무제표의 자산·부채·자본 금액과 표시 단위를 재확인하세요.",
