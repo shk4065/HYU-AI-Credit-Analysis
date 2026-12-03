@@ -355,9 +355,6 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
             )
         })
 
-
-
-
     # 5. 유동비율 하락 확인
     if previous is not None:
         prev_current = calculate_current_ratio(
@@ -380,6 +377,31 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
                 )
             })
 
+    # 재무비율 산출 불가 항목 확인
+    indicator_names = {
+        "revenue_growth_rate": "매출액 증가율",
+        "operating_margin": "영업이익률",
+        "debt_ratio": "부채비율",
+        "current_ratio": "유동비율",
+    }
+
+    unavailable = [
+        name
+        for key, name in indicator_names.items()
+        if ratios.get(key) is None
+    ]
+
+    if unavailable:
+        risks.append({
+            "item": "재무자료 확인",
+            "result": "재무비율 산출 불가",
+            "reason": (
+                "자료 누락 또는 산출 조건 미충족: "
+                + ", ".join(unavailable)
+            )
+        })
+
+
     risks.extend(analyze_financial_trends(financials))
 
     return risks
@@ -390,6 +412,9 @@ def generate_additional_checks(data: dict, risks: list) -> list:
     checks = []
 
     check_rules = {
+        "재무비율 산출 불가": "누락된 재무항목과 재무비율 산출 조건을 확인하세요.",
+        "높은 부채비율": "차입금 구성과 재무구조 및 채무 상환계획을 확인하세요.",
+        "매출액 급감": "매출 급감 원인과 주요 거래처 변동 및 매출 회복 가능성을 확인하세요.",
         "단기 유동성 위험": "단기 채무 상환능력과 현금흐름 및 자금조달계획을 확인하세요.",
         "2년 연속 매출 감소": "지속적인 매출 감소 원인과 매출 회복계획을 확인하세요.",
         "3개년 연속 영업손실": "누적 영업손실 원인과 사업 지속가능성 및 수익성 개선계획을 확인하세요.",

@@ -303,3 +303,54 @@ def test_sharp_revenue_decline(revenue, expected):
     )
 
     assert detected == expected
+
+def test_unavailable_financial_indicators():
+    data = {
+        "company_name": "가상기업",
+        "financials": [
+            {"year": 2024, "revenue": 1000},
+            {"year": 2025, "revenue": 1200},
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    warnings = [
+        risk for risk in result["risk_factors"]
+        if risk["result"] == "재무비율 산출 불가"
+    ]
+
+    assert len(warnings) == 1
+    assert "영업이익률" in warnings[0]["reason"]
+    assert "부채비율" in warnings[0]["reason"]
+    assert "유동비율" in warnings[0]["reason"]
+    assert "매출액 증가율" not in warnings[0]["reason"]
+
+    assert (
+        "누락된 재무항목과 재무비율 산출 조건을 확인하세요."
+        in result["additional_checks"]
+    )
+
+
+def test_complete_financial_indicators():
+    data = {
+        "financials": [
+            {"year": 2024, "revenue": 1000},
+            {
+                "year": 2025,
+                "revenue": 1200,
+                "operating_profit": 150,
+                "total_liabilities": 800,
+                "total_equity": 1000,
+                "current_assets": 600,
+                "current_liabilities": 400,
+            },
+        ],
+    }
+
+    result = analyze_financials(data)
+
+    assert not any(
+        risk["result"] == "재무비율 산출 불가"
+        for risk in result["risk_factors"]
+    )
