@@ -135,6 +135,15 @@ risks = analyze_financial_risks(
 for risk in risks:
     print(risk["result"], "-", risk["reason"])
 
-assert len(risks) == 5
+expected_risks = {
+    "매출 감소",
+    "영업손실 발생",
+    "영업이익률 하락",
+    "부채비율 상승",
+    "유동비율 하락",
+    "재무비율 산출 불가",
+}
+
+assert {risk["result"] for risk in risks} == expected_risks
 
 print("재무 위험요인 테스트 5개 통과!")
