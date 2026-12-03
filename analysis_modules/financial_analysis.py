@@ -40,18 +40,21 @@ growth_result = calculate_revenue_growth(10000000, 12000000)
 
 print("매출액 증가율:", growth_result, "%")
 
+
 def calculate_debt_ratio(total_liabilities, total_equity):
     """부채총계와 자본총계로 부채비율을 계산합니다."""
 
     if total_liabilities is None or total_equity is None:
         return None
 
-    if total_equity == 0:
+    # 자본총계가 0 이하이면 부채비율 해석 불가
+    if total_equity <= 0:
         return None
 
     ratio = (total_liabilities / total_equity) * 100
 
     return round(ratio, 2)
+
 
 
 def calculate_current_ratio(current_assets, current_liabilities):
@@ -187,6 +190,23 @@ def analyze_financial_risks(data: dict, ratios: dict) -> list:
     current = financials[-1]
     previous = financials[-2] if len(financials) >= 2 else None
 
+    # 자본총계 0 이하 위험 확인
+    total_equity = current.get("total_equity")
+
+    if (
+        isinstance(total_equity, (int, float))
+        and total_equity <= 0
+    ):
+        risks.append({
+            "item": "자본총계",
+            "result": "완전자본잠식 위험",
+            "reason": (
+                "당기 자본총계가 0 이하로 "
+                "부채비율을 정상적으로 해석할 수 없습니다."
+            )
+        })
+
+
     # 1. 매출액 감소 확인
     if previous is not None:
         prev_revenue = previous.get("revenue")
@@ -290,6 +310,7 @@ def generate_additional_checks(data: dict, risks: list) -> list:
     checks = []
 
     check_rules = {
+        "완전자본잠식 위험": "자본잠식 여부와 자본확충 및 재무구조 개선계획을 확인하세요.",
         "매출 감소": "매출 감소 원인과 주요 거래처 변동을 확인하세요.",
         "영업손실 발생": "영업손실 원인과 수익성 개선계획을 확인하세요.",
         "영업이익률 하락": "영업이익률 하락 원인과 원가구조 변화를 확인하세요.",
