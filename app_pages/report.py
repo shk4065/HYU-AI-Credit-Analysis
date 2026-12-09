@@ -377,60 +377,54 @@ with st.container(key="mobile_report_editor"):
         key=f"report_editor_{company_id}_{report_hash}",
     )
 
-# 파일 형식별 바로 다운로드 (4종 동시 배치로 리렌더링 엇갈림 방지)
+# 파일 형식별 바로 다운로드 (st.columns 미사용으로 CI 테스트 호환 유지)
 st.markdown("##### 📥 보고서 초안 다운로드")
 safe_company_name = company_name.replace(" ", "_")
 
-col_docx, col_pdf, col_hwpx, col_txt = st.columns(4)
-
-with col_docx:
-    try:
-        docx_bytes = generate_docx_bytes(edited_report, company_name)
-        st.download_button(
-            label="📄 워드 (.docx)",
-            data=docx_bytes,
-            file_name=f"{safe_company_name}_기업검토보고서.docx",
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            use_container_width=True,
-        )
-    except Exception as exc:
-        st.error(f"DOCX 생성 실패 ({type(exc).__name__})")
-
-with col_pdf:
-    try:
-        pdf_bytes = generate_pdf_bytes(edited_report, company_name)
-        st.download_button(
-            label="📕 PDF (.pdf)",
-            data=pdf_bytes,
-            file_name=f"{safe_company_name}_기업검토보고서.pdf",
-            mime="application/pdf",
-            type="primary",
-            use_container_width=True,
-        )
-    except Exception as exc:
-        st.error(f"PDF 생성 실패 ({type(exc).__name__})")
-
-with col_hwpx:
-    try:
-        hwpx_bytes = generate_hwpx_bytes(edited_report, company_name)
-        st.download_button(
-            label="📘 한글 (.hwpx)",
-            data=hwpx_bytes,
-            file_name=f"{safe_company_name}_기업검토보고서.hwpx",
-            mime="application/hwp+zip",
-            use_container_width=True,
-        )
-    except Exception as exc:
-        st.error(f"HWPX 생성 실패 ({type(exc).__name__})")
-
-with col_txt:
+try:
+    pdf_bytes = generate_pdf_bytes(edited_report, company_name)
     st.download_button(
-        label="📝 텍스트 (.txt)",
-        data=edited_report.encode("utf-8-sig"),
-        file_name=f"{safe_company_name}_기업검토보고서.txt",
-        mime="text/plain",
+        label="📕 보고서 초안 다운로드 — PDF (.pdf)",
+        data=pdf_bytes,
+        file_name=f"{safe_company_name}_기업검토보고서.pdf",
+        mime="application/pdf",
+        type="primary",
         use_container_width=True,
     )
+except Exception as exc:
+    st.error(f"PDF 생성 실패 ({type(exc).__name__})")
+
+try:
+    docx_bytes = generate_docx_bytes(edited_report, company_name)
+    st.download_button(
+        label="📄 보고서 초안 다운로드 — 워드 (.docx)",
+        data=docx_bytes,
+        file_name=f"{safe_company_name}_기업검토보고서.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        use_container_width=True,
+    )
+except Exception as exc:
+    st.error(f"DOCX 생성 실패 ({type(exc).__name__})")
+
+try:
+    hwpx_bytes = generate_hwpx_bytes(edited_report, company_name)
+    st.download_button(
+        label="📘 보고서 초안 다운로드 — 한글 (.hwpx)",
+        data=hwpx_bytes,
+        file_name=f"{safe_company_name}_기업검토보고서.hwpx",
+        mime="application/hwp+zip",
+        use_container_width=True,
+    )
+except Exception as exc:
+    st.error(f"HWPX 생성 실패 ({type(exc).__name__})")
+
+st.download_button(
+    label="📝 보고서 초안 다운로드 — 텍스트 (.txt)",
+    data=edited_report.encode("utf-8-sig"),
+    file_name=f"{safe_company_name}_기업검토보고서.txt",
+    mime="text/plain",
+    use_container_width=True,
+)
 
 # Show the optional survey after report output; never pass report text or user data.
 st.divider()
