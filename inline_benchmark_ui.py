@@ -10,6 +10,7 @@ import streamlit as st
 
 from analysis_modules.bok_industry_benchmark import EcosError, DISPLAY_NAMES, numeric
 from analysis_modules.dart_company_profile import normalized_corp_name
+from analysis_modules.bok_pdf_fallback import get_official_pdf_2025
 from bok_benchmark_ui import cached_industry_stats
 from official_peer_comparison import official_profile
 
@@ -34,11 +35,11 @@ def automatic_benchmark(result, info, company_id):
         dart_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
     except Exception:
         ecos_key, dart_key = "", ""
-    if not ecos_key or not dart_key:
-        return {"status": "unavailable", "reason": "DART 또는 ECOS 인증키 등록 필요"}
+    if not dart_key:
+        return {"status": "unavailable", "reason": "DART 인증키 등록 필요"}
     # Isolate per company and key revision; do not record secret values in state.
     key_id = hashlib.sha256((ecos_key + ":" + dart_key).encode("utf-8")).hexdigest()[:16]
-    identity = (scope, verified["corp_code"], name, year, key_id)
+    identity = (scope, verified["corp_code"], name, year, key_id, "official_pdf_2025_v1")
     state_key = f"bok_auto_sector_{scope}"
     previous = st.session_state.get(state_key) or {}
     if previous.get("identity") == identity:
@@ -49,11 +50,26 @@ def automatic_benchmark(result, info, company_id):
         if normalized_corp_name(profile.get("corp_name")) != normalized_corp_name(name):
             raise EcosError("공식 DART 법인명 확인 실패")
         code = str(profile.get("induty_code") or "").strip()
-        official = cached_industry_stats(ecos_key, year, code)
-        if not official:
-            raise EcosError("동일 연도·업종의 공식 통계 미제공")
-        snapshot = {"identity": identity, "status": "success", "official": official,
-                    "year": year, "industry_code": code}
+        # Official book figures take priority in 2025, avoiding ECOS outages.
+        published = get_official_pdf_2025(year, code)
+        if published:
+            snapshot = {
+                "identity": identity, "status": "success",
+                "official": published["official"], "year": year,
+                "industry_code": code, "source_type": "pdf",
+                "sector_code": published["sector_code"],
+                "sector_level": published["level"],
+                "pdf_page": published["pdf_page"],
+                "book_page": published["book_page"],
+            }
+        else:
+            if not ecos_key:
+                raise EcosError("2025년 공식 통계편에 해당 업종 자료가 없으며 ECOS 인증키도 없습니다.")
+            official = cached_industry_stats(ecos_key, year, code)
+            if not official:
+                raise EcosError("동일 연도·업종의 공식 통계 미제공")
+            snapshot = {"identity": identity, "status": "success", "official": official,
+                        "year": year, "industry_code": code, "source_type": "ecos"}
     except EcosError as exc:
         snapshot = {"identity": identity, "status": "unavailable",
                     "industry_code": code, "year": year, "reason": str(exc)}
@@ -109,10 +125,24 @@ def render_financial_metrics_with_sector(result, info, company_id):
     if snapshot.get("status") == "success":
         levels = sorted({str(v.get("sector") or "") for v in official.values()})
         table_codes = sorted({str(v.get("table_code")) for v in official.values() if v.get("table_code")})
-        st.caption(f"출처: 한국은행 ECOS · {snapshot['year']}년 · 업종 분류 {', '.join(levels)}"
-                   + (f" · 통계표 {', '.join(table_codes)}" if table_codes else ""))
-        if any(len(c) == 3 or "," in c or "-" in c for c in levels):
-            st.caption("일부 항목은 세부 업종보다 넓은 산업중분류입니다.")
+        if snapshot.get("source_type") == "pdf":
+            st.caption(
+                f"출처: 한국은행 「2025년 기업경영분석」 공식 통계편 · "
+                f"업종 {snapshot['sector_code']} ({snapshot['sector_level']}) · "
+                f"PDF {snapshot['pdf_page']}쪽 / 책자 {snapshot['book_page']}~"
+                f"{snapshot['book_page'] + 1}쪽 · 종합(전체 기업) 기준"
+            )
+            st.link_button(
+                "한국은행 공식 통계편 원문 확인",
+                "https://www.bok.or.kr/portal/bbs/P0000599/view.do?menuNo=200455&nttId=11065774",
+            )
+        else:
+            st.caption(f"출처: 한국은행 ECOS · {snapshot['year']}년 · 업종 분류 {', '.join(levels)}"
+                       + (f" · 통계표 {', '.join(table_codes)}" if table_codes else ""))
+        if snapshot.get("sector_level") == "복합·상위 업종" or any(
+            len(c) == 3 or "," in c or "-" in c for c in levels
+        ):
+            st.caption("해당 통계는 세부 업종을 포함하는 복합·상위 집계 업종입니다. 정확한 동일 기업군 평균과 구분해 주세요.")
     else:
         st.caption("업종 평균 확인 실패: " + snapshot.get("reason", "공식 자료 미제공"))
         if snapshot.get("industry_code"):
