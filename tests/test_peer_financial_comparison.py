@@ -50,7 +50,7 @@ class PeerFinancialComparisonTests(unittest.TestCase):
         source = (ROOT / "peer_financial_comparison.py").read_text(encoding="utf-8")
         ast.parse(source)
         self.assertIn('with st.container():', source)
-        self.assertIn('render_bok_benchmark(financial_result, company_info, company_id)', source)
+        self.assertNotIn('render_bok_benchmark(financial_result, company_info, company_id)', source)
         self.assertIn('with st.expander("개별 경쟁사 Open DART 비교", expanded=False):', source)
         self.assertIn('with st.expander("수동 비교 입력하기', source)
 
