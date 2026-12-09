@@ -1,7 +1,7 @@
 """Execute the real report page with a safe, fake Streamlit guest session.
 
 Unlike static AST checks, this runs app_pages/report.py to verify that
-warnings reach the visible st.warning calls and the downloaded TXT draft.
+quality issues reach the visible orange card markup and downloaded TXT draft.
 This is NOT a deployed-browser test and never uses Supabase/Gemini credentials.
 """
 from contextlib import contextmanager, nullcontext
@@ -82,7 +82,7 @@ def fake_streamlit_page(session):
     streamlit.session_state = session
     streamlit.secrets = {}
     streamlit.container = lambda **kwargs: nullcontext()
-    rendered = {"warnings": [], "info": [], "downloads": [], "areas": [], "survey_links": []}
+    rendered = {"warnings": [], "info": [], "downloads": [], "areas": [], "survey_links": [], "markdown": []}
 
     def make_collector(section):
         def collect(*args, **kwargs):
@@ -97,8 +97,9 @@ def fake_streamlit_page(session):
     streamlit.text_area = lambda label, value="", **kw: (
         rendered["areas"].append((label, value, kw)) or value
     )
-    for name in ("title", "caption", "write", "subheader", "divider", "success", "markdown"):
+    for name in ("title", "caption", "write", "subheader", "divider", "success"):
         setattr(streamlit, name, lambda *args, **kwargs: None)
+    streamlit.markdown = make_collector("markdown")
     # Select TXT deterministically to preserve the original smoke-test purpose.
     streamlit.radio = lambda *args, **kwargs: "텍스트 (.txt)"
     streamlit.button = lambda *args, **kwargs: False
@@ -128,11 +129,11 @@ class ReportWarningExecutionSmokeTests(TestCase):
         state = synthetic_guest_data()
         with fake_streamlit_page(state) as rendered:
             runpy.run_path(str(ROOT / "app_pages" / "report.py"))
-        warnings = [str(args[0]) for args, _ in rendered["warnings"]]
-        self.assertTrue(any("오탈자" in text for text in warnings))
-        self.assertTrue(any("테스트용 문구" in text for text in warnings))
-        self.assertTrue(any("2025년 상반기" in text for text in warnings))
-        self.assertTrue(any("최신 입력정보" in text for text in warnings))
+        cards = [str(args[0]) for args, _ in rendered["markdown"]]
+        quality_cards = [html for html in cards if 'service-notice-check' in html]
+        self.assertEqual(len(quality_cards), 1)
+        for keyword in ("오탈자", "테스트용 문구", "2025년 상반기", "최신 입력정보"):
+            self.assertIn(keyword, quality_cards[0])
 
         survey_links = rendered["survey_links"]
         self.assertEqual(len(survey_links), 1)
