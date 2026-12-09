@@ -388,52 +388,53 @@ with st.container(border=True):
         )
 
 # 파일 형식 선택 및 다운로드
-st.markdown("##### 📥 다운로드 파일 형식 선택")
-secondary_note("보고서 내용을 확인하고 원하는 형식을 선택하세요. 다운로드한 파일은 최종 검토가 필요합니다.")
-export_format = st.radio(
-    "원하는 문서 형식을 선택하세요:",
-    options=["PDF (.pdf)", "워드 (.docx)", "한글 (.hwpx)", "텍스트 (.txt)"],
-    horizontal=True,
-    label_visibility="collapsed",
-    key=f"report_export_format_{company_id}",
-)
-
-safe_company_name = company_name.replace(" ", "_")
-
-download_data = None
-download_name = ""
-download_mime = ""
-try:
-    if export_format == "PDF (.pdf)":
-        download_data = generate_pdf_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.pdf"
-        download_mime = "application/pdf"
-    elif export_format == "워드 (.docx)":
-        download_data = generate_docx_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.docx"
-        download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    elif export_format == "한글 (.hwpx)":
-        download_data = generate_hwpx_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.hwpx"
-        download_mime = "application/hwp+zip"
-    else:
-        download_data = edited_report.encode("utf-8-sig")
-        download_name = f"{safe_company_name}_기업검토보고서.txt"
-        download_mime = "text/plain"
-except Exception as exc:
-    # Export errors must not crash the report page or discard the edited draft.
-    st.error(f"{export_format} 파일 생성에 실패했습니다. 관리자에게 오류 유형({type(exc).__name__})을 알려주세요.")
-    st.info("현재 보고서 내용은 유지됩니다. 텍스트 또는 워드 형식으로 내려받을 수 있습니다.")
-
-if download_data is not None:
-    st.download_button(
-        label=f"보고서 초안 다운로드 ({export_format})",
-        data=download_data,
-        file_name=download_name,
-        mime=download_mime,
-        type="primary",
-        use_container_width=True,
+with st.container(border=True):
+    st.markdown("##### 📥 다운로드 파일 형식 선택")
+    secondary_note("보고서 내용을 확인하고 원하는 형식을 선택하세요. 다운로드한 파일은 최종 검토가 필요합니다.")
+    export_format = st.radio(
+        "원하는 문서 형식을 선택하세요:",
+        options=["PDF (.pdf)", "워드 (.docx)", "한글 (.hwpx)", "텍스트 (.txt)"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key=f"report_export_format_{company_id}",
     )
+    
+    safe_company_name = company_name.replace(" ", "_")
+    
+    download_data = None
+    download_name = ""
+    download_mime = ""
+    try:
+        if export_format == "PDF (.pdf)":
+            download_data = generate_pdf_bytes(edited_report, company_name)
+            download_name = f"{safe_company_name}_기업검토보고서.pdf"
+            download_mime = "application/pdf"
+        elif export_format == "워드 (.docx)":
+            download_data = generate_docx_bytes(edited_report, company_name)
+            download_name = f"{safe_company_name}_기업검토보고서.docx"
+            download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        elif export_format == "한글 (.hwpx)":
+            download_data = generate_hwpx_bytes(edited_report, company_name)
+            download_name = f"{safe_company_name}_기업검토보고서.hwpx"
+            download_mime = "application/hwp+zip"
+        else:
+            download_data = edited_report.encode("utf-8-sig")
+            download_name = f"{safe_company_name}_기업검토보고서.txt"
+            download_mime = "text/plain"
+    except Exception as exc:
+        # Export errors must not crash the report page or discard the edited draft.
+        st.error(f"{export_format} 파일 생성에 실패했습니다. 관리자에게 오류 유형({type(exc).__name__})을 알려주세요.")
+        st.info("현재 보고서 내용은 유지됩니다. 텍스트 또는 워드 형식으로 내려받을 수 있습니다.")
+    
+    if download_data is not None:
+        st.download_button(
+            label=f"보고서 초안 다운로드 ({export_format})",
+            data=download_data,
+            file_name=download_name,
+            mime=download_mime,
+            type="primary",
+            use_container_width=True,
+        )
 
 # Show the optional survey after report output; never pass report text or user data.
 st.divider()
