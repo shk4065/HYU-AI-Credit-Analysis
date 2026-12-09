@@ -100,9 +100,13 @@ establishment_label = _display_basic(company_info.get("establishment_date"))
 employee_label = _display_basic(company_info.get("employee_count"))
 
 st.subheader("① 보고서 기본정보")
-st.write("기업명:", company_name)
-st.write("업종:", industry_label)
-st.write("설립일:", establishment_label)
+with st.container(border=True):
+    st.markdown("**기업명**")
+    st.write(company_name)
+    st.markdown("**업종**")
+    st.write(industry_label)
+    st.markdown("**설립일**")
+    st.write(establishment_label)
 
 if industry_label == "미입력" or establishment_label == "미입력":
     st.warning("선택한 기업의 업종 또는 설립일이 미입력입니다. DART 재조회 또는 원문 확인 후 직접 입력해 주세요. 확인되지 않은 값은 임의로 채우지 않습니다.")
@@ -352,6 +356,7 @@ reviewer_confirmed = sum(
 )
 
 st.subheader("③ 보고서 초안 확인")
+st.caption("품질 검토·현장실사 반영 상태를 확인한 뒤 보고서 내용을 수정할 수 있습니다.")
 quality_issues = quality_warnings(report_text, inspection_result)
 if quality_issues:
     notice_card("보고서 품질 확인사항", quality_issues, kind="check")
@@ -373,13 +378,14 @@ if not financial_result:
     st.info("재무분석 결과가 없어 해당 항목은 ‘분석 자료 없음’으로 표시됩니다.")
 
 report_hash = hashlib.sha256(report_text.encode("utf-8")).hexdigest()[:12]
-with st.container(key="mobile_report_editor"):
-    edited_report = st.text_area(
-        "보고서 내용 수정",
-        value=report_text,
-        height=600,
-        key=f"report_editor_{company_id}_{report_hash}",
-    )
+with st.container(border=True):
+    with st.container(key="mobile_report_editor"):
+        edited_report = st.text_area(
+            "보고서 내용 수정",
+            value=report_text,
+            height=600,
+            key=f"report_editor_{company_id}_{report_hash}",
+        )
 
 # 파일 형식 선택 및 다운로드
 st.markdown("##### 📥 다운로드 파일 형식 선택")
