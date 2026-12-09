@@ -84,6 +84,15 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("보고서 완료는 다운로드 후 확인", html)
         self.assertNotIn("<script>", html)
 
+    def test_inspection_save_failure_keeps_report_path_and_answers(self):
+        source = (ROOT / "app_pages" / "inspection.py").read_text(encoding="utf-8")
+        self.assertIn('st.session_state["inspection_results"] = record', source)
+        self.assertIn('with st.spinner("현장실사 내용을 저장하고 있습니다.', source)
+        self.assertIn("온라인 저장은 완료되지 않았습니다", source)
+        self.assertIn('render_next_step("app_pages/report.py"', source)
+        # Do not silently retry POST inserts: that could duplicate saved answers.
+        self.assertNotIn("for attempt in range", source)
+
     def test_inspection_questions_collapsed_but_form_inputs_retained(self):
         source = (ROOT / "app_pages" / "inspection.py").read_text(encoding="utf-8")
         self.assertIn('with st.expander(f"{index}. {display_question}", expanded=(index == 1)):', source)
