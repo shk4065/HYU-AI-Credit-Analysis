@@ -50,7 +50,9 @@ class SimpleCFlowTests(unittest.TestCase):
 
     def test_ai_request_is_user_triggered_and_review_reuse_is_safe(self):
         self.assertIn('if (not company_result or force_analysis) and st.button(', ANALYSIS)
-        self.assertIn("run_company_analysis(source_text, financial_context=financial_result", ANALYSIS)
+        self.assertIn("result = run_company_analysis(", ANALYSIS)
+        self.assertIn("financial_context=financial_result if isinstance(financial_result, dict) else None", ANALYSIS)
+        self.assertIn("AI가 사업보고서를 분석하고 있습니다.", ANALYSIS)
         self.assertIn('st.session_state["company_analysis_result"] = result', ANALYSIS)
         self.assertIn('if company_result and not cached_result_current and not force_analysis:', ANALYSIS)
         self.assertIn('if financial_only_mode:', ANALYSIS)
