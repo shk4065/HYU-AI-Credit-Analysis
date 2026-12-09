@@ -604,7 +604,7 @@ if company_result:
                 assessment = details.get(key) if isinstance(details, dict) else None
                 evidence = str((assessment or {}).get("evidence") or "").strip() if isinstance(assessment, dict) else ""
                 if evidence:
-                    st.caption("자료 근거(AI 추출·독립 검증 전): " + evidence)
+                    st.caption("제시된 자료 근거(AI 추출·독립 검증 전): " + evidence)
                 else:
                     st.caption("직접 인용된 근거 문구가 없어 원문 확인이 필요합니다.")
 
