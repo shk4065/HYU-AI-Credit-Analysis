@@ -181,7 +181,7 @@ def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
         except EcosError as exc:
             # Never include URLs or credentials in user-facing diagnostics.
             msg = str(exc)
-            error_code = re.search(r"(ERROR-\\d{3}|INFO-\\d{3})", msg)
+            error_code = re.search(r"(ERROR-\d{3}|INFO-\d{3})", msg)
             errors.append(error_code.group(1) if error_code else "통계표 조회 실패")
             continue
         items = obj.get("row") or []
