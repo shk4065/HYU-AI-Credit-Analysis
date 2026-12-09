@@ -1,4 +1,5 @@
 import streamlit as st
+from ui_design import notice_card, secondary_note
 from datetime import datetime, date
 import hashlib
 import json
@@ -351,8 +352,11 @@ reviewer_confirmed = sum(
 )
 
 st.subheader("③ 보고서 초안 확인")
-for issue in quality_warnings(report_text, inspection_result):
-    st.warning("보고서 품질 확인: " + issue)
+quality_issues = quality_warnings(report_text, inspection_result)
+if quality_issues:
+    notice_card("보고서 품질 확인사항", quality_issues, kind="check")
+else:
+    secondary_note("보고서 초안의 기본 점검 항목이 충족되었습니다. 원문과 최종 판단은 담당자가 확인해야 합니다.")
 if inspection_answers:
     st.success(
         f"현장실사 질문별 입력 기록 {len(inspection_answers)}건 반영 · "
@@ -379,6 +383,7 @@ with st.container(key="mobile_report_editor"):
 
 # 파일 형식 선택 및 다운로드
 st.markdown("##### 📥 다운로드 파일 형식 선택")
+secondary_note("보고서 내용을 확인하고 원하는 형식을 선택하세요. 다운로드한 파일은 최종 검토가 필요합니다.")
 export_format = st.radio(
     "원하는 문서 형식을 선택하세요:",
     options=["PDF (.pdf)", "워드 (.docx)", "한글 (.hwpx)", "텍스트 (.txt)"],
