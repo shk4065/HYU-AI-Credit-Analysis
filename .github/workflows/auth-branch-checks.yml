@@ -121,6 +121,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_signed_in_dart_refresh.py' -v
       - name: Check DART-first guest flow hides unused PDF uploader
         run: python -m unittest discover -s tests -p 'test_guest_upload_method.py' -v
+      - name: Check one-tap DART guest company search and verified direct start
+        run: python -m unittest discover -s tests -p 'test_guest_dart_fast_start.py' -v
       - name: Check visible welcome screen, guest/login routing and account help
         run: python -m unittest discover -s tests -p 'test_landing_auth_ui.py' -v
       - name: Audit non-logged-in guest no-save and download guards
