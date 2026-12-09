@@ -42,6 +42,58 @@ def _display_basic(value):
     return str(value).strip()
 
 
+# Only fill report blanks from a DART corporation explicitly verified
+# during this user's current company selection. Never cross company boundaries,
+# and never write to Supabase from the report preview.
+from analysis_modules.dart_company_profile import (
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+)
+from datetime import date
+
+report_scope = st.session_state.get("company_id") or company_data.get("company_id")
+verified_corp = st.session_state.get(f"dart_verified_corp_{report_scope}")
+verified_match = bool(
+    isinstance(verified_corp, dict)
+    and normalized_corp_name(company_info.get("company_name"))
+    and normalized_corp_name(verified_corp.get("corp_name"))
+    == normalized_corp_name(company_info.get("company_name"))
+    and str(verified_corp.get("corp_code") or "").isdigit()
+    and len(str(verified_corp["corp_code"])) == 8
+)
+missing_report_basics = any(
+    _display_basic(company_info.get(field)) == "미입력"
+    for field in ("industry", "establishment_date")
+)
+if missing_report_basics and verified_match:
+    st.info("DART에서 선택한 기업의 업종·설립일을 다시 확인할 수 있습니다. 기존 입력값은 덮어쓰지 않습니다.")
+    if st.button("DART에서 업종·설립일 다시 가져오기", key=f"report_dart_basics_{report_scope}",
+                 use_container_width=True):
+        api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
+        if not api_key:
+            st.warning("DART 인증키가 설정되지 않아 재조회할 수 없습니다.")
+        else:
+            try:
+                with st.spinner("DART 기업개황 확인 중..."):
+                    official = fetch_company_basics(
+                        api_key, str(verified_corp["corp_code"]),
+                        str(company_info["company_name"]), date.today().year - 1,
+                    )
+                updated = merge_missing_company_fields(company_info, official)
+                if any(
+                    _display_basic(updated.get(field)) != _display_basic(company_info.get(field))
+                    for field in ("industry", "establishment_date")
+                ):
+                    company_data["company_info"] = updated
+                    st.session_state["company_data"] = company_data
+                    st.session_state[f"dart_overview_retrieved_at_{report_scope}"] = date.today().isoformat()
+                    st.rerun()
+                else:
+                    st.warning("공식 DART 기업개황에서도 비어 있는 업종·설립일을 확인하지 못했습니다. 기업 기본정보 수정 화면에서 원문을 확인한 뒤 입력해 주세요.")
+            except (ValueError, TypeError, KeyError) as exc:
+                st.warning("DART 기업 기본정보를 가져오지 못했습니다. 기업 기본정보 수정 화면에서 확인해 주세요.")
+elif missing_report_basics:
+    st.caption("DART 법인 고유번호를 확인할 수 없는 상태입니다. 분석 화면의 '기업 기본정보 보기'에서 DART 재조회를 진행하거나 직접 수정해 주세요.")
+
 company_name = _display_basic(company_info.get("company_name"))
 industry_label = _display_basic(company_info.get("industry"))
 establishment_label = _display_basic(company_info.get("establishment_date"))
@@ -53,7 +105,7 @@ st.write("업종:", industry_label)
 st.write("설립일:", establishment_label)
 
 if industry_label == "미입력" or establishment_label == "미입력":
-    st.warning("선택한 기업의 기본정보 중 업종 또는 설립일이 저장되어 있지 않습니다. 확인된 정보를 입력한 뒤 보고서를 다시 작성해 주세요.")
+    st.warning("선택한 기업의 업종 또는 설립일이 미입력입니다. DART 재조회 또는 원문 확인 후 직접 입력해 주세요. 확인되지 않은 값은 임의로 채우지 않습니다.")
     if not is_guest:
         st.page_link("app_pages/companies.py", label="저장된 기업 기본정보 수정하기", icon="✏️")
         st.page_link("app_pages/analysis.py", label="DART 기업 기본정보 다시 조회하기", icon="🔄")
