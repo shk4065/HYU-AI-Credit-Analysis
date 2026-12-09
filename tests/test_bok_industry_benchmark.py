@@ -98,6 +98,19 @@ class BokBenchmarkTests(unittest.TestCase):
         self.assertIn("업종", str(ctx.exception))
         self.assertNotIn("ERROR-601", str(ctx.exception))
 
+    def test_ecos_diagnostics_only_show_safe_status_codes(self):
+        text = self.mod.summarize_ecos_failure(
+            ["INFO-200", "ERROR-601", "INFO-200", "통계표 조회 실패"], 0
+        )
+        self.assertIn("ERROR-601", text)
+        self.assertIn("INFO-200", text)
+        self.assertNotIn("통계표 조회 실패", text)
+        missing = self.mod.summarize_ecos_failure(["INFO-200"], 0)
+        self.assertIn("데이터를 받지 못했습니다", missing)
+        mapped = self.mod.summarize_ecos_failure([], 15)
+        self.assertIn("행은 수신했으나", mapped)
+        self.assertIn("업종", mapped)
+
     def test_ui_requires_validated_dart_and_ecos_keys(self):
         ui = (ROOT / "bok_benchmark_ui.py").read_text(encoding="utf-8")
         self.assertIn("ECOS_API_KEY", ui)
