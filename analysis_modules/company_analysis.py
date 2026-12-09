@@ -70,7 +70,7 @@ JSON_INSTRUCTION = """다음 구조로 JSON을 반환한다.
     "growth_prospects": {"strength": "", "caution": "", "evidence": ""}
   },
   "risk_factors": [{"item": "", "reason": "", "evidence": "", "risk_type": "business_risk", "verification_needed": true}],
- "document_verifications": [{"item": "", "reason": "", "evidence": "", "risk_type": "document_verification"}],
+  "document_verifications": [{"item": "", "reason": "", "evidence": "", "risk_type": "document_verification"}],
  "field_inspection_questions": [{"category": "", "question": "", "purpose": "", "related_risk": ""}],
  "additional_documents": []
 }
@@ -397,7 +397,7 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
-    model = os.getenv("GEMINI_COMPANY_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite").strip() or "gemini-2.5-flash-lite"
     # Catch copy/paste mistakes such as 'gemini-3.5-flash=' before the API.
     if not re.fullmatch(r"(?:models/)?gemini-[A-Za-z0-9._-]+", model):
         raise ValueError(
@@ -569,7 +569,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
         except Exception as exc:
             result["status"] = "error"
             status = getattr(exc, "status_code", None)
-            model_name = os.getenv("GEMINI_COMPANY_MODEL", "gemini-2.5-flash")
+            model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
             if status == 429:
                 hint = "사용량 한도에 도달했습니다. API 이용량을 확인하고 나중에 재시도해 주세요."
             elif status == 404:
