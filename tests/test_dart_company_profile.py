@@ -29,6 +29,14 @@ class DartCompanyProfileTests(unittest.TestCase):
         self.assertEqual(profile["establishment_date"], "2000-04-04")
         self.assertEqual(profile["source_corp_code"], CODE)
 
+    def test_dart_three_digit_industry_is_valid(self):
+        data = {"status": "000", "corp_name": NAME,
+                "induty_code": "264", "est_dt": "20000404"}
+        profile = parse_company_overview(data, CODE, NAME)
+        self.assertEqual(profile["industry_code"], "264")
+        self.assertIn("264", profile["industry"])
+        self.assertTrue(readable_industry("264"))
+
     def test_different_company_and_invalid_dates_refused(self):
         data = {"status": "000", "corp_name": "다른법인",
                 "est_dt": "20000404", "induty_code": "2611"}
