@@ -128,33 +128,35 @@ with st.form(prefix + "_form"):
         for prefix_text in ("[AI 생성 질문]", "[재무 확인 질문]", "[규칙 기반 질문]", "[엑셀 원본 질문]"):
             if display_question.startswith(prefix_text):
                 display_question = display_question[len(prefix_text):].strip()
-        st.markdown(f"**{index}. {display_question}**")
-        if show_question_detail:
-            if item["category"]:
-                st.caption("분류: " + item["category"])
-            if item["purpose"]:
-                st.caption("확인 목적: " + item["purpose"])
-            if item["related_risk"]:
-                st.caption("관련 위험: " + item["related_risk"])
-        status_key = f"{prefix}_{qid}_status"
-        answer_key = f"{prefix}_{qid}_answer"
-        evidence_key = f"{prefix}_{qid}_evidence"
-        if status_key not in st.session_state:
-            initial = previous.get("status", "미확인")
-            st.session_state[status_key] = initial if initial in status_options else "미확인"
-        if answer_key not in st.session_state:
-            st.session_state[answer_key] = str(previous.get("answer") or "")
-        if evidence_key not in st.session_state:
-            st.session_state[evidence_key] = str(previous.get("evidence") or "")
-        status = st.selectbox("확인 상태", status_options, key=status_key)
-        answer = st.text_area("현장실사 답변 및 확인 내용", key=answer_key, height=90)
-        evidence = st.text_input("확인한 증빙자료(선택)", key=evidence_key, placeholder="예: 매출 계약서, 납품 확인서")
-        entries.append({
-            "question": q, "answer": answer.strip(), "status": status,
-            "evidence": evidence.strip(), "category": item["category"],
-            "purpose": item["purpose"], "related_risk": item["related_risk"],
-        })
-        st.divider()
+        # Keep the first question available immediately; the remainder can
+        # be opened individually so mobile users don't scroll through every
+        # input at once. Widgets retain their existing keys and saved values.
+        with st.expander(f"{index}. {display_question}", expanded=(index == 1)):
+            if show_question_detail:
+                if item["category"]:
+                    st.caption("분류: " + item["category"])
+                if item["purpose"]:
+                    st.caption("확인 목적: " + item["purpose"])
+                if item["related_risk"]:
+                    st.caption("관련 위험: " + item["related_risk"])
+            status_key = f"{prefix}_{qid}_status"
+            answer_key = f"{prefix}_{qid}_answer"
+            evidence_key = f"{prefix}_{qid}_evidence"
+            if status_key not in st.session_state:
+                initial = previous.get("status", "미확인")
+                st.session_state[status_key] = initial if initial in status_options else "미확인"
+            if answer_key not in st.session_state:
+                st.session_state[answer_key] = str(previous.get("answer") or "")
+            if evidence_key not in st.session_state:
+                st.session_state[evidence_key] = str(previous.get("evidence") or "")
+            status = st.selectbox("확인 상태", status_options, key=status_key)
+            answer = st.text_area("현장실사 답변 및 확인 내용", key=answer_key, height=90)
+            evidence = st.text_input("확인한 증빙자료(선택)", key=evidence_key, placeholder="예: 매출 계약서, 납품 확인서")
+            entries.append({
+                "question": q, "answer": answer.strip(), "status": status,
+                "evidence": evidence.strip(), "category": item["category"],
+                "purpose": item["purpose"], "related_risk": item["related_risk"],
+            })
 
     st.subheader("메모·추가 요청자료")
     notes_key = prefix + "_notes"
