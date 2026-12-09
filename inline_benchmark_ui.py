@@ -10,7 +10,7 @@ import streamlit as st
 
 from analysis_modules.bok_industry_benchmark import EcosError, DISPLAY_NAMES, numeric
 from analysis_modules.dart_company_profile import normalized_corp_name
-from analysis_modules.bok_pdf_fallback import get_official_pdf_2025
+from analysis_modules.bok_pdf_fallback import (get_official_pdf_2025, get_official_pdf_2025_sector, industry_labels)
 from bok_benchmark_ui import cached_industry_stats
 from official_peer_comparison import official_profile
 
@@ -80,10 +80,81 @@ def automatic_benchmark(result, info, company_id):
     return snapshot
 
 
+def choose_comparison_sector(snapshot, company_id, company_name):
+    """Default to the DART-derived sector; allow a searched, explicit alternative.
+
+    The selection is presentation-only: it never changes original DART
+    industry, financial calculations, the company, or the database.
+    """
+    current = snapshot
+    year = snapshot.get("year")
+    if year != 2025:
+        st.caption("업종 선택 비교는 현재 공식 통계가 확보된 2025년 자료에 한해 제공됩니다.")
+        return current
+    try:
+        names = industry_labels()
+    except (OSError, ValueError):
+        st.caption("공식 업종 검색 목록을 확인하지 못했습니다. 자동 비교 결과를 유지합니다.")
+        return current
+
+    base_code = str(snapshot.get("sector_code") or "")
+    dart_code = str(snapshot.get("industry_code") or "")
+    base_label = names.get(base_code, "공식 업종 미확인")
+    label = (f"{base_code} · {base_label}" if base_code else "업종 미확인")
+    st.caption(f"기본 비교: DART 등록 업종 {dart_code or '미확인'} → {label}")
+
+    # A selectbox supports typing in the industry code or Korean name on
+    # desktop and mobile. It is intentionally not inside an expander.
+    scope = str(company_id or "")
+    state_key = f"bok_select_industry_{scope}"
+    identity_key = f"bok_select_identity_{scope}"
+    selection_identity = (company_name, year, snapshot.get("identity"))
+    if st.session_state.get(identity_key) != selection_identity:
+        st.session_state[identity_key] = selection_identity
+        st.session_state[state_key] = "__auto__"
+
+    def display_sector(code):
+        if code == "__auto__":
+            return f"자동 선택 · {label}"
+        return f"{code} · {names[code]}"
+
+    selected = st.selectbox(
+        "비교할 업종 검색·변경",
+        options=["__auto__"] + sorted(names, key=lambda c: (c == "ALL", c)),
+        format_func=display_sector,
+        key=state_key,
+        help="업종명 또는 코드로 검색해 선택하면 원래 기업 재무비율과 즉시 다시 비교합니다.",
+    )
+    if selected == "__auto__":
+        return current
+
+    published = get_official_pdf_2025_sector(year, selected)
+    if not published:
+        st.warning("선택한 업종의 공식 통계를 확인하지 못하여 기존 비교 결과를 유지합니다.")
+        return current
+    st.info(
+        f"비교 기준 변경: {selected} · {names[selected]} — "
+        "원래 기업의 업종이나 재무분석 결과는 변경되지 않습니다."
+    )
+    if st.button("DART 기본 업종으로 되돌리기", key=f"bok_reset_industry_{scope}"):
+        st.session_state[state_key] = "__auto__"
+        st.rerun()
+    return {
+        **snapshot, "status": "success", "source_type": "pdf",
+        "sector_code": selected, "sector_level": "사용자 선택 비교 업종",
+        "official": published["official"],
+        "pdf_page": published["pdf_page"], "book_page": published["book_page"],
+        "comparison_override": True,
+    }
+
+
 def render_financial_metrics_with_sector(result, info, company_id):
     indicators = result.get("indicators") or {}
     with st.spinner("한국은행 공식 업종 평균 확인 중 (최초 조회)..."):
-        snapshot = automatic_benchmark(result, info, company_id)
+        original_snapshot = automatic_benchmark(result, info, company_id)
+    snapshot = choose_comparison_sector(
+        original_snapshot, company_id, str(info.get("company_name") or "")
+    )
     official = snapshot.get("official") or {}
     # A compact responsive four-row grid avoids four tall st.metric cards
     # and keeps each company's value alongside its official benchmark.
@@ -139,7 +210,9 @@ def render_financial_metrics_with_sector(result, info, company_id):
         else:
             st.caption(f"출처: 한국은행 ECOS · {snapshot['year']}년 · 업종 분류 {', '.join(levels)}"
                        + (f" · 통계표 {', '.join(table_codes)}" if table_codes else ""))
-        if snapshot.get("sector_level") == "복합·상위 업종" or any(
+        if snapshot.get("comparison_override"):
+            st.caption("※ 선택한 업종은 사용자가 지정한 비교 기준이며, 분석기업의 실제 DART 업종이 아닐 수 있습니다.")
+        elif snapshot.get("sector_level") == "복합·상위 업종" or any(
             len(c) == 3 or "," in c or "-" in c for c in levels
         ):
             st.caption("해당 통계는 세부 업종을 포함하는 복합·상위 집계 업종입니다. 정확한 동일 기업군 평균과 구분해 주세요.")
