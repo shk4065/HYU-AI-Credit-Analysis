@@ -47,7 +47,9 @@ def compare_ratios(target, peer):
 def render_peer_comparison(financial_result, company_info, company_id):
     if not company_id or not isinstance(financial_result, dict):
         return
-    # Streamlit does not support nested expanders. Use a plain parent container.\n    with st.container():\n        st.markdown("#### 동종업계 재무비율 비교")
+    # Streamlit does not support nested expanders. Use a plain parent container.
+    with st.container():
+        st.markdown("#### 동종업계 재무비율 비교")
         st.caption(
             "한국은행 공식 업종 평균과 개별 DART 기업을 비교할 수 있습니다. 공개 재무제표에서 직접 확인한 "
             "비교기업의 4대 비율을 입력하면 차이(퍼센트포인트)를 계산합니다. "
