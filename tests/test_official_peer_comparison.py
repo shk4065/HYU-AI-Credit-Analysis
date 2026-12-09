@@ -62,6 +62,23 @@ class OfficialPeerComparisonTests(unittest.TestCase):
             with self.assertRaises(self.module.DartError):
                 self.module.official_profile("dummy", "00126380")
 
+    def test_three_digit_dart_industry_code_is_valid(self):
+        target = {"corp_code": "00126380", "induty_code": "264"}
+        peer = {"corp_code": "00126381", "induty_code": "264"}
+        self.assertEqual(
+            self.module.verify_same_industry(target, peer, "00126380", "00126381"),
+            "264",
+        )
+
+    def test_mismatch_message_shows_both_official_codes(self):
+        target = {"corp_code": "00126380", "induty_code": "264"}
+        peer = {"corp_code": "00126381", "induty_code": "2612"}
+        with self.assertRaises(self.module.DartError) as ctx:
+            self.module.verify_same_industry(target, peer, "00126380", "00126381")
+        self.assertIn("264", str(ctx.exception))
+        self.assertIn("2612", str(ctx.exception))
+        self.assertIn("다릅니다", str(ctx.exception))
+
     def test_industry_checks_exact_official_company_codes(self):
         target = {"corp_code": "00126380", "induty_code": "26110"}
         peer = {"corp_code": "00126381", "induty_code": "26110"}
