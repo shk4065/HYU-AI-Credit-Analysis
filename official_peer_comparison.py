@@ -60,8 +60,19 @@ def verify_same_industry(target, peer, target_code, peer_code):
         raise DartError("DART 기업개황 고유번호가 선택 기업과 일치하지 않습니다.")
     industry = str(target.get("induty_code") or "").strip()
     peer_industry = str(peer.get("induty_code") or "").strip()
-    if not re.fullmatch(r"\d{4,5}", industry) or industry != peer_industry:
-        raise DartError("공식 DART 업종코드가 일치하지 않거나 누락됐습니다. 다른 비교기업을 선택해 주세요.")
+    # DART company.json can return a three-digit industry code (e.g. 264),
+    # as well as four- or five-digit codes. Reject only missing/invalid codes.
+    if not re.fullmatch(r"\d{3,5}", industry) or not re.fullmatch(r"\d{3,5}", peer_industry):
+        raise DartError(
+            "공식 DART 업종코드가 누락됐거나 형식이 올바르지 않습니다. "
+            f"분석 기업: {industry or '미제공'} / 비교기업: {peer_industry or '미제공'}. "
+            "공시 기업개황을 확인해 주세요."
+        )
+    if industry != peer_industry:
+        raise DartError(
+            f"두 기업의 공식 DART 업종코드가 다릅니다(분석 기업: {industry}, "
+            f"비교기업: {peer_industry}). 동일 업종 비교가 필요하면 다른 기업을 선택해 주세요."
+        )
     return industry
 
 
