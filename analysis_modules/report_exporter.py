@@ -6,6 +6,8 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 from fpdf import FPDF
 
 
@@ -45,48 +47,145 @@ def _find_korean_font() -> str | None:
     return None
 
 
+# 표로 묶어서 보여줄 주요 키(Key) 목록 (1. 기본정보 / 2. 재무분석)
+_TABLE_KEYS = (
+    "업종", "설립일", "직원 수", "직원 수 기준일",
+    "매출액 증가율", "영업이익률", "부채비율", "유동비율",
+)
+
+# 3. 기업 사업 분석의 5개 평가항목 소제목
+_EVAL_CATEGORIES = (
+    "제품·서비스", "사업모델", "기술 경쟁력", "시장 경쟁력", "성장 가능성",
+)
+
+# 섹션 내부 소제목
+_SUB_PREFIXES = (
+    "재무 위험요인", "추가 확인사항", "사업 위험요인",
+    "자료 검증사항", "5개 평가항목별", "사전 현장실사",
+    "사전 확인 질문", "AI 분석에서 제안한 추가 요청자료",
+    "현장실사 추가 메모", "담당자 추가 요청자료",
+)
+
+
+def _set_docx_cell_shading(cell, fill_hex: str) -> None:
+    tc_pr = cell._tc.get_or_add_tcPr()
+    shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
+    tc_pr.append(shd)
+
+
+def _flush_docx_kv_table(doc: Document, kv_rows: list[tuple[str, str]]) -> None:
+    """연속된 '항목: 값' 쌍을 2단 그리드 표로 출력"""
+    if not kv_rows:
+        return
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Table Grid"
+
+    hdr_cells = table.rows[0].cells
+    hdr_cells[0].text = "구분 항목"
+    hdr_cells[1].text = "분석 및 확인 내용"
+    for cell in hdr_cells:
+        _set_docx_cell_shading(cell, "E8EEF7")
+        for p in cell.paragraphs:
+            for r in p.runs:
+                r.bold = True
+                r.font.size = Pt(9.5)
+                r.font.color.rgb = RGBColor(20, 55, 115)
+
+    for k, v in kv_rows:
+        row_cells = table.add_row().cells
+        row_cells[0].text = k
+        row_cells[1].text = v
+        _set_docx_cell_shading(row_cells[0], "F8FAFC")
+        for p in row_cells[0].paragraphs:
+            for r in p.runs:
+                r.bold = True
+                r.font.size = Pt(9.5)
+        for p in row_cells[1].paragraphs:
+            for r in p.runs:
+                r.font.size = Pt(9.5)
+
+    doc.add_paragraph("")
+
+
 def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes:
-    """수정된 보고서 텍스트를 서식이 적용된 Word(.docx) 바이트로 변환"""
+    """수정된 보고서 텍스트를 표와 위계 서식이 적용된 Word(.docx) 바이트로 변환"""
     report_text = _normalize_report_text(report_text)
     doc = Document()
 
     style = doc.styles["Normal"]
     style.font.name = "맑은 고딕"
-    style.font.size = Pt(10.5)
+    style.font.size = Pt(10.0)
+    style.paragraph_format.space_after = Pt(4)
+    style.paragraph_format.line_spacing = 1.25
 
     title = doc.add_heading(f"[{company_name}] AI 기업진단 검토보고서 초안", level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     section_prefixes = ("1. ", "2. ", "3. ", "4. ", "5. ", "6. ")
-    sub_prefixes = (
-        "재무 위험요인", "추가 확인사항", "사업 위험요인",
-        "자료 검증사항", "5개 평가항목별", "사전 현장실사",
-    )
+    pending_kv: list[tuple[str, str]] = []
 
     for raw_line in report_text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
-        if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안"):
+        if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안") or line.startswith(f"[{company_name}] AI 기업진단"):
             continue
+
+        # 표 대상 키-값 항목 수집
+        kv_matched = False
+        if ":" in line and not line.startswith(("1.", "2.", "3.", "4.", "5.", "6.", "※")):
+            k_part, v_part = line.split(":", 1)
+            k_clean = k_part.strip()
+            if k_clean in _TABLE_KEYS:
+                pending_kv.append((k_clean, v_part.strip()))
+                kv_matched = True
+        if kv_matched:
+            continue
+
+        # 표 버퍼가 쌓여 있으면 먼저 출력
+        if pending_kv:
+            _flush_docx_kv_table(doc, pending_kv)
+            pending_kv.clear()
 
         if any(line.startswith(p) for p in section_prefixes):
             h = doc.add_heading(line, level=1)
+            h.paragraph_format.space_before = Pt(12)
             for run in h.runs:
                 run.font.color.rgb = RGBColor(20, 55, 115)
-        elif any(line.startswith(p) for p in sub_prefixes):
+        elif any(line.startswith(p) for p in _SUB_PREFIXES):
             h2 = doc.add_heading(line, level=2)
+            h2.paragraph_format.space_before = Pt(8)
             for run in h2.runs:
+                run.font.size = Pt(11.5)
                 run.font.color.rgb = RGBColor(45, 85, 150)
+        elif line in _EVAL_CATEGORIES:
+            p_cat = doc.add_paragraph()
+            p_cat.paragraph_format.space_before = Pt(6)
+            p_cat.paragraph_format.space_after = Pt(2)
+            r_cat = p_cat.add_run(f"▪ {line}")
+            r_cat.bold = True
+            r_cat.font.size = Pt(10.5)
+            r_cat.font.color.rgb = RGBColor(30, 64, 125)
         elif line.startswith("※"):
             p = doc.add_paragraph(line)
             for run in p.runs:
-                run.font.size = Pt(9.5)
-                run.font.color.rgb = RGBColor(110, 110, 110)
+                run.font.size = Pt(9.0)
+                run.font.color.rgb = RGBColor(105, 110, 120)
         elif line.startswith("- "):
             doc.add_paragraph(line[2:].strip(), style="List Bullet")
+        elif ":" in line and len(line.split(":", 1)[0].strip()) <= 18 and not line.startswith(("1.", "2.", "3.")):
+            # 일반 '라벨: 내용' 줄은 앞 라벨만 볼드 강조
+            label, body = line.split(":", 1)
+            p = doc.add_paragraph()
+            r_lbl = p.add_run(f"{label.strip()}: ")
+            r_lbl.bold = True
+            r_lbl.font.color.rgb = RGBColor(40, 45, 55)
+            p.add_run(body.strip())
         else:
             doc.add_paragraph(line)
+
+    if pending_kv:
+        _flush_docx_kv_table(doc, pending_kv)
 
     buf = io.BytesIO()
     doc.save(buf)
@@ -95,7 +194,7 @@ def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes
 
 
 def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
-    """Build Korean PDF without leaking horizontal cursor positions between lines."""
+    """Build high-readability Korean PDF with structured tables and visual hierarchy."""
     report_text = _normalize_report_text(report_text)
     font_path = _find_korean_font()
     if not font_path:
@@ -108,47 +207,123 @@ def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
     pdf.add_font("KoreanFont", "B", font_path)
     pdf.add_page()
 
-    # multi_cell() normally leaves X at the right edge (version-dependent).
-    # Reset both X and Y after EVERY paragraph, even for section headings.
-    def paragraph(value: str, *, size: float = 10, bold: bool = False,
-                  line_height: float = 6, color=(0, 0, 0)):
-        pdf.set_x(pdf.l_margin)
+    usable_w = pdf.w - pdf.l_margin - pdf.r_margin
+
+    def paragraph(
+        value: str,
+        *,
+        size: float = 9.5,
+        bold: bool = False,
+        line_height: float = 5.8,
+        color=(25, 25, 30),
+        indent: float = 0.0,
+    ):
+        pdf.set_x(pdf.l_margin + indent)
         pdf.set_font("KoreanFont", "B" if bold else "", size)
         pdf.set_text_color(*color)
         pdf.multi_cell(
-            w=pdf.w - pdf.l_margin - pdf.r_margin,
+            w=usable_w - indent,
             h=line_height,
             text=value,
-            new_x="LMARGIN", new_y="NEXT", wrapmode="CHAR",
+            new_x="LMARGIN",
+            new_y="NEXT",
+            wrapmode="CHAR",
         )
-        pdf.set_text_color(0, 0, 0)
+        pdf.set_text_color(25, 25, 30)
 
-    paragraph(f"[{company_name}] AI 기업진단 검토보고서 초안",
-              size=16, bold=True, line_height=10, color=(20, 55, 115))
+    def flush_pdf_kv_table(kv_rows: list[tuple[str, str]]):
+        if not kv_rows:
+            return
+        pdf.ln(1.5)
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("KoreanFont", "", 9.2)
+        with pdf.table(
+            col_widths=(48, usable_w - 48),
+            line_height=5.6,
+            padding=2.0,
+            borders_layout="ALL",
+        ) as table:
+            hdr = table.row()
+            pdf.set_font("KoreanFont", "B", 9.2)
+            pdf.set_fill_color(232, 238, 247)
+            pdf.set_text_color(20, 55, 115)
+            hdr.cell("구분 항목")
+            hdr.cell("분석 및 확인 내용")
+
+            pdf.set_font("KoreanFont", "", 9.2)
+            pdf.set_text_color(25, 25, 30)
+            for idx, (k, v) in enumerate(kv_rows):
+                row = table.row()
+                pdf.set_fill_color(248, 250, 252) if idx % 2 == 0 else pdf.set_fill_color(255, 255, 255)
+                row.cell(k)
+                row.cell(v)
+        pdf.set_x(pdf.l_margin)
+        pdf.ln(2.5)
+
+    # 상단 제목 및 구분선
+    paragraph(
+        f"[{company_name}] AI 기업진단 검토보고서 초안",
+        size=15,
+        bold=True,
+        line_height=9,
+        color=(20, 55, 115),
+    )
+    pdf.set_draw_color(20, 55, 115)
+    pdf.set_line_width(0.5)
+    pdf.line(pdf.l_margin, pdf.get_y() + 1, pdf.w - pdf.r_margin, pdf.get_y() + 1)
     pdf.ln(4)
 
     section_prefixes = ("1. ", "2. ", "3. ", "4. ", "5. ", "6. ")
-    sub_prefixes = (
-        "재무 위험요인", "추가 확인사항", "사업 위험요인",
-        "자료 검증사항", "5개 평가항목별", "사전 현장실사",
-    )
+    pending_kv: list[tuple[str, str]] = []
+
     for raw_line in report_text.splitlines():
         line = raw_line.strip()
         if not line:
-            pdf.ln(2.5)
+            if not pending_kv:
+                pdf.ln(2.0)
             continue
-        if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안"):
+        if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안") or line.startswith(f"[{company_name}] AI 기업진단"):
             continue
+
+        # 표 대상 키-값 항목 수집
+        kv_matched = False
+        if ":" in line and not line.startswith(("1.", "2.", "3.", "4.", "5.", "6.", "※")):
+            k_part, v_part = line.split(":", 1)
+            k_clean = k_part.strip()
+            if k_clean in _TABLE_KEYS:
+                pending_kv.append((k_clean, v_part.strip()))
+                kv_matched = True
+        if kv_matched:
+            continue
+
+        if pending_kv:
+            flush_pdf_kv_table(pending_kv)
+            pending_kv.clear()
+
         if any(line.startswith(p) for p in section_prefixes):
-            pdf.ln(3)
-            paragraph(line, size=13, bold=True, line_height=8, color=(20, 55, 115))
-        elif any(line.startswith(p) for p in sub_prefixes):
+            pdf.ln(3.5)
+            paragraph(line, size=12, bold=True, line_height=7.5, color=(20, 55, 115))
+            pdf.set_draw_color(205, 215, 230)
+            pdf.set_line_width(0.3)
+            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
             pdf.ln(1.5)
-            paragraph(line, size=11, bold=True, line_height=7, color=(45, 85, 150))
+        elif any(line.startswith(p) for p in _SUB_PREFIXES):
+            pdf.ln(2.0)
+            paragraph(line, size=10.5, bold=True, line_height=6.5, color=(45, 85, 150))
+        elif line in _EVAL_CATEGORIES:
+            pdf.ln(1.8)
+            paragraph(f"▪ {line}", size=10, bold=True, line_height=6.2, color=(30, 64, 125))
         elif line.startswith("※"):
-            paragraph(line, size=9, line_height=5.5, color=(100, 100, 100))
+            pdf.ln(1.0)
+            paragraph(line, size=8.5, line_height=5.0, color=(105, 110, 120))
+        elif line in _EVAL_CATEGORIES or ":" in line and len(line.split(":", 1)[0].strip()) <= 18 and not line.startswith(("1.", "2.", "3.")):
+            paragraph(f"• {line}", size=9.5, line_height=5.6, indent=2.0)
         else:
-            paragraph(line)
+            paragraph(line, size=9.5, line_height=5.8)
+
+    if pending_kv:
+        flush_pdf_kv_table(pending_kv)
+
     return bytes(pdf.output())
 
 
