@@ -87,7 +87,8 @@ class NextStepButtonTests(unittest.TestCase):
         content = SOURCE["app_pages/analysis.py"]
         self.assertIn('company_result.get("status") == "success":', content)
         self.assertIn('"app_pages/inspection.py", label="현장실사 질문 확인", key="analysis_inspection"', content)
-        self.assertIn('run_company_analysis(source_text, financial_context=', content)
+        self.assertIn('result = run_company_analysis(', content)
+        self.assertIn('financial_context=financial_result if isinstance(financial_result, dict) else None', content)
         self.assertNotIn('st.switch_page(', content)
 
     def test_inspection_navigation_requires_session_records(self):
