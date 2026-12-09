@@ -13,6 +13,9 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 STAT_TABLES = ("403Y016",) + tuple(f"503Y{i}" for i in range(101, 111))
+# Known aggregate categories in the BOK enterprise analysis tables: do not
+# misrepresent C261,2 as C261 alone; the UI must disclose broader cohorts.
+AGGREGATE_SECTORS = {"261": "C261,2", "302": "C302-4"}
 API_ROOT = "https://ecos.bok.or.kr/api"
 METRIC_NAMES = {
     "revenue_growth_rate": ("매출액증가율",),
@@ -40,7 +43,9 @@ def industry_groups(dart_industry_code):
     code = str(dart_industry_code or "").strip()
     if not re.fullmatch(r"\d{3,5}", code):
         return []
-    return [f"C{code[:3]}", f"C{code[:2]}"]
+    specific = f"C{code[:3]}"
+    combined = AGGREGATE_SECTORS.get(code[:3])
+    return [specific] + ([combined] if combined else []) + [f"C{code[:2]}"]
 
 
 def exact_sector_match(row, sector_code):
@@ -162,24 +167,43 @@ def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
     if not re.fullmatch(r"20\d\d", str(year)):
         raise EcosError("연간 회계연도를 확인해 주세요.")
     rows = []
-    failed = 0
+    errors = []
+    got_rows = 0
     started = time.monotonic()
     for table in STAT_TABLES:
-        # Bound overall wait on unavailable ECOS tables, particularly on phones.
         if time.monotonic() - started > 25:
+            errors.append("조회 시간 제한")
             break
         try:
             obj = requester(key, "StatisticSearch", 1, 1000, table, "A", year, year)
-        except EcosError:
-            failed += 1
+        except EcosError as exc:
+            # Never include URLs or credentials in user-facing diagnostics.
+            msg = str(exc)
+            error_code = re.search(r"(ERROR-\\d{3}|INFO-\\d{3})", msg)
+            errors.append(error_code.group(1) if error_code else "통계표 조회 실패")
             continue
         items = obj.get("row") or []
         if isinstance(items, list):
-            rows.extend(item for item in items if isinstance(item, dict))
+            valid = [item for item in items if isinstance(item, dict)]
+            got_rows += len(valid)
+            rows.extend(valid)
             if len(parse_official_rows(rows, year, industry_code)) == len(METRIC_NAMES):
                 break
     results = parse_official_rows(rows, year, industry_code)
     if not results:
-        suffix = " (일부 ECOS 통계표 장애 또는 산업 분류 차이 가능)" if failed else ""
-        raise EcosError("공식 업종 재무비율을 검증 가능한 형태로 조회하지 못했습니다" + suffix + ".")
+        if "ERROR-601" in errors:
+            raise EcosError(
+                "한국은행 ECOS 통계표 조회 오류(ERROR-601)가 발생했습니다. "
+                "한국은행에서 일부 기업경영분석 표의 SQL 오류를 공지했습니다. "
+                "비율 원본은 유지되며 업종 평균만 표시하지 않습니다."
+            )
+        if errors and not got_rows:
+            raise EcosError(
+                "ECOS 연간 기업경영분석 통계표에서 데이터를 받지 못했습니다. "
+                "통계표 제공 상태·요청 연도·인증키를 확인해 주세요."
+            )
+        raise EcosError(
+            "공식 ECOS 응답은 받았지만 이 업종·회계연도·재무비율에 정확히 일치하는 "
+            "통계 행을 찾지 못했습니다. 표의 분류·항목명을 검토해야 합니다."
+        )
     return results
