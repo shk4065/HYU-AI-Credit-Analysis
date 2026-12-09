@@ -18,6 +18,16 @@ REPORT = (ROOT / "app_pages/report.py").read_text(encoding="utf-8")
 
 
 class MobileLayoutTests(unittest.TestCase):
+    def test_analysis_evidence_is_visible_and_never_guessed(self):
+        self.assertIn("#### 분석 근거와 정보 범위", ANALYSIS)
+        self.assertIn("근거 문장·출처·추론의 근거 자세히 보기", ANALYSIS)
+        self.assertIn('confirmed_facts', ANALYSIS)
+        self.assertIn('analysis_opinions', ANALYSIS)
+        self.assertIn('제시된 자료 근거(AI 추출·독립 검증 전)', ANALYSIS)
+        self.assertIn('근거 문구 미기록', ANALYSIS)
+        self.assertIn('구체적 근거 미기록 · 검증 필요', ANALYSIS)
+        ast.parse(ANALYSIS)
+
     def test_all_changed_files_parse(self):
         for path in (
             "main.py", "app_pages/upload.py", "financial_entry_ui.py",
