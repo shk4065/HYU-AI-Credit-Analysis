@@ -19,7 +19,7 @@ class AnalysisLoadingCardsTests(unittest.TestCase):
         self.assertIn('for key, label in analysis_labels.items():',s)
         self.assertIn('with st.container(border=True):\n                st.markdown(f"**{label}**")',s)
         self.assertIn('with st.container(border=True):\n                    st.markdown(f"**질문 {i}**")',s)
-        self.assertIn('st.caption("자료 근거(AI 추출·독립 검증 전): " + evidence)',s)
+        self.assertIn('st.caption("제시된 자료 근거(AI 추출·독립 검증 전): " + evidence)',s)
         self.assertIn('_analysis_card("risk", "기업 사업 위험요인", risks)',s)
 
     def test_report_editor_and_basics_are_grouped_without_losing_download(self):
