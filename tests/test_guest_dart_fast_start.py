@@ -37,6 +37,14 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertNotIn('empSttus.json', guest)
         self.assertIn('st.switch_page("app_pages/analysis.py")', SRC)
 
+    def test_failed_overview_still_allows_explicit_unverified_guest_start(self):
+        self.assertIn('guest_dart_pending_direct', SRC)
+        self.assertIn('공식 조회 없이 이 기업으로 체험 시작', SRC)
+        self.assertIn('_prepare_guest_company(candidate, verified=False)', SRC)
+        self.assertIn('dart_pending_corp_{new_scope}', SRC)
+        self.assertIn('if verified:', SRC)
+        self.assertIn('dart_pending_corp_{scope}', SRC)
+        self.assertIn('DART 기업정보 다시 확인', SRC)
     def test_guest_session_stays_ephemeral(self):
         start = SRC.index("def _prepare_guest_company(")
         end = SRC.index("def render_guest_dart_start():", start)
