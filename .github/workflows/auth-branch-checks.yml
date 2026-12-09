@@ -61,6 +61,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_next_step_buttons.py' -v
       - name: Check responsive phone layout and exact financial amount cards
         run: python -m unittest discover -s tests -p 'test_mobile_responsive.py' -v
+      - name: Check manual peer financial comparison and provenance safeguards
+        run: python -m unittest discover -s tests -p 'test_peer_financial_comparison.py' -v
       - name: Check one-glance progress statuses and compact onsite questionnaire
         run: python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
       - name: Ensure public UI hides team roles and favors concise business summaries
