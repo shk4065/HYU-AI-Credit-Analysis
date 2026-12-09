@@ -1,0 +1,52 @@
+"""Regression: guest DART company start should not stall on a full ZIP download
+for well-known verified examples; existing discovery remains available.
+"""
+import ast
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = (ROOT / "dart_entry_ui.py").read_text(encoding="utf-8")
+
+
+class GuestDartFastStartTests(unittest.TestCase):
+    def test_python_syntax(self):
+        ast.parse(SRC)
+
+    def test_known_company_names_must_be_verified_against_official_dart(self):
+        self.assertIn('"삼성전자": "00126380"', SRC)
+        self.assertIn("def _guest_direct_match(query, api_key):", SRC)
+        self.assertIn('_json("company.json", api_key, corp_code=code)', SRC)
+        self.assertIn('normalized_corp_name(official_name) != name_key', SRC)
+        self.assertIn('parse_company_overview(raw, code, official_name)', SRC)
+
+    def test_one_click_exact_search_navigates_without_full_corporation_zip(self):
+        fast = SRC[SRC.index("if direct_code:"):SRC.index("            try:\n                with st.spinner(", SRC.index("if direct_code:") + 30)]
+        self.assertIn("_guest_direct_match(query, api_key)", fast)
+        self.assertIn("_prepare_guest_company(selected, profile)", fast)
+        self.assertNotIn("_directory(api_key)", fast)
+
+    def test_other_company_search_remains_supported(self):
+        self.assertIn("search_corporations(_directory(api_key), query)", SRC)
+        self.assertIn('st.selectbox("공시 법인 선택"', SRC)
+        self.assertIn('st.button("선택한 기업으로 분석 시작 →"', SRC)
+
+    def test_no_employee_api_delays_transition(self):
+        guest = SRC[SRC.index("def render_guest_dart_start():"):]
+        self.assertNotIn("fetch_company_basics(", guest)
+        self.assertNotIn('empSttus.json', guest)
+        self.assertIn('st.switch_page("app_pages/analysis.py")', SRC)
+
+    def test_guest_session_stays_ephemeral(self):
+        start = SRC.index("def _prepare_guest_company(")
+        end = SRC.index("def render_guest_dart_start():", start)
+        body = SRC[start:end]
+        self.assertIn('st.session_state["company_id"] = new_scope', body)
+        self.assertIn('st.session_state["company_data"]', body)
+        self.assertIn('st.session_state[f"dart_verified_corp_{new_scope}"]', body)
+        for forbidden in ("get_supabase_client", ".insert(", ".upsert("):
+            self.assertNotIn(forbidden, body)
+
+
+if __name__ == "__main__":
+    unittest.main()
