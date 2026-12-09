@@ -41,7 +41,7 @@ def _ksic_five_digit_labels():
 
 def readable_industry(code):
     code = str(code or "").strip()
-    if not re.fullmatch(r"\d{4,5}", code):
+    if not re.fullmatch(r"\d{3,5}", code):
         return ""
     name = _ksic_five_digit_labels().get(code) or _KNOWN_KSIC_CLASS.get(code)
     if name:
@@ -72,7 +72,7 @@ def parse_company_overview(data, corp_code, corp_name):
             or normalized_corp_name(data.get("corp_name")) != normalized_corp_name(corp_name)):
         raise DartError("기업개황의 회사명이 선택한 DART 기업과 다릅니다.")
     industry_code = str(data.get("induty_code") or "").strip()
-    if not re.fullmatch(r"\d{4,5}", industry_code):
+    if not re.fullmatch(r"\d{3,5}", industry_code):
         industry_code = ""
     return {
         "company_name": corp_name,
