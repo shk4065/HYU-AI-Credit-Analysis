@@ -65,6 +65,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_analysis_readable_cards.py' -v
       - name: Test sitewide shared responsive styling and card safety
         run: python -m unittest discover -s tests -p 'test_sitewide_visual_design.py' -v
+      - name: Test AI loading wait guidance and boxed analysis result screens
+        run: python -m unittest discover -s tests -p 'test_analysis_loading_cards.py' -v
       - name: Check manual peer financial comparison and provenance safeguards
         run: python -m unittest discover -s tests -p 'test_peer_financial_comparison.py' -v
       - name: Test official DART peer matching and original-account financial ratios
