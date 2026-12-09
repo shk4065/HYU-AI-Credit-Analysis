@@ -215,6 +215,11 @@ if financial_result:
             st.metric("유동비율",
                 f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
 
+    # Optional comparison uses only explicitly sourced, user-reviewed values.
+    # It never implies a verified industry-wide average or writes to Supabase.
+    from peer_financial_comparison import render_peer_comparison
+    render_peer_comparison(financial_result, company_info, company_id)
+
     if financial_result.get("source") == "user_reviewed_financial_values":
         years = financial_result.get("financial_years", [])
         year_label = " / ".join(map(str, years))
