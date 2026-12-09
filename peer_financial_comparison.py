@@ -49,10 +49,14 @@ def render_peer_comparison(financial_result, company_info, company_id):
         return
     with st.expander("동종 업종 기업과 재무비율 비교 (선택)", expanded=False):
         st.caption(
-            "공식 동종업계 평균은 자동 제공하지 않습니다. 공개 재무제표에서 직접 확인한 "
+            "상단 공식 DART 자동 조회를 먼저 이용할 수 있습니다. 공개 재무제표에서 직접 확인한 "
             "비교기업의 4대 비율을 입력하면 차이(퍼센트포인트)를 계산합니다. "
             "입력 내용은 현재 브라우저 세션에서만 사용하며 DB에 저장되지 않습니다."
         )
+        from official_peer_comparison import render_official_peer_comparison
+        render_official_peer_comparison(financial_result, company_info, company_id)
+        st.divider()
+        st.markdown("**직접 확인한 비교기업 수치 입력(대체 방법)**")
         industry = str(company_info.get("industry") or "").strip()
         current_years = financial_result.get("financial_years") or []
         if not isinstance(current_years, (tuple, list)):
