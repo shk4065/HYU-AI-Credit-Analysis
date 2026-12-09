@@ -153,7 +153,10 @@ flowchart LR
 | 협업·품질 확인 | **GitHub / GitHub Actions** |
 | 웹서비스 배포 | **Streamlit Community Cloud** |
 
-### 자세한 설명은 이곳에서 확인할 수 있습니다
+<details>
+<summary><strong>📚 상세 문서 및 개발자 안내 펼쳐보기</strong></summary>
+
+### 관련 문서
 
 | 문서 | 내용 |
 | --- | --- |
@@ -165,8 +168,7 @@ flowchart LR
 | [오류 추적 기록](docs/ERRORS.md) / [재무 원본 검증](docs/FINANCIAL_SOURCE_VERIFICATION_2026-11-29.md) | 문제 해결·정확성 근거 |
 | [홍보·설문 피드백](docs/PROMOTION.md) / [보안·운영 점검](docs/RELEASE_SECURITY_OPERATIONS_2026-11-29.md) | 공개·외부 체험·한계 |
 
-<details>
-<summary><strong>개발자용 로컬 실행 방법</strong></summary>
+### 개발자용 로컬 실행 방법
 
 ```bash
 git clone https://github.com/shk4065/HYU-AI-Credit-Analysis.git
