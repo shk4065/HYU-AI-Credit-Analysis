@@ -184,17 +184,24 @@ if submitted:
         st.success("현장실사 체험 결과를 현재 세션에 임시 보관했습니다. DB에는 저장하지 않았습니다.")
         render_next_step("app_pages/report.py", label="보고서 작성", key="inspection_report")
         st.stop()
+    # Preserve the submitted answers first. Network delays or a failed
+    # INSERT must not erase the inspector's work, or trap them before report.
+    st.session_state["inspection_results"] = record
     # DB 저장이 확인되기 전에는 영구 저장 완료라고 표시하지 않습니다.
     try:
-        response = get_supabase_client().table("inspection_results").insert({
-            "company_id": company_id, "inspection_data": record
-        }).execute()
-        st.session_state["inspection_results"] = record
+        with st.spinner("현장실사 내용을 저장하고 있습니다. 연결 상태에 따라 지연될 수 있습니다..."):
+            response = get_supabase_client().table("inspection_results").insert({
+                "company_id": company_id, "inspection_data": record
+            }).execute()
         st.success("현장실사 결과가 Supabase에 저장되었습니다.")
     except Exception as exc:
-        st.session_state["inspection_results"] = record
-        st.error(f"Supabase 저장 실패 ({type(exc).__name__}). 현재 입력 내용은 세션에만 남아 있습니다.")
-        st.caption("inspection_results 테이블의 company_id, inspection_data 및 쓰기 권한을 확인해 주세요.")
+        st.error(f"현장실사 온라인 저장에 실패했습니다 ({type(exc).__name__}).")
+        st.warning(
+            "현재 입력한 답변은 이 브라우저 세션에 유지됩니다. "
+            "아래 '다음 단계: 보고서 작성'으로 진행할 수 있지만 온라인 저장은 완료되지 않았습니다. "
+            "다시 저장하기 전 서버 연결 상태를 확인해 주세요."
+        )
+        st.caption("서버 지연·연결·권한 문제 중 정확한 원인은 이 화면만으로 확정할 수 없습니다.")
 
 current = st.session_state.get("inspection_results") or {}
 if current.get("company_scope") == scope:
