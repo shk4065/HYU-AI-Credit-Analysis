@@ -477,7 +477,14 @@ if (not company_result or force_analysis) and st.button(
         os.environ["GEMINI_MODEL"] = gemini_model
         # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
         # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
-        result = run_company_analysis(source_text, financial_context=financial_result if isinstance(financial_result, dict) else None)
+        with st.spinner(
+            "AI가 사업보고서를 분석하고 있습니다. 공시 분량과 AI 서비스 상태에 따라 시간이 걸릴 수 있습니다. "
+            "완료 안내가 표시될 때까지 잠시 기다려 주세요."
+        ):
+            result = run_company_analysis(
+                source_text,
+                financial_context=financial_result if isinstance(financial_result, dict) else None,
+            )
         if financial_only_mode:
             result = constrain_financial_only_result(
                 result, company_info.get("company_name", ""), financial_result
@@ -587,16 +594,17 @@ if company_result:
             overview = str(business_analysis.get(key) or "").strip()
             if not overview and isinstance(details, dict):
                 overview = str((details.get(key) or {}).get("strength") or "").strip()
-            st.markdown(f"**{label}**")
-            st.write(overview or "자료에서 확인되지 않음")
-            # Show the evidence next to the conclusion instead of hiding every
-            # supporting detail at the bottom of a long analysis page.
-            assessment = details.get(key) if isinstance(details, dict) else None
-            evidence = str((assessment or {}).get("evidence") or "").strip() if isinstance(assessment, dict) else ""
-            if evidence:
-                st.caption("제시된 자료 근거(AI 추출·독립 검증 전): " + evidence)
-            else:
-                st.caption("이 항목의 직접 인용·근거 문구가 별도로 제공되지 않았습니다. 원문 확인이 필요합니다.")
+            # A distinct, compact card per assessment makes long mobile
+            # summaries scannable without hiding the evidence.
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                st.write(overview or "자료에서 확인되지 않음")
+                assessment = details.get(key) if isinstance(details, dict) else None
+                evidence = str((assessment or {}).get("evidence") or "").strip() if isinstance(assessment, dict) else ""
+                if evidence:
+                    st.caption("자료 근거(AI 추출·독립 검증 전): " + evidence)
+                else:
+                    st.caption("직접 인용된 근거 문구가 없어 원문 확인이 필요합니다.")
 
     # Expose sources and factual basis without pretending the AI has verified
     # their accuracy, and without introducing unsourced market-data estimates.
@@ -656,7 +664,9 @@ if company_result:
                 if question.startswith(prefix):
                     question = question[len(prefix):].strip()
             if question:
-                st.write(f"{i}. {question}")
+                with st.container(border=True):
+                    st.markdown(f"**질문 {i}**")
+                    st.write(question)
     else:
         st.caption("생성된 질문이 없습니다. 추가 원문을 확인해 주세요.")
 
