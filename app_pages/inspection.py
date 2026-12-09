@@ -3,6 +3,7 @@ import hashlib
 from datetime import datetime, timezone
 
 import streamlit as st
+from ui_design import notice_card, secondary_note
 
 from supabase_client import get_supabase_client
 from step_navigation import render_next_step
@@ -137,8 +138,8 @@ with st.form(prefix + "_form"):
                     st.caption("분류: " + item["category"])
                 if item["purpose"]:
                     st.caption("확인 목적: " + item["purpose"])
-                if item["related_risk"]:
-                    st.caption("관련 위험: " + item["related_risk"])
+            if item["related_risk"]:
+                notice_card("관련 사업 위험요인", [item["related_risk"]], kind="risk")
             status_key = f"{prefix}_{qid}_status"
             answer_key = f"{prefix}_{qid}_answer"
             evidence_key = f"{prefix}_{qid}_evidence"
@@ -159,6 +160,7 @@ with st.form(prefix + "_form"):
             })
 
     st.subheader("메모·추가 요청자료")
+    secondary_note("추가 요청자료와 미확인 사항을 기록하세요. 확인 상태는 원문 증빙을 검토한 뒤 선택해야 합니다.")
     notes_key = prefix + "_notes"
     docs_key = prefix + "_docs"
     if notes_key not in st.session_state:
