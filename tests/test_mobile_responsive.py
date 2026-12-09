@@ -44,6 +44,24 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertIn('[data-testid="stMain"] [data-testid="stDivider"]', MAIN)
         self.assertNotIn('[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {', MAIN)
 
+    def test_user_feedback_readable_mobile_menu_and_text(self):
+        self.assertIn('External tester feedback 2026-12-09', MAIN)
+        self.assertIn('[data-testid="stSidebar"] [data-testid="stPageLink"] p', MAIN)
+        self.assertIn('[data-testid="stMain"] [data-testid="stCaptionContainer"]', MAIN)
+        self.assertIn('font-size: 1.04rem !important', MAIN)
+        self.assertIn('font-size: 1.05rem !important', MAIN)
+
+    def test_report_dart_refresh_only_for_verified_same_corporation(self):
+        self.assertIn('verified_match = bool(', REPORT)
+        self.assertIn('normalized_corp_name(verified_corp.get("corp_name"))', REPORT)
+        self.assertIn('len(str(verified_corp["corp_code"])) == 8', REPORT)
+        self.assertIn('DART에서 업종·설립일 다시 가져오기', REPORT)
+        self.assertIn('merge_missing_company_fields(company_info, official)', REPORT)
+        # Report refresh is read-only, not a silent write to Supabase.
+        start = REPORT.index('if missing_report_basics and verified_match:')
+        stop = REPORT.index('company_name = _display_basic(', start)
+        self.assertNotIn('.table("companies").update(', REPORT[start:stop])
+
     def test_two_entry_modes_and_back_button_remain(self):
         self.assertIn('"DART 공시로 시작 (PDF 불필요)"', UPLOAD)
         self.assertIn('"파일 업로드로 시작 (PDF·워드·한글·텍스트)"', UPLOAD)
