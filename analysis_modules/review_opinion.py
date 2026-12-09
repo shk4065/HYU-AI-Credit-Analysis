@@ -3,6 +3,20 @@ import json
 import os
 
 
+def _has_valid_financial_analysis(financial_result):
+    """2. 재무 분석 결과에 실제 유효한 지표 값이 존재하는지 확인."""
+    if not financial_result or not isinstance(financial_result, dict):
+        return False
+    ignore_phrases = ("분석 결과 없음", "분석 자료 없음", "미입력", "없음")
+    for k, v in financial_result.items():
+        if v is None:
+            continue
+        text = str(v).strip()
+        if text and not any(phrase in text for phrase in ignore_phrases):
+            return True
+    return False
+
+
 def generate_review_opinion(company_info, financial_result, company_result, inspection_result):
     from openai import OpenAI
 
@@ -10,8 +24,11 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
     if not key:
         raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
 
+    has_financial = _has_valid_financial_analysis(financial_result)
+
     payload = {
         "company_info": company_info,
+        "has_financial_analysis": has_financial,
         "financial_analysis": financial_result or {},
         "business_analysis": (company_result or {}).get("business_analysis", {}),
         "business_risks": (company_result or {}).get("risk_factors", []),
@@ -42,9 +59,13 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
                 "독립적으로 실사·검증 완료된 사실이 아닙니다. '자료에 따르면' 등 출처를 밝혀 쓰세요. "
                 "C팀 일반 평가 기준 문구를 기업의 확정된 약점으로 복사하지 마세요. "
                 "현장실사 질문에 답변이 없으면 확인 완료로 쓰지 마세요. "
-                "재무분석 결과가 비어 있으면 재무 건전성이나 수익성을 판단하지 말고 "
-                "재무자료 확인이 필요하다고 명시하세요. "
-                "C팀 5개 평가 항목(제품·서비스, 사업모델, 기술 경쟁력, 시장 경쟁력, 성장 가능성)에 근거해 작성하세요. "
+                "has_financial_analysis가 false이거나 재무분석 결과가 비어 있으면 "
+                "confirmed_facts나 사업분석에 일부 매출 숫자가 언급되더라도 임의로 재무 실적을 단정해 서술하지 말고, "
+                "재무제표 기반의 재무분석 결과가 비어 있어 재무 건전성이나 수익성을 판단할 수 없으므로 "
+                "관련 재무자료의 확인이 필요하다고 일관되게 명시하세요. "
+                "C팀 5개 평가 항목(제품·서비스, 사업모델, 기술 경쟁력, 시장 경쟁력, 성장 가능성)에 근거해 작성하되, "
+                "강점(예: 특정 관계사 기반의 안정적 사업 기반)과 사업 위험요인(예: 특정 고객사 매출처 편중 리스크)이 "
+                "동일한 요인에서 비롯된 경우 상충되게 따로 나열하지 말고 양면성을 자연스럽게 연결하여 서술하세요. "
                 "이미 발생한 구조적 사업 위험과 앞으로 확인해야 할 자료 검증사항은 별도의 문장으로 구분하세요. "
                 "사전 현장실사 질문이 있어도 답변이 없으면 미확인으로 표기하고 확인 완료로 쓰지 마세요. "
                 "추가 확인사항과 필요한 증빙을 구체적으로 작성하세요. "
