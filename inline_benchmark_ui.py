@@ -5,6 +5,7 @@ official ECOS lookup is cached and a failure is memoized per browser session.
 """
 import hashlib
 import re
+from html import escape
 import streamlit as st
 
 from analysis_modules.bok_industry_benchmark import EcosError, DISPLAY_NAMES, numeric
@@ -66,27 +67,49 @@ def render_financial_metrics_with_sector(result, info, company_id):
     with st.spinner("한국은행 공식 업종 평균 확인 중 (최초 조회)..."):
         snapshot = automatic_benchmark(result, info, company_id)
     official = snapshot.get("official") or {}
-    st.caption("분석 기업 · 공식 업종 평균 · 평균 대비 ±%p")
+    # A compact responsive four-row grid avoids four tall st.metric cards
+    # and keeps each company's value alongside its official benchmark.
+    cells = [
+        '<div class="bok-cell bok-head">지표</div>',
+        '<div class="bok-cell bok-head">분석기업</div>',
+        '<div class="bok-cell bok-head">업종 평균</div>',
+        '<div class="bok-cell bok-head">차이(%p)</div>',
+    ]
+    for code, label in DISPLAY_NAMES.items():
+        own = numeric(indicators.get(code))
+        item = official.get(code) or {}
+        mean = numeric(item.get("value"))
+        difference = f"{own - mean:+.2f}" if own is not None and mean is not None else "—"
+        cells.extend([
+            '<div class="bok-cell bok-label">' + escape(label) + '</div>',
+            '<div class="bok-cell">' + (f"{own:.2f}%" if own is not None else "미확인") + '</div>',
+            '<div class="bok-cell">' + (f"{mean:.2f}%" if mean is not None else "미확인") + '</div>',
+            '<div class="bok-cell bok-difference">' + difference + '</div>',
+        ])
     with st.container(key="mobile_financial_metrics"):
-        a, b = st.columns(2)
-        for (code, label), column in zip(DISPLAY_NAMES.items(), (a, a, b, b)):
-            own = numeric(indicators.get(code))
-            item = official.get(code) or {}
-            mean = numeric(item.get("value"))
-            difference = f"{own - mean:+.2f}%p" if own is not None and mean is not None else None
-            with column:
-                st.metric(label, f"{own:.2f}%" if own is not None else "분석 자료 없음",
-                          delta=difference, delta_color="off")
-                st.caption(
-                    f"업종 평균: {mean:.2f}% ({item.get('sector') or '분류 미확인'})"
-                    if mean is not None else "업종 평균: 확인 불가"
-                )
+        st.markdown(
+            '<style>'
+            '.bok-compare{display:grid;grid-template-columns:minmax(94px,1.3fr) '
+            'repeat(3,minmax(65px,1fr));width:100%;border:1px solid '
+            'rgba(130,140,150,.24);border-radius:10px;overflow:hidden}'
+            '.bok-cell{padding:10px 7px;border-bottom:1px solid '
+            'rgba(130,140,150,.16);font-size:.92rem;min-width:0;overflow-wrap:anywhere}'
+            '.bok-head{font-weight:650;font-size:.82rem;background:rgba(120,130,145,.08)}'
+            '.bok-label{font-weight:600}.bok-difference{font-weight:650}'
+            '@media(max-width:760px){.bok-cell{font-size:.78rem;padding:9px 4px}'
+            '.bok-head{font-size:.72rem}.bok-compare{grid-template-columns:'
+            'minmax(84px,1.3fr) repeat(3,minmax(61px,1fr))}}'
+            '</style><div class="bok-compare" role="table" '
+            'aria-label="재무비율 및 한국은행 공식 업종 평균 비교">'
+            + ''.join(cells) + '</div>',
+            unsafe_allow_html=True,
+        )
     if snapshot.get("status") == "success":
         levels = sorted({str(v.get("sector") or "") for v in official.values()})
         table_codes = sorted({str(v.get("table_code")) for v in official.values() if v.get("table_code")})
         st.caption(f"출처: 한국은행 ECOS · {snapshot['year']}년 · 업종 분류 {', '.join(levels)}"
                    + (f" · 통계표 {', '.join(table_codes)}" if table_codes else ""))
-        if any(len(c) == 3 for c in levels):
+        if any(len(c) == 3 or "," in c or "-" in c for c in levels):
             st.caption("일부 항목은 세부 업종보다 넓은 산업중분류입니다.")
     else:
         st.caption("업종 평균을 확인하지 못했습니다: " + snapshot.get("reason", "공식 자료 미제공"))
