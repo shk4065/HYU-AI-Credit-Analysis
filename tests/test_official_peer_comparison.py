@@ -49,6 +49,19 @@ class OfficialPeerComparisonTests(unittest.TestCase):
         self.assertIsNone(result["debt_ratio"])
         self.assertIsNone(result["current_ratio"])
 
+    def test_overview_without_corp_code_is_tied_to_requested_id(self):
+        with patch.object(self.module, "_json", return_value={
+            "status": "000", "corp_name": "테스트기업", "induty_code": "26110",
+        }):
+            got = self.module.official_profile("dummy", "00126380")
+        self.assertEqual(got["corp_code"], "00126380")
+        with patch.object(self.module, "_json", return_value={
+            "status": "000", "corp_name": "테스트기업", "corp_code": "99999999",
+            "induty_code": "26110",
+        }):
+            with self.assertRaises(self.module.DartError):
+                self.module.official_profile("dummy", "00126380")
+
     def test_industry_checks_exact_official_company_codes(self):
         target = {"corp_code": "00126380", "induty_code": "26110"}
         peer = {"corp_code": "00126381", "induty_code": "26110"}
