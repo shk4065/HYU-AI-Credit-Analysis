@@ -110,6 +110,46 @@ st.markdown(
             margin-bottom: 0.9rem;
         }
     }
+    /* External tester feedback 2026-12-09: menu and information too small.
+       Improve legibility while retaining responsive page flow and controls. */
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stSidebar"] [data-testid="stPageLink"] p,
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+        font-size: 0.98rem !important;
+        line-height: 1.55 !important;
+    }
+    [data-testid="stMain"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stMain"] [data-testid="stAlert"] p {
+        font-size: 1.02rem;
+        line-height: 1.65;
+    }
+    [data-testid="stMain"] [data-testid="stCaptionContainer"] {
+        font-size: 0.91rem !important;
+        line-height: 1.5 !important;
+    }
+    @media screen and (max-width: 760px) {
+        [data-testid="stMain"] [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMain"] [data-testid="stAlert"] p,
+        [data-testid="stMain"] [data-testid="stWidgetLabel"] p {
+            font-size: 1.04rem !important;
+            line-height: 1.65 !important;
+        }
+        [data-testid="stMain"] [data-testid="stCaptionContainer"],
+        [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+            font-size: 0.94rem !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stPageLink"] p,
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+            font-size: 1.05rem !important;
+        }
+        [data-testid="stMain"] [data-testid="stButton"] button,
+        [data-testid="stMain"] [data-testid="stFormSubmitButton"] button,
+        [data-testid="stMain"] [data-testid="stDownloadButton"] button,
+        [data-testid="stMain"] [data-testid="stSelectbox"] div,
+        [data-testid="stMain"] [data-testid="stTextInput"] input {
+            font-size: 1rem !important;
+        }
+    }
     /* Next-stage actions are obvious buttons instead of sidebar links. */
     [class*="st-key-next_step_"] [data-testid="stButton"] button {
         min-height: 64px;
