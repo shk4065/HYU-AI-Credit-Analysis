@@ -61,6 +61,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_next_step_buttons.py' -v
       - name: Check responsive phone layout and exact financial amount cards
         run: python -m unittest discover -s tests -p 'test_mobile_responsive.py' -v
+      - name: Test safe readable risk and follow-up cards in mobile analysis
+        run: python -m unittest discover -s tests -p 'test_analysis_readable_cards.py' -v
       - name: Check manual peer financial comparison and provenance safeguards
         run: python -m unittest discover -s tests -p 'test_peer_financial_comparison.py' -v
       - name: Test official DART peer matching and original-account financial ratios
