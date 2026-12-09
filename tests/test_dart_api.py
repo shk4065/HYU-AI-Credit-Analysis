@@ -40,6 +40,27 @@ class DartFinancialImportTests(unittest.TestCase):
             with self.assertRaisesRegex(DartError, "인증키"):
                 corporation_codes("dummy")
 
+    def test_dart_api_errors_are_not_disguised_as_invalid_json(self):
+        from analysis_modules.dart_api import _json
+        with patch("analysis_modules.dart_api._get",
+                   side_effect=DartError("DART 서버 연결 시간이 초과되었습니다.")):
+            with self.assertRaisesRegex(DartError, "시간이 초과") as caught:
+                _json("company.json", "dummy", corp_code="00126380")
+            self.assertNotIn("JSON", str(caught.exception))
+        with patch("analysis_modules.dart_api._get", return_value=b"<not-json>"):
+            with self.assertRaisesRegex(DartError, "JSON 형식"):
+                _json("company.json", "dummy", corp_code="00126380")
+
+    def test_company_overview_http_timeout_is_bounded(self):
+        import urllib.error
+        from analysis_modules.dart_api import _get
+        with patch("analysis_modules.dart_api.urllib.request.urlopen",
+                   side_effect=urllib.error.URLError(TimeoutError("timed out"))) as opening:
+            with self.assertRaisesRegex(DartError, "시간이 초과"):
+                _get("company.json", "dummy", corp_code="00126380")
+            self.assertEqual(opening.call_count, 1)
+            self.assertEqual(opening.call_args.kwargs["timeout"], 9)
+
     def test_company_search_exact_first(self):
         choices = [{"corp_name": "루닛헬스", "corp_code": "11111111", "stock_code": ""},
                    {"corp_name": "루닛", "corp_code": CODE, "stock_code": "328130"}]
