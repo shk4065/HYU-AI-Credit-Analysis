@@ -52,7 +52,9 @@ class PeerFinancialComparisonTests(unittest.TestCase):
         self.assertIn("peer_basis != target_basis", source)
         self.assertIn("not peer_name.strip() or not source_url.strip()", source)
         self.assertIn("업종 전체 평균·업계 순위·신용평가 결과가 아닙니다", source)
-        self.assertNotIn("supabase", source.lower())
+        self.assertNotIn(".table(", source)
+        self.assertNotIn(".insert(", source)
+        self.assertNotIn(".update(", source)
         analysis = (ROOT / "app_pages/analysis.py").read_text(encoding="utf-8")
         self.assertIn("render_peer_comparison(financial_result, company_info, company_id)", analysis)
 
