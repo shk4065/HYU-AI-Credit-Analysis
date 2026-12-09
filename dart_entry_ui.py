@@ -153,85 +153,166 @@ def render_dart_import(scope, company_name, reload_fields):
             st.rerun()
 
 
-def render_guest_dart_start():
-    """Prepare an ephemeral company without PDF and without Supabase access."""
+# Official DART corporation identifiers confirmed for prominent public-company
+# examples. These are hints, never proof: company.json must verify each name.
+# This avoids a 25-second-per-attempt full corporation-list ZIP on cold phones.
+_GUEST_DIRECT_CORPS = {
+    "삼성전자": "00126380",
+    "SK하이닉스": "00164779",
+    "현대자동차": "00164742",
+}
+
+
+def _guest_direct_match(query, api_key):
+    """Return a verified corporation and its official overview, or None."""
+    from analysis_modules.dart_api import _json
+    from analysis_modules.dart_company_profile import normalized_corp_name, parse_company_overview
+
+    name_key = normalized_corp_name(query)
+    code = next(
+        (corp_code for corp_name, corp_code in _GUEST_DIRECT_CORPS.items()
+         if normalized_corp_name(corp_name) == name_key),
+        None,
+    )
+    if not code:
+        return None
+    raw = _json("company.json", api_key, corp_code=code)
+    official_name = str(raw.get("corp_name") or "").strip()
+    if normalized_corp_name(official_name) != name_key:
+        raise DartError("공식 DART 기업개황의 회사명이 검색어와 달라 선택을 중단했습니다.")
+    profile = parse_company_overview(raw, code, official_name)
+    return ({"corp_name": official_name, "corp_code": code,
+             "stock_code": str(raw.get("stock_code") or "")}, profile)
+
+
+def _prepare_guest_company(selected, company_profile=None):
+    """Create isolated guest session and navigate; never write to Supabase."""
     from uuid import uuid4
+    from analysis_modules.dart_company_profile import merge_missing_company_fields
+
+    new_scope = "guest-" + str(uuid4())
+    for session_key in ("financial_analysis_result", "company_analysis_result",
+                        "inspection_results", "report_draft", "company_analysis",
+                        "inspection_data"):
+        st.session_state.pop(session_key, None)
+    st.session_state["company_id"] = new_scope
+    base_info = {
+        "company_name": selected["corp_name"], "business_registration_number": None,
+        "industry": "", "industry_code": None, "industry_name": None,
+        "establishment_date": "", "employee_count": "",
+    }
+    info = merge_missing_company_fields(base_info, company_profile or {})
+    st.session_state["company_data"] = {
+        "company_id": new_scope, "company_info": info,
+        "documents": [], "financial_analysis": None,
+    }
+    st.session_state[f"dart_basics_fetched_{new_scope}"] = bool(company_profile)
+    st.session_state["financial_data"] = {
+        "company_id": new_scope, "company_name": selected["corp_name"],
+        "currency": "KRW", "unit": "원", "financials": [],
+    }
+    st.session_state[f"dart_matches_{new_scope}"] = [selected]
+    st.session_state[f"dart_verified_corp_{new_scope}"] = {
+        "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+    }
+    st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
+    st.session_state[f"dart_overview_retrieved_at_{new_scope}"] = (
+        date.today().isoformat() if company_profile else ""
+    )
+    st.session_state["guest_dart_just_selected"] = new_scope
+    st.switch_page("app_pages/analysis.py")
+
+
+def render_guest_dart_start():
+    """Search DART and begin an isolated, PDF-free guest analysis."""
+    from analysis_modules.dart_api import _json
+    from analysis_modules.dart_company_profile import parse_company_overview
 
     with st.expander("🏦 DART 공시 기업으로 바로 체험하기 (PDF 없이 시작)", expanded=True):
-        st.caption("비로그인 체험 전용입니다. DART 공시 기업을 검색하면 분석에 사용할 기업을 "
-                   "브라우저 세션에만 준비합니다. 재무정보 조회·원문 확인은 다음 화면에서 진행합니다.")
+        st.caption(
+            "기업을 검색하면 공식 DART 법인을 확인하고 재무·기업분석으로 이동합니다. "
+            "삼성전자·현대자동차·SK하이닉스처럼 정확히 일치하는 회사는 "
+            "기업개황 확인 후 바로 시작합니다."
+        )
         try:
             api_key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
         except Exception:
             api_key = ""
         if not api_key:
-            st.info("현재 DART API가 준비되지 않았습니다. PDF 직접 업로드 방식은 이용할 수 있습니다.")
+            st.info("현재 DART API가 준비되지 않았습니다. 파일 업로드 방식은 이용할 수 있습니다.")
             return
-        query = st.text_input("체험할 공시 기업명", placeholder="예: 삼성전자, 현대자동차",
-                              key="guest_dart_company_query")
+
+        query = st.text_input(
+            "체험할 공시 기업명", placeholder="예: 삼성전자, 현대자동차",
+            key="guest_dart_company_query",
+        )
+        normalized_query = _name(query)
         if st.button("DART 기업 찾기", key="guest_dart_search_button"):
+            st.session_state.pop("guest_dart_matches", None)
+            st.session_state.pop("guest_dart_search_query", None)
+            if len(normalized_query) < 2:
+                st.warning("검색할 기업명을 두 글자 이상 입력해 주세요.")
+                return
+            # Exact popular names: verify via official company.json, not a
+            # hardcoded identity alone; no bulk corpCode.xml download needed.
+            direct_code = next(
+                (v for k, v in _GUEST_DIRECT_CORPS.items()
+                 if _name(k) == normalized_query), None
+            )
+            if direct_code:
+                try:
+                    with st.spinner("DART 기업개황을 확인하고 분석 화면으로 이동합니다..."):
+                        verified = _guest_direct_match(query, api_key)
+                    if verified:
+                        selected, profile = verified
+                        _prepare_guest_company(selected, profile)
+                        return
+                except DartError as exc:
+                    st.warning(f"공식 기업개황 조회에 실패했습니다: {exc}")
+                    st.info("잠시 뒤 다시 검색하거나 파일 업로드 방식으로 진행할 수 있습니다.")
+                    return
             try:
-                matches = search_corporations(_directory(api_key), query)
+                with st.spinner(
+                    "DART 전체 기업목록을 확인 중입니다. 첫 검색은 다소 지연될 수 있습니다..."
+                ):
+                    matches = search_corporations(_directory(api_key), query)
                 st.session_state["guest_dart_matches"] = matches
+                st.session_state["guest_dart_search_query"] = normalized_query
                 if not matches:
-                    st.info("검색 결과가 없습니다. 검색어를 바꾸거나 PDF 업로드를 이용해 주세요.")
-            except DartError as error:
-                st.session_state.pop("guest_dart_matches", None)
-                st.warning(str(error))
+                    st.info("검색 결과가 없습니다. 회사명을 바꾸거나 파일 업로드로 시작해 주세요.")
+            except DartError as exc:
+                st.warning(f"DART 기업 검색을 완료하지 못했습니다: {exc}")
+                st.info("화면의 입력 내용은 그대로 유지됩니다. 다시 검색하거나 파일 업로드를 이용해 주세요.")
+                return
+
         matches = st.session_state.get("guest_dart_matches") or []
+        if st.session_state.get("guest_dart_search_query") != normalized_query:
+            # Do not accidentally prepare a stale company after changing query.
+            matches = []
         if not matches:
             return
-        choices = [f"{item['corp_name']} · {item['corp_code']} ({item['stock_code'] or '비상장'})"
-                   for item in matches]
-        selected_label = st.selectbox("공시 법인 선택", choices, key="guest_dart_chosen_corp")
-        selected = matches[choices.index(selected_label)]
-        st.caption("기존 체험 세션을 다른 기업으로 바꾸면 이전 미저장 분석 결과가 초기화됩니다.")
-        if st.button("이 기업으로 비로그인 체험 시작", key="guest_dart_prepare"):
-            from analysis_modules.dart_company_profile import (
-                fetch_company_basics, merge_missing_company_fields,
-            )
-            profile_year = date.today().year - 1
-            with st.spinner("DART에서 기업 기본정보를 확인하는 중..."):
-                try:
-                    official_profile = fetch_company_basics(
-                        api_key, selected["corp_code"], selected["corp_name"], profile_year,
+
+        choices = [
+            f"{item['corp_name']} · {item['corp_code']} ({item['stock_code'] or '비상장'})"
+            for item in matches
+        ]
+        label = st.selectbox("공시 법인 선택", choices, key="guest_dart_chosen_corp")
+        selected = matches[choices.index(label)]
+        st.caption("검색한 기업을 확인하고 아래 버튼을 누르면 분석 화면으로 이동합니다.")
+        if st.button("선택한 기업으로 분석 시작 →", key="guest_dart_prepare",
+                     type="primary", use_container_width=True):
+            # Only fetch overview here. Employee statistics are optional and
+            # should never delay a guest's transition to the analysis page.
+            profile = {}
+            try:
+                with st.spinner("DART 공식 기업개황을 확인하고 있습니다..."):
+                    raw = _json("company.json", api_key, corp_code=selected["corp_code"])
+                    profile = parse_company_overview(
+                        raw, selected["corp_code"], selected["corp_name"]
                     )
-                except (DartError, ValueError):
-                    # An unavailable profile never prevents starting a
-                    # document-free guest analysis; no guessed data is used.
-                    official_profile = {}
-            new_scope = "guest-" + str(uuid4())
-            for session_key in ("financial_analysis_result", "company_analysis_result",
-                                "inspection_results", "report_draft", "company_analysis",
-                                "inspection_data"):
-                st.session_state.pop(session_key, None)
-            st.session_state["company_id"] = new_scope
-            # The DART directory only provides a company name/code.
-            # Profile and staff APIs supply independent, source-qualified
-            # company basics. Missing values are not filled by the LLM.
-            base_info = {
-                "company_name": selected["corp_name"], "business_registration_number": None,
-                "industry": "", "industry_code": None, "industry_name": None,
-                "establishment_date": "", "employee_count": "",
-            }
-            company_info = merge_missing_company_fields(base_info, official_profile)
-            st.session_state["company_data"] = {
-                "company_id": new_scope,
-                "company_info": company_info,
-                "documents": [], "financial_analysis": None,
-            }
-            st.session_state[f"dart_basics_fetched_{new_scope}"] = True
-            st.session_state["financial_data"] = {
-                "company_id": new_scope, "company_name": selected["corp_name"],
-                "currency": "KRW", "unit": "원", "financials": [],
-            }
-            st.session_state[f"dart_matches_{new_scope}"] = [selected]
-            st.session_state[f"dart_verified_corp_{new_scope}"] = {
-                "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
-            }
-            st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
-            # Navigate inline on mobile and desktop instead of requiring the sidebar.
-            # Keep the source/retrieval date separate from the (undated) company.json.
-            st.session_state[f"dart_overview_retrieved_at_{new_scope}"] = date.today().isoformat()
-            st.session_state["guest_dart_just_selected"] = new_scope
-            st.switch_page("app_pages/analysis.py")
+            except DartError as exc:
+                st.info(
+                    "기업개황 일부 정보는 불러오지 못했습니다. "
+                    "분석 단계에서 다시 조회할 수 있습니다."
+                )
+            _prepare_guest_company(selected, profile)
