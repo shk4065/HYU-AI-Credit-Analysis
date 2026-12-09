@@ -29,6 +29,10 @@ class BokBenchmarkTests(unittest.TestCase):
 
     def test_ksic_parent_mapping_and_no_invented_code(self):
         self.assertEqual(self.mod.industry_groups("30121"), ["C301", "C30"])
+        self.assertEqual(self.mod.industry_groups("2611"), ["C261", "C261,2", "C26"])
+        self.assertTrue(self.mod.exact_sector_match(
+            official("부채비율", "C261,2 반도체 및 전자부품", 50), "C261,2"
+        ))
         self.assertEqual(self.mod.industry_groups("301"), ["C301", "C30"])
         self.assertEqual(self.mod.industry_groups("미확인"), [])
         self.assertFalse(self.mod.exact_sector_match(official("부채비율", "C301,2", 100), "C301"))
@@ -76,6 +80,23 @@ class BokBenchmarkTests(unittest.TestCase):
         self.assertEqual(list(stats), ["debt_ratio"])
         with self.assertRaises(self.mod.EcosError):
             self.mod.fetch_ecos_sector_stats("example-key", 2025, "2611", requester=fake)
+
+    def test_ecos_601_is_explained_not_masked_as_bad_industry(self):
+        def outage(key, service, *args):
+            raise self.mod.EcosError("ECOS API 응답 ERROR-601.")
+        with self.assertRaises(self.mod.EcosError) as ctx:
+            self.mod.fetch_ecos_sector_stats("demo-key", 2025, "2611", requester=outage)
+        self.assertIn("ERROR-601", str(ctx.exception))
+        self.assertIn("한국은행", str(ctx.exception))
+
+    def test_mismatched_but_successful_response_is_separate_error(self):
+        def wrong_sector(key, service, *args):
+            return {"row": [official("부채비율", "C301", 80)]}
+        with self.assertRaises(self.mod.EcosError) as ctx:
+            self.mod.fetch_ecos_sector_stats("demo-key", 2025, "2611",
+                                             requester=wrong_sector)
+        self.assertIn("업종", str(ctx.exception))
+        self.assertNotIn("ERROR-601", str(ctx.exception))
 
     def test_ui_requires_validated_dart_and_ecos_keys(self):
         ui = (ROOT / "bok_benchmark_ui.py").read_text(encoding="utf-8")
