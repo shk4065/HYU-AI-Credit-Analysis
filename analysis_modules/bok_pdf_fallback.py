@@ -69,6 +69,54 @@ def source_rows():
     return output
 
 
+LABELS_FILE = DATA_FILE.with_name("bok_2025_industry_labels.psv")
+
+
+def industry_labels():
+    """Official industry index labels for the 2025 published statistical groups."""
+    names = {}
+    for line in LABELS_FILE.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        code, name = line.split("|", 1)
+        if not name.strip() or code in names:
+            raise ValueError("Invalid industry search index")
+        names[code] = name.strip()
+    # Never allow an industry to be selected without a verified source row.
+    rows = source_rows()
+    if set(names) != set(rows):
+        raise ValueError("Official statistics and industry labels do not match")
+    return names
+
+
+def get_official_pdf_2025_sector(year, sector_code):
+    """Explicitly chosen published BOK industry group; no automatic remapping."""
+    if str(year) != "2025":
+        return None
+    published = source_rows()
+    if sector_code not in published:
+        return None
+    row = published[sector_code]
+    names = industry_labels()
+    return {
+        "year": 2025,
+        "sector_code": sector_code,
+        "industry_label": names[sector_code],
+        "level": "사용자가 직접 선택한 업종 통계",
+        "pdf_page": row["pdf_page"],
+        "book_page": row["book_page"],
+        "source_url": SOURCE_URL,
+        "official": {
+            metric: {
+                "value": value, "year": "2025", "sector": sector_code,
+                "table_code": "BOK-2025-PDF",
+                "pdf_page": row["pdf_page"], "source_type": "BOK official PDF",
+            }
+            for metric, value in row["values"].items()
+        },
+    }
+
+
 def resolve_sector(industry_code, table):
     """Match the most-specific *published* BOK aggregate; never guess."""
     code = str(industry_code or "").strip()
