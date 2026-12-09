@@ -89,7 +89,14 @@ class BokBenchmarkTests(unittest.TestCase):
         from ast import parse
         parse(ui)
         peer = (ROOT / "peer_financial_comparison.py").read_text(encoding="utf-8")
-        self.assertIn("render_bok_benchmark(financial_result, company_info, company_id)", peer)
+        analysis = (ROOT / "app_pages/analysis.py").read_text(encoding="utf-8")
+        self.assertIn("render_financial_metrics_with_sector(financial_result, company_info, company_id)", analysis)
+        self.assertNotIn("render_bok_benchmark(financial_result, company_info, company_id)", peer)
+        inline = (ROOT / "inline_benchmark_ui.py").read_text(encoding="utf-8")
+        self.assertIn("automatic_benchmark(result, info, company_id)", inline)
+        self.assertIn('key=f"bok_auto_retry_{company_id}"', inline)
+        from ast import parse as parse_source
+        parse_source(inline)
         self.assertIn('with st.expander("수동 비교 입력하기', peer)
 
 
