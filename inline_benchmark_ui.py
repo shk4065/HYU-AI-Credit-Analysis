@@ -43,6 +43,7 @@ def automatic_benchmark(result, info, company_id):
     previous = st.session_state.get(state_key) or {}
     if previous.get("identity") == identity:
         return previous
+    code = ""
     try:
         profile = official_profile(dart_key, verified["corp_code"])
         if normalized_corp_name(profile.get("corp_name")) != normalized_corp_name(name):
@@ -54,7 +55,8 @@ def automatic_benchmark(result, info, company_id):
         snapshot = {"identity": identity, "status": "success", "official": official,
                     "year": year, "industry_code": code}
     except EcosError as exc:
-        snapshot = {"identity": identity, "status": "unavailable", "reason": str(exc)}
+        snapshot = {"identity": identity, "status": "unavailable",
+                    "industry_code": code, "year": year, "reason": str(exc)}
     except Exception as exc:
         snapshot = {"identity": identity, "status": "unavailable",
                     "reason": f"공식 통계 연결 오류({type(exc).__name__})"}
@@ -112,7 +114,14 @@ def render_financial_metrics_with_sector(result, info, company_id):
         if any(len(c) == 3 or "," in c or "-" in c for c in levels):
             st.caption("일부 항목은 세부 업종보다 넓은 산업중분류입니다.")
     else:
-        st.caption("업종 평균을 확인하지 못했습니다: " + snapshot.get("reason", "공식 자료 미제공"))
+        st.caption("업종 평균 확인 실패: " + snapshot.get("reason", "공식 자료 미제공"))
+        if snapshot.get("industry_code"):
+            st.caption(f"공식 DART 업종코드: {snapshot['industry_code']} · 기준연도 {snapshot['year']}년")
+        if snapshot.get("year") == 2025:
+            st.link_button(
+                "한국은행 2025년 공식 업종별 통계 원문 확인",
+                "https://www.bok.or.kr/portal/bbs/P0000599/view.do?menuNo=200455&nttId=11065774",
+            )
         # No button on the successful path; failure can be retried explicitly.
         if st.button("공식 평균 재조회", key=f"bok_auto_retry_{company_id}"):
             st.session_state.pop(f"bok_auto_sector_{company_id}", None)
