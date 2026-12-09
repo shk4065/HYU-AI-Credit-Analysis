@@ -27,6 +27,7 @@ class AnalysisLoadingCardsTests(unittest.TestCase):
         ast.parse(s)
         self.assertIn('st.subheader("① 보고서 기본정보")\nwith st.container(border=True):',s)
         self.assertIn('with st.container(border=True):\n    with st.container(key="mobile_report_editor"):',s)
+        self.assertIn('with st.container(border=True):\n    st.markdown("##### 📥 다운로드 파일 형식 선택")',s)
         self.assertIn("generate_pdf_bytes(edited_report, company_name)",s)
         self.assertIn('st.download_button(',s)
 
