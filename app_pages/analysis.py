@@ -201,19 +201,10 @@ financial_entry_ui.render_financial_entry(company_id, company_info.get("company_
 if financial_result:
     st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
     st.markdown("#### 📊 재무비율 분석 결과")
-    indicators = financial_result.get("indicators", {})
-    with st.container(key="mobile_financial_metrics"):
-        col1, col2 = st.columns(2)
-        with col1:
-            st.metric("매출액 증가율",
-                f"{indicators.get('revenue_growth_rate')}%" if indicators.get("revenue_growth_rate") is not None else "분석 자료 없음")
-            st.metric("영업이익률",
-                f"{indicators.get('operating_margin')}%" if indicators.get("operating_margin") is not None else "분석 자료 없음")
-        with col2:
-            st.metric("부채비율",
-                f"{indicators.get('debt_ratio')}%" if indicators.get("debt_ratio") is not None else "분석 자료 없음")
-            st.metric("유동비율",
-                f"{indicators.get('current_ratio')}%" if indicators.get("current_ratio") is not None else "분석 자료 없음")
+    # Ratios and verified BOK sector means are displayed together after B
+    # completes, with no expander or separate fetch button.
+    from inline_benchmark_ui import render_financial_metrics_with_sector
+    render_financial_metrics_with_sector(financial_result, company_info, company_id)
 
     # Optional comparison uses only explicitly sourced, user-reviewed values.
     # It never implies a verified industry-wide average or writes to Supabase.
