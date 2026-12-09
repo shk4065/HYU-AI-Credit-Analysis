@@ -101,7 +101,7 @@ def render_peer_comparison(financial_result, company_info, company_id):
             return
         results = compare_ratios(target, peer)
         if not results:
-            st.warning("서로 비교 가능한 1~5개 재무비율 입력값이 없습니다.")
+            st.warning("서로 비교 가능한 재무비율 입력값이 없습니다.")
             return
         st.success(f"{peer_name.strip()}와 {len(results)}개 항목 비교 · 직접 입력한 출처 확인 필요")
         st.table([
