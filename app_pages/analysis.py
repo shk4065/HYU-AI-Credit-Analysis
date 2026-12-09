@@ -493,6 +493,51 @@ if company_result:
                 overview = str((details.get(key) or {}).get("strength") or "").strip()
             st.markdown(f"**{label}**")
             st.write(overview or "자료에서 확인되지 않음")
+            # Show the evidence next to the conclusion instead of hiding every
+            # supporting detail at the bottom of a long analysis page.
+            assessment = details.get(key) if isinstance(details, dict) else None
+            evidence = str((assessment or {}).get("evidence") or "").strip() if isinstance(assessment, dict) else ""
+            if evidence:
+                st.caption("제시된 자료 근거(AI 추출·독립 검증 전): " + evidence)
+            else:
+                st.caption("이 항목의 직접 인용·근거 문구가 별도로 제공되지 않았습니다. 원문 확인이 필요합니다.")
+
+    # Expose sources and factual basis without pretending the AI has verified
+    # their accuracy, and without introducing unsourced market-data estimates.
+    confirmed = company_result.get("confirmed_facts") or []
+    opinions = company_result.get("analysis_opinions") or []
+    safe_facts = [fact for fact in confirmed if isinstance(fact, dict)]
+    safe_opinions = [op for op in opinions if isinstance(op, dict)]
+    st.markdown("#### 분석 근거와 정보 범위")
+    st.caption("분석 자료: " + str(company_result.get("source_document_name") or c_source_file or "원본 문서명 미기록"))
+    st.caption(
+        f"AI가 근거로 분류한 사실 {len(safe_facts)}건 · "
+        f"분석·추론 의견 {len(safe_opinions)}건 · "
+        "정확성은 담당자가 원문과 별도 대조해야 합니다."
+    )
+    with st.expander("근거 문장·출처·추론의 근거 자세히 보기", expanded=False):
+        st.caption("원문 페이지·문단 위치가 제공되지 않는 항목은 위치를 임의로 표시하지 않습니다. '확인된 사실'은 AI의 분류이며 공인 검증이 아닙니다.")
+        if safe_facts:
+            st.markdown("**자료에서 확인된 것으로 분류된 문장**")
+            for i, fact in enumerate(safe_facts[:20], 1):
+                st.markdown(f"**{i}. {str(fact.get('claim') or '내용 미기록')}**")
+                st.write("근거 문구: " + str(fact.get("evidence") or "근거 문구 미기록"))
+                st.caption("출처 표기: " + str(fact.get("source") or company_result.get("source_document_name") or "출처 미기록"))
+            if len(safe_facts) > 20:
+                st.caption(f"전체 {len(safe_facts)}건 중 앞의 20건만 표시합니다. 나머지는 저장된 원본 분석자료에서 확인해 주세요.")
+        else:
+            st.info("AI가 별도로 구조화한 사실·근거 문장이 없습니다. 분석 결과만으로 사실이 검증됐다고 판단하지 마세요.")
+        if safe_opinions:
+            st.markdown("**AI 해석·추론과 그 판단 근거**")
+            for i, opinion in enumerate(safe_opinions[:15], 1):
+                st.markdown(f"**{i}. {str(opinion.get('item') or '분석 의견')}**")
+                st.write(str(opinion.get("opinion") or "의견 미기록"))
+                st.caption("판단 근거: " + str(opinion.get("basis") or "구체적 근거 미기록 · 검증 필요"))
+            if len(safe_opinions) > 15:
+                st.caption(f"전체 {len(safe_opinions)}건 중 앞의 15건을 표시합니다.")
+        else:
+            st.caption("별도로 구조화한 AI 추론 의견이 없습니다.")
+        st.warning("상용 기업분석 보고서에서 제공하는 신용평점, 외부 시장조사, 경쟁사 정량 비교, 실시간 뉴스 등의 자료는 이 화면에서 자동 검증·제공하지 않습니다.")
 
     risks = company_result.get("risk_factors") or []
     verifications = company_result.get("document_verifications") or []
