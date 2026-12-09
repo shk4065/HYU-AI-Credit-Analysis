@@ -467,6 +467,8 @@ elif not source_text.strip() and source_mode == "pdf":
 
 # The button is displayed only when a first analysis or an explicit new run
 # is needed; merely viewing a cached result is never an API call.
+if not company_result or force_analysis:
+    st.caption("AI가 자료를 읽고 분석 결과를 만드는 동안 잠시 시간이 걸릴 수 있습니다. 실행 후 완료 안내가 나올 때까지 기다려 주세요.")
 if (not company_result or force_analysis) and st.button(
     "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
     use_container_width=True,
