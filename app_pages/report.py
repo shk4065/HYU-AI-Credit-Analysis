@@ -1,5 +1,5 @@
 import streamlit as st
-from datetime import datetime
+from datetime import datetime, date
 import hashlib
 import json
 from analysis_modules.review_opinion import generate_review_opinion
@@ -12,6 +12,9 @@ from analysis_modules.report_exporter import (
     generate_docx_bytes,
     generate_pdf_bytes,
     generate_hwpx_bytes,
+)
+from analysis_modules.dart_company_profile import (
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
 )
 from supabase_client import get_supabase_client
 
@@ -35,6 +38,7 @@ inspection_result = st.session_state.get(
     "inspection_results", {}
 )
 
+
 def _display_basic(value):
     """Never render database NULL/None as a literal in report text."""
     if value is None or not str(value).strip() or str(value).strip().lower() in ("none", "null"):
@@ -45,11 +49,6 @@ def _display_basic(value):
 # Only fill report blanks from a DART corporation explicitly verified
 # during this user's current company selection. Never cross company boundaries,
 # and never write to Supabase from the report preview.
-from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
-)
-from datetime import date
-
 report_scope = st.session_state.get("company_id") or company_data.get("company_id")
 verified_corp = st.session_state.get(f"dart_verified_corp_{report_scope}")
 verified_match = bool(
@@ -89,7 +88,7 @@ if missing_report_basics and verified_match:
                     st.rerun()
                 else:
                     st.warning("공식 DART 기업개황에서도 비어 있는 업종·설립일을 확인하지 못했습니다. 기업 기본정보 수정 화면에서 원문을 확인한 뒤 입력해 주세요.")
-            except (ValueError, TypeError, KeyError) as exc:
+            except (ValueError, TypeError, KeyError):
                 st.warning("DART 기업 기본정보를 가져오지 못했습니다. 기업 기본정보 수정 화면에서 확인해 주세요.")
 elif missing_report_basics:
     st.caption("DART 법인 고유번호를 확인할 수 없는 상태입니다. 분석 화면의 '기업 기본정보 보기'에서 DART 재조회를 진행하거나 직접 수정해 주세요.")
@@ -150,8 +149,8 @@ input_hash = hashlib.sha256(
 if company_id and not is_guest and not st.session_state.get(loaded_key):
     try:
         result = (get_supabase_client().table("review_opinions")
-                  .select("opinion_data").eq("company_id",company_id)
-                  .order("created_at",desc=True).limit(1).execute())
+                  .select("opinion_data").eq("company_id", company_id)
+                  .order("created_at", desc=True).limit(1).execute())
         if result.data:
             record = result.data[0]["opinion_data"] or {}
             if not st.session_state.get(opinion_key):
@@ -227,6 +226,7 @@ st.divider()
 indicators = financial_result.get("indicators", {})
 business = company_result.get("business_analysis", {})
 
+
 def list_text(items, empty_message="분석 결과 없음"):
     """분석 결과의 문자열·구조화된 위험요인을 보고서 문장으로 변환합니다."""
     if not items:
@@ -250,6 +250,7 @@ def list_text(items, empty_message="분석 결과 없음"):
         elif str(item).strip():
             lines.append(f"- {item}")
     return "\n".join(lines) if lines else "- " + empty_message
+
 
 def assessment_details_text(details):
     if not isinstance(details, dict) or not details:
@@ -376,49 +377,58 @@ with st.container(key="mobile_report_editor"):
         key=f"report_editor_{company_id}_{report_hash}",
     )
 
-# 파일 형식 선택 및 다운로드
-st.markdown("##### 📥 다운로드 파일 형식 선택")
-export_format = st.radio(
-    "원하는 문서 형식을 선택하세요:",
-    options=["워드 (.docx)", "PDF (.pdf)", "한글 (.hwpx)", "텍스트 (.txt)"],
-    horizontal=True,
-    label_visibility="collapsed",
-)
-
+# 파일 형식별 바로 다운로드 (4종 동시 배치로 리렌더링 엇갈림 방지)
+st.markdown("##### 📥 보고서 초안 다운로드")
 safe_company_name = company_name.replace(" ", "_")
 
-download_data = None
-download_name = ""
-download_mime = ""
-try:
-    if export_format == "워드 (.docx)":
-        download_data = generate_docx_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.docx"
-        download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    elif export_format == "PDF (.pdf)":
-        download_data = generate_pdf_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.pdf"
-        download_mime = "application/pdf"
-    elif export_format == "한글 (.hwpx)":
-        download_data = generate_hwpx_bytes(edited_report, company_name)
-        download_name = f"{safe_company_name}_기업검토보고서.hwpx"
-        download_mime = "application/hwp+zip"
-    else:
-        download_data = edited_report.encode("utf-8-sig")
-        download_name = f"{safe_company_name}_기업검토보고서.txt"
-        download_mime = "text/plain"
-except Exception as exc:
-    # Export errors must not crash the report page or discard the edited draft.
-    st.error(f"{export_format} 파일 생성에 실패했습니다. 관리자에게 오류 유형({type(exc).__name__})을 알려주세요.")
-    st.info("현재 보고서 내용은 유지됩니다. 텍스트 또는 워드 형식으로 내려받을 수 있습니다.")
+col_docx, col_pdf, col_hwpx, col_txt = st.columns(4)
 
-if download_data is not None:
+with col_docx:
+    try:
+        docx_bytes = generate_docx_bytes(edited_report, company_name)
+        st.download_button(
+            label="📄 워드 (.docx)",
+            data=docx_bytes,
+            file_name=f"{safe_company_name}_기업검토보고서.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True,
+        )
+    except Exception as exc:
+        st.error(f"DOCX 생성 실패 ({type(exc).__name__})")
+
+with col_pdf:
+    try:
+        pdf_bytes = generate_pdf_bytes(edited_report, company_name)
+        st.download_button(
+            label="📕 PDF (.pdf)",
+            data=pdf_bytes,
+            file_name=f"{safe_company_name}_기업검토보고서.pdf",
+            mime="application/pdf",
+            type="primary",
+            use_container_width=True,
+        )
+    except Exception as exc:
+        st.error(f"PDF 생성 실패 ({type(exc).__name__})")
+
+with col_hwpx:
+    try:
+        hwpx_bytes = generate_hwpx_bytes(edited_report, company_name)
+        st.download_button(
+            label="📘 한글 (.hwpx)",
+            data=hwpx_bytes,
+            file_name=f"{safe_company_name}_기업검토보고서.hwpx",
+            mime="application/hwp+zip",
+            use_container_width=True,
+        )
+    except Exception as exc:
+        st.error(f"HWPX 생성 실패 ({type(exc).__name__})")
+
+with col_txt:
     st.download_button(
-        label=f"보고서 초안 다운로드 ({export_format})",
-        data=download_data,
-        file_name=download_name,
-        mime=download_mime,
-        type="primary",
+        label="📝 텍스트 (.txt)",
+        data=edited_report.encode("utf-8-sig"),
+        file_name=f"{safe_company_name}_기업검토보고서.txt",
+        mime="text/plain",
         use_container_width=True,
     )
 
