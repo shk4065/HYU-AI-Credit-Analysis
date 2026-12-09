@@ -67,7 +67,14 @@ def verify_same_industry(target, peer, target_code, peer_code):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def official_profile(api_key, corp_code):
-    return _json("company.json", api_key, corp_code=corp_code)
+    # The official company.json response need not repeat the requested
+    # corp_code. Record the validated request ID alongside its returned
+    # company name; never infer an ID from fuzzy company-name matching.
+    profile = _json("company.json", api_key, corp_code=corp_code)
+    returned = str(profile.get("corp_code") or "")
+    if returned and returned != str(corp_code):
+        raise DartError("공식 기업개황에서 선택하지 않은 기업 고유번호가 반환되었습니다.")
+    return {**profile, "corp_code": str(corp_code)}
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
