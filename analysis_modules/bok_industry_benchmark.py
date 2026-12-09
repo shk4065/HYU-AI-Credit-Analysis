@@ -156,7 +156,9 @@ def _fetch_json(key, service, *segments):
         raise EcosError("해당 통계항목을 찾지 못했습니다.")
     inner = obj.get("RESULT") or {}
     if isinstance(inner, dict) and inner.get("CODE") not in (None, "INFO-000"):
-        raise EcosError("한국은행에서 해당 통계자료를 제공하지 않습니다.")
+        code = str(inner.get("CODE") or "")
+        safe_code = code if re.fullmatch(r"(?:ERROR|INFO)-[0-9]{3}", code) else "응답 오류"
+        raise EcosError(f"ECOS 통계표 응답 {safe_code}.")
     return obj
 
 
