@@ -67,6 +67,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_official_peer_comparison.py' -v
       - name: Test official Bank of Korea annual industry ratios and ECOS safeguards
         run: python -m unittest discover -s tests -p 'test_bok_industry_benchmark.py' -v
+      - name: Test original Korean Bank of Korea 2025 industry tables and offline fallback
+        run: python -m unittest discover -s tests -p 'test_bok_pdf_fallback.py' -v
       - name: Check one-glance progress statuses and compact onsite questionnaire
         run: python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
       - name: Ensure public UI hides team roles and favors concise business summaries
