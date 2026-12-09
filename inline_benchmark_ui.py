@@ -136,9 +136,11 @@ def choose_comparison_sector(snapshot, company_id, company_name):
         f"비교 기준 변경: {selected} · {names[selected]} — "
         "원래 기업의 업종이나 재무분석 결과는 변경되지 않습니다."
     )
-    if st.button("DART 기본 업종으로 되돌리기", key=f"bok_reset_industry_{scope}"):
-        st.session_state[state_key] = "__auto__"
-        st.rerun()
+    st.button(
+        "DART 기본 업종으로 되돌리기",
+        key=f"bok_reset_industry_{scope}",
+        on_click=lambda: st.session_state.__setitem__(state_key, "__auto__"),
+    )
     return {
         **snapshot, "status": "success", "source_type": "pdf",
         "sector_code": selected, "sector_level": "사용자 선택 비교 업종",
