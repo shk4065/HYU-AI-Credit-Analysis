@@ -185,7 +185,7 @@ def _guest_direct_match(query, api_key):
              "stock_code": str(raw.get("stock_code") or "")}, profile)
 
 
-def _prepare_guest_company(selected, company_profile=None):
+def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     """Create isolated guest session and navigate; never write to Supabase."""
     from uuid import uuid4
     from analysis_modules.dart_company_profile import merge_missing_company_fields
@@ -211,10 +211,17 @@ def _prepare_guest_company(selected, company_profile=None):
         "company_id": new_scope, "company_name": selected["corp_name"],
         "currency": "KRW", "unit": "원", "financials": [],
     }
-    st.session_state[f"dart_matches_{new_scope}"] = [selected]
-    st.session_state[f"dart_verified_corp_{new_scope}"] = {
-        "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
-    }
+    if verified:
+        st.session_state[f"dart_matches_{new_scope}"] = [selected]
+        st.session_state[f"dart_verified_corp_{new_scope}"] = {
+            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+        }
+    else:
+        # Offline startup is expressly NOT an API-verified identity.
+        # The financial importer must re-verify before fetching figures.
+        st.session_state[f"dart_pending_corp_{new_scope}"] = {
+            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+        }
     st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
     st.session_state[f"dart_overview_retrieved_at_{new_scope}"] = (
         date.today().isoformat() if company_profile else ""
@@ -250,6 +257,7 @@ def render_guest_dart_start():
         if st.button("DART 기업 찾기", key="guest_dart_search_button"):
             st.session_state.pop("guest_dart_matches", None)
             st.session_state.pop("guest_dart_search_query", None)
+            st.session_state.pop("guest_dart_pending_direct", None)
             if len(normalized_query) < 2:
                 st.warning("검색할 기업명을 두 글자 이상 입력해 주세요.")
                 return
@@ -268,9 +276,17 @@ def render_guest_dart_start():
                         _prepare_guest_company(selected, profile)
                         return
                 except DartError as exc:
-                    st.warning(f"공식 기업개황 조회에 실패했습니다: {exc}")
-                    st.info("잠시 뒤 다시 검색하거나 파일 업로드 방식으로 진행할 수 있습니다.")
-                    return
+                    st.session_state["guest_dart_pending_direct"] = {
+                        "corp_name": next(k for k, v in _GUEST_DIRECT_CORPS.items() if v == direct_code),
+                        "corp_code": direct_code,
+                        "query": normalized_query,
+                    }
+                    st.warning(f"공식 DART 기업개황 조회 실패: {exc}")
+                    st.info(
+                        "공식 조회가 일시적으로 안 되는 경우에도 기업명만으로 체험을 시작할 수 있습니다. "
+                        "이 경우 기업 기본정보·재무자료는 아직 확인되지 않으며 "
+                        "공시 연결이 복구되면 공식 확인이 필요합니다."
+                    )
             try:
                 with st.spinner(
                     "DART 전체 기업목록을 확인 중입니다. 첫 검색은 다소 지연될 수 있습니다..."
@@ -283,6 +299,21 @@ def render_guest_dart_start():
             except DartError as exc:
                 st.warning(f"DART 기업 검색을 완료하지 못했습니다: {exc}")
                 st.info("화면의 입력 내용은 그대로 유지됩니다. 다시 검색하거나 파일 업로드를 이용해 주세요.")
+                return
+
+        pending = st.session_state.get("guest_dart_pending_direct") or {}
+        if pending.get("query") == normalized_query:
+            if st.button(
+                "공식 조회 없이 이 기업으로 체험 시작 (자료 미확인) →",
+                key="guest_dart_start_unverified",
+                use_container_width=True,
+            ):
+                candidate = {
+                    "corp_name": pending["corp_name"],
+                    "corp_code": pending["corp_code"],
+                    "stock_code": "",
+                }
+                _prepare_guest_company(candidate, verified=False)
                 return
 
         matches = st.session_state.get("guest_dart_matches") or []
