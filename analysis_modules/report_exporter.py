@@ -1,11 +1,30 @@
 import io
 import os
+import re
 import zipfile
 from pathlib import Path
 from docx import Document
 from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from fpdf import FPDF
+
+
+def _normalize_report_text(report_text: str) -> str:
+    """DOCX, PDF, HWPX 내보내기 전 공통 표기 디테일 정리."""
+    # 1. 직원 수 천 단위 콤마 및 '명' 단위 통일 (예: '직원 수: 22438' -> '직원 수: 22,438명')
+    def _format_emp(match):
+        digits = match.group(1)
+        return f"직원 수: {int(digits):,}명"
+
+    text = re.sub(r"직원 수:\s*(\d+)(?!\d|,|명)", _format_emp, report_text)
+
+    # 2. 보완·검증 요인 부재 안내 문구 일괄 통일
+    text = re.sub(
+        r"보완·검증 요인:\s*(?:기업별 보완요인\s*)?자료에서 확인되지 않음(?:\s*—\s*추가 검증 필요)?",
+        "보완·검증 요인: 자료에서 확인되지 않음 — 추가 검증 필요",
+        text,
+    )
+    return text
 
 
 def _find_korean_font() -> str | None:
@@ -28,6 +47,7 @@ def _find_korean_font() -> str | None:
 
 def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes:
     """수정된 보고서 텍스트를 서식이 적용된 Word(.docx) 바이트로 변환"""
+    report_text = _normalize_report_text(report_text)
     doc = Document()
 
     style = doc.styles["Normal"]
@@ -76,6 +96,7 @@ def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes
 
 def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
     """Build Korean PDF without leaking horizontal cursor positions between lines."""
+    report_text = _normalize_report_text(report_text)
     font_path = _find_korean_font()
     if not font_path:
         raise RuntimeError("한글 PDF 생성에 필요한 글꼴을 찾지 못했습니다. NanumGothic.ttf 배포 여부를 확인해 주세요.")
@@ -139,6 +160,7 @@ def generate_hwpx_bytes(report_text: str, company_name: str = "기업") -> bytes
     """
     from hwpx import HwpxDocument
 
+    report_text = _normalize_report_text(report_text)
     doc = HwpxDocument.new()
     doc.add_paragraph(f"[{company_name}] AI 기업진단 검토보고서 초안")
     for line in report_text.splitlines():
