@@ -7,11 +7,12 @@ Never fabricate an industry average or treat a selected peer as the population.
 import json
 import math
 import re
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-STAT_TABLES = tuple(f"503Y{i}" for i in range(101, 111)) + ("403Y016",)
+STAT_TABLES = ("403Y016",) + tuple(f"503Y{i}" for i in range(101, 111))
 API_ROOT = "https://ecos.bok.or.kr/api"
 METRIC_NAMES = {
     "revenue_growth_rate": ("매출액증가율",),
@@ -131,7 +132,7 @@ def _fetch_json(key, service, *segments):
     parts = [service, key, "json", "kr"] + [str(x) for x in segments]
     url = API_ROOT + "/" + "/".join(quote(part, safe="") for part in parts)
     try:
-        with urlopen(Request(url, headers={"User-Agent": "HYU-educational-benchmark/1.0"}), timeout=14) as response:
+        with urlopen(Request(url, headers={"User-Agent": "HYU-educational-benchmark/1.0"}), timeout=7) as response:
             raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
                 raise EcosError("한국은행 응답 크기가 초과되어 조회를 중단했습니다.")
@@ -162,7 +163,11 @@ def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
         raise EcosError("연간 회계연도를 확인해 주세요.")
     rows = []
     failed = 0
+    started = time.monotonic()
     for table in STAT_TABLES:
+        # Bound overall wait on unavailable ECOS tables, particularly on phones.
+        if time.monotonic() - started > 25:
+            break
         try:
             obj = requester(key, "StatisticSearch", 1, 1000, table, "A", year, year)
         except EcosError:
@@ -171,6 +176,8 @@ def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
         items = obj.get("row") or []
         if isinstance(items, list):
             rows.extend(item for item in items if isinstance(item, dict))
+            if len(parse_official_rows(rows, year, industry_code)) == len(METRIC_NAMES):
+                break
     results = parse_official_rows(rows, year, industry_code)
     if not results:
         suffix = " (일부 ECOS 통계표 장애 또는 산업 분류 차이 가능)" if failed else ""
