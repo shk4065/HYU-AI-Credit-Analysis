@@ -162,6 +162,21 @@ def _fetch_json(key, service, *segments):
     return obj
 
 
+def summarize_ecos_failure(errors, got_rows):
+    """Sanitized ECOS diagnostic. Never include tokens or raw HTTP messages."""
+    codes = sorted({item for item in errors
+                    if re.fullmatch(r"(?:ERROR|INFO)-[0-9]{3}", item)})
+    suffix = (" ECOS 응답코드: " + ", ".join(codes) + ".") if codes else ""
+    if "ERROR-601" in codes:
+        return ("한국은행 기업경영분석 통계표 서버 오류(ERROR-601)가 확인되었습니다. "
+                "공식 원문에는 통계가 있지만 API 조회는 실패할 수 있습니다." + suffix)
+    if errors and not got_rows:
+        return ("ECOS 기업경영분석 통계표 데이터를 받지 못했습니다. "
+                "공식 통계 미발표로 단정할 수 없습니다." + suffix)
+    return ("ECOS에서 행은 수신했으나 해당 업종·연도·지표에 대응하는 "
+            "통계 행을 검증하지 못했습니다." + suffix)
+
+
 def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
     """Fetch official annual values. If ECOS changes layout, fail safely."""
     if not industry_groups(industry_code):
@@ -193,19 +208,5 @@ def fetch_ecos_sector_stats(key, year, industry_code, *, requester=_fetch_json):
                 break
     results = parse_official_rows(rows, year, industry_code)
     if not results:
-        if "ERROR-601" in errors:
-            raise EcosError(
-                "한국은행 ECOS 통계표 조회 오류(ERROR-601)가 발생했습니다. "
-                "한국은행에서 일부 기업경영분석 표의 SQL 오류를 공지했습니다. "
-                "비율 원본은 유지되며 업종 평균만 표시하지 않습니다."
-            )
-        if errors and not got_rows:
-            raise EcosError(
-                "ECOS 연간 기업경영분석 통계표에서 데이터를 받지 못했습니다. "
-                "통계표 제공 상태·요청 연도·인증키를 확인해 주세요."
-            )
-        raise EcosError(
-            "공식 ECOS 응답은 받았지만 이 업종·회계연도·재무비율에 정확히 일치하는 "
-            "통계 행을 찾지 못했습니다. 표의 분류·항목명을 검토해야 합니다."
-        )
+        raise EcosError(summarize_ecos_failure(errors, got_rows))
     return results
