@@ -47,7 +47,7 @@ def source_rows():
         if len(fields) != 6:
             raise ValueError("Invalid official benchmark data row")
         code, page = fields[:2]
-        if code in output or not re.fullmatch(r"[A-Z0-9,\\- ]+", code):
+        if code in output or not re.fullmatch(r"[A-Z0-9, -]+", code):
             raise ValueError("Duplicate or invalid BOK sector code")
         values = {}
         for metric, raw_value in zip(METRICS, fields[2:]):
@@ -72,7 +72,7 @@ def source_rows():
 def resolve_sector(industry_code, table):
     """Match the most-specific *published* BOK aggregate; never guess."""
     code = str(industry_code or "").strip()
-    if not re.fullmatch(r"\\d{2,5}", code):
+    if not re.fullmatch(r"\d{2,5}", code):
         return None
     two = int(code[:2])
     group = next((prefix for lo, hi, prefix in RANGES if lo <= two <= hi), None)
@@ -88,7 +88,6 @@ def resolve_sector(industry_code, table):
                 candidates.append(SPECIAL[short])
     candidates.append(group + code[:2])
     # General categories are acceptable only if flagged as a broader group.
-    candidates.extend([group + code[:2] + "-34"] if group == "C" else [])
     for index, candidate in enumerate(dict.fromkeys(candidates)):
         if candidate in table and candidate != "ALL":
             exact = bool(candidate == group + code[:3] and len(code) >= 3) or candidate == group + code
