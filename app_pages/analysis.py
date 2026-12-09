@@ -201,6 +201,7 @@ financial_entry_ui.render_financial_entry(company_id, company_info.get("company_
 if financial_result:
     st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
     st.markdown("#### 📊 재무비율 분석 결과")
+    st.caption("재무 비교 화면 v2026.12.10-compact · 공식 업종 평균 4행 비교표")
     # Ratios and verified BOK sector means are displayed together after B
     # completes, with no expander or separate fetch button.
     from inline_benchmark_ui import render_financial_metrics_with_sector
