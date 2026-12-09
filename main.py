@@ -150,6 +150,55 @@ st.markdown(
             font-size: 1rem !important;
         }
     }
+    /* One-glance progress navigator: compact on desktop and on phones. */
+    .workflow-progress {
+        padding: 0.68rem 0.78rem;
+        border: 1px solid rgba(125, 132, 145, 0.23);
+        border-radius: 14px;
+        background: rgba(125, 132, 145, 0.05);
+        margin-bottom: 0.45rem;
+    }
+    .workflow-progress-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+        font-size: 0.95rem;
+        margin-bottom: 0.5rem;
+    }
+    .workflow-progress-top span {
+        font-size: 0.8rem;
+        opacity: 0.75;
+    }
+    .workflow-progress-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.35rem;
+    }
+    .workflow-progress-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.16rem;
+        border: 1px solid rgba(125, 132, 145, 0.19);
+        border-radius: 9px;
+        padding: 0.38rem 0.46rem;
+        min-width: 0;
+        font-size: 0.84rem;
+        line-height: 1.32;
+    }
+    .workflow-progress-name { font-weight: 650; }
+    .workflow-progress-state { opacity: 0.75; font-size: 0.77rem; }
+    .workflow-current { border-color: #64748b; box-shadow: inset 0 0 0 1px #64748b; }
+    .workflow-done { background: rgba(40, 130, 90, 0.09); }
+    @media screen and (max-width: 760px) {
+        .workflow-progress { padding: 0.55rem; margin-bottom: 0.3rem; }
+        .workflow-progress-top { margin-bottom: 0.4rem; }
+        .workflow-progress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .workflow-progress-item { padding: 0.36rem 0.42rem; }
+        .workflow-progress-name { font-size: 0.83rem; }
+        .workflow-progress-state { font-size: 0.79rem; }
+    }
     /* Next-stage actions are obvious buttons instead of sidebar links. */
     [class*="st-key-next_step_"] [data-testid="stButton"] button {
         min-height: 64px;
@@ -276,4 +325,6 @@ with st.sidebar:
     st.link_button("설문 참여하기 ↗", "https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform", use_container_width=True)
 
 page = st.navigation(pages)
+from ui_progress import render_workflow_progress
+render_workflow_progress(st.session_state, getattr(page, "title", ""))
 page.run()
