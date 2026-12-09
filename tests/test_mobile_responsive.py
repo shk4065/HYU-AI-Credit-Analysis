@@ -137,9 +137,13 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertIn('st.session_state[f"dart_applied_{scope}"]', DART)
 
     def test_metrics_and_report_actions_remain_available(self):
-        self.assertIn('with st.container(key="mobile_financial_metrics"):', ANALYSIS)
-        for metric in ("매출액 증가율", "영업이익률", "부채비율", "유동비율"):
-            self.assertIn(f'st.metric("{metric}"', ANALYSIS)
+        self.assertIn('render_financial_metrics_with_sector(financial_result, company_info, company_id)', ANALYSIS)
+        inline = (ROOT / "inline_benchmark_ui.py").read_text(encoding="utf-8")
+        self.assertIn('with st.container(key="mobile_financial_metrics"):', inline)
+        self.assertIn('st.metric(label,', inline)
+        self.assertIn('delta_color="off"', inline)
+        self.assertIn('f"업종 평균: {mean:.2f}%', inline)
+        ast.parse(inline)
         self.assertIn('with st.container(key="mobile_report_editor"):', REPORT)
         self.assertIn('key=f"report_editor_{company_id}_{report_hash}"', REPORT)
         self.assertIn("use_container_width=True", REPORT)
