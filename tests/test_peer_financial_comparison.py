@@ -45,6 +45,15 @@ class PeerFinancialComparisonTests(unittest.TestCase):
         self.assertIsNone(self.peer.percentage(float("inf")))
         self.assertIsNone(self.peer.percentage("not a number"))
 
+    def test_comparison_page_parses_and_has_separate_collapsed_options(self):
+        import ast
+        source = (ROOT / "peer_financial_comparison.py").read_text(encoding="utf-8")
+        ast.parse(source)
+        self.assertIn('with st.container():', source)
+        self.assertIn('render_bok_benchmark(financial_result, company_info, company_id)', source)
+        self.assertIn('with st.expander("개별 경쟁사 Open DART 비교", expanded=False):', source)
+        self.assertIn('with st.expander("수동 비교 입력하기', source)
+
     def test_panel_requires_same_industry_year_basis_and_source(self):
         source = (ROOT / "peer_financial_comparison.py").read_text(encoding="utf-8")
         self.assertIn("industry.strip() != peer_industry.strip()", source)
