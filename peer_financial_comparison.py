@@ -49,12 +49,16 @@ def render_peer_comparison(financial_result, company_info, company_id):
         return
     with st.expander("동종 업종 기업과 재무비율 비교 (선택)", expanded=False):
         st.caption(
-            "상단 공식 DART 자동 조회를 먼저 이용할 수 있습니다. 공개 재무제표에서 직접 확인한 "
+            "한국은행 공식 업종 평균과 개별 DART 기업을 비교할 수 있습니다. 공개 재무제표에서 직접 확인한 "
             "비교기업의 4대 비율을 입력하면 차이(퍼센트포인트)를 계산합니다. "
             "입력 내용은 현재 브라우저 세션에서만 사용하며 DB에 저장되지 않습니다."
         )
+        from bok_benchmark_ui import render_bok_benchmark
+        render_bok_benchmark(financial_result, company_info, company_id)
+        st.divider()
         from official_peer_comparison import render_official_peer_comparison
-        render_official_peer_comparison(financial_result, company_info, company_id)
+        with st.expander("개별 경쟁사 Open DART 비교", expanded=False):
+            render_official_peer_comparison(financial_result, company_info, company_id)
         with st.expander("수동 비교 입력하기 (공식 데이터 조회가 어려울 때)", expanded=False):
             st.caption("공시 원문에서 확인한 비교기업 수치를 직접 입력하는 대체 방법입니다. "
                        "기존 재무자료는 변경하지 않습니다.")
