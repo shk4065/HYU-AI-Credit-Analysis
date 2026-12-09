@@ -3,6 +3,7 @@ import streamlit as st
 from company_selector import render_company_selector
 from auth_ui import render_auth_choice
 from auth_browser import render_recovery_overlay
+from ui_design import global_style
 
 st.set_page_config(
     page_title="AI 기업진단 지원 서비스",
@@ -274,6 +275,9 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# Consistent accessible cards, muted helper text and compact responsive controls.
+global_style()
 
 st.title("AI 기업진단 지원 서비스")
 st.caption("재무·기업분석부터 현장실사, 검토보고서 초안까지")
