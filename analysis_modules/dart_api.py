@@ -42,16 +42,20 @@ def _get(endpoint, key, **params):
     )
     # The large corporation-code ZIP is prone to transient Cloud timeouts.
     # Only retry connection or transient server errors, not invalid credentials.
-    for attempt in range(2):
+    # The lightweight company.json call should fail promptly when DART is down.
+    # A failed overview must not hang a guest's initial company selection.
+    max_attempts = 1 if endpoint == "company.json" else 2
+    timeout = 9 if endpoint == "company.json" else 25
+    for attempt in range(max_attempts):
         try:
-            with urllib.request.urlopen(request, timeout=25) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 data = response.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 raise DartError("DART 응답 파일이 허용 크기를 초과했습니다.")
             return data
         except urllib.error.HTTPError as exc:
             status = exc.code
-            if status in (429, 500, 502, 503, 504) and attempt == 0:
+            if status in (429, 500, 502, 503, 504) and attempt + 1 < max_attempts:
                 time.sleep(0.7)
                 continue
             if status in (401, 403):
@@ -63,7 +67,7 @@ def _get(endpoint, key, **params):
                 raise DartError("DART 서버에서 요청을 제한했습니다(HTTP 429). 나중에 다시 시도해 주세요.") from None
             raise DartError(f"DART 서버 응답 오류(HTTP {status}). 잠시 후 다시 시도해 주세요.") from None
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
-            if attempt == 0:
+            if attempt + 1 < max_attempts:
                 time.sleep(0.7)
                 continue
             reason = getattr(exc, "reason", exc)
@@ -80,8 +84,12 @@ def _get(endpoint, key, **params):
 def _json(endpoint, key, **params):
     try:
         obj = json.loads(_get(endpoint, key, **params))
+    except DartError:
+        # DartError is a ValueError subclass: never swallow meaningful
+        # HTTP/timeout/credential failures as a generic JSON parse error.
+        raise
     except (UnicodeError, ValueError):
-        raise DartError("DART 응답을 읽을 수 없습니다.") from None
+        raise DartError("DART 서버 응답의 JSON 형식을 읽을 수 없습니다.") from None
     if not isinstance(obj, dict):
         raise DartError("DART 응답 형식이 올바르지 않습니다.")
     if obj.get("status") != "000":
