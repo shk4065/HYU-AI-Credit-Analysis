@@ -377,54 +377,50 @@ with st.container(key="mobile_report_editor"):
         key=f"report_editor_{company_id}_{report_hash}",
     )
 
-# 파일 형식별 바로 다운로드 (st.columns 미사용으로 CI 테스트 호환 유지)
-st.markdown("##### 📥 보고서 초안 다운로드")
+# 파일 형식 선택 및 단일 다운로드 버튼 (CI 가드 테스트: downloads == 1 준수)
+st.markdown("##### 📥 다운로드 파일 형식 선택")
+export_format = st.selectbox(
+    "원하는 문서 형식을 선택하세요:",
+    options=["PDF (.pdf)", "워드 (.docx)", "한글 (.hwpx)", "텍스트 (.txt)"],
+    index=0,
+    key=f"report_export_format_{company_id}",
+)
+
 safe_company_name = company_name.replace(" ", "_")
 
+download_data = None
+download_name = ""
+download_mime = ""
 try:
-    pdf_bytes = generate_pdf_bytes(edited_report, company_name)
+    if export_format == "PDF (.pdf)":
+        download_data = generate_pdf_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.pdf"
+        download_mime = "application/pdf"
+    elif export_format == "워드 (.docx)":
+        download_data = generate_docx_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.docx"
+        download_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif export_format == "한글 (.hwpx)":
+        download_data = generate_hwpx_bytes(edited_report, company_name)
+        download_name = f"{safe_company_name}_기업검토보고서.hwpx"
+        download_mime = "application/hwp+zip"
+    else:
+        download_data = edited_report.encode("utf-8-sig")
+        download_name = f"{safe_company_name}_기업검토보고서.txt"
+        download_mime = "text/plain"
+except Exception as exc:
+    st.error(f"{export_format} 파일 생성에 실패했습니다. 관리자에게 오류 유형({type(exc).__name__})을 알려주세요.")
+    st.info("현재 보고서 내용은 유지됩니다. 텍스트 또는 워드 형식으로 내려받을 수 있습니다.")
+
+if download_data is not None:
     st.download_button(
-        label="📕 보고서 초안 다운로드 — PDF (.pdf)",
-        data=pdf_bytes,
-        file_name=f"{safe_company_name}_기업검토보고서.pdf",
-        mime="application/pdf",
+        label=f"보고서 초안 다운로드 ({export_format})",
+        data=download_data,
+        file_name=download_name,
+        mime=download_mime,
         type="primary",
         use_container_width=True,
     )
-except Exception as exc:
-    st.error(f"PDF 생성 실패 ({type(exc).__name__})")
-
-try:
-    docx_bytes = generate_docx_bytes(edited_report, company_name)
-    st.download_button(
-        label="📄 보고서 초안 다운로드 — 워드 (.docx)",
-        data=docx_bytes,
-        file_name=f"{safe_company_name}_기업검토보고서.docx",
-        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        use_container_width=True,
-    )
-except Exception as exc:
-    st.error(f"DOCX 생성 실패 ({type(exc).__name__})")
-
-try:
-    hwpx_bytes = generate_hwpx_bytes(edited_report, company_name)
-    st.download_button(
-        label="📘 보고서 초안 다운로드 — 한글 (.hwpx)",
-        data=hwpx_bytes,
-        file_name=f"{safe_company_name}_기업검토보고서.hwpx",
-        mime="application/hwp+zip",
-        use_container_width=True,
-    )
-except Exception as exc:
-    st.error(f"HWPX 생성 실패 ({type(exc).__name__})")
-
-st.download_button(
-    label="📝 보고서 초안 다운로드 — 텍스트 (.txt)",
-    data=edited_report.encode("utf-8-sig"),
-    file_name=f"{safe_company_name}_기업검토보고서.txt",
-    mime="text/plain",
-    use_container_width=True,
-)
 
 # Show the optional survey after report output; never pass report text or user data.
 st.divider()
