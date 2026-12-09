@@ -37,6 +37,39 @@ def render_dart_import(scope, company_name, reload_fields):
             st.link_button("Open DART 인증키 발급", "https://opendart.fss.or.kr/")
             return
 
+        # A guest can start with an unverified candidate during a DART outage.
+        # Recheck its identity directly (without downloading the entire ZIP).
+        pending = st.session_state.get(f"dart_pending_corp_{scope}") or {}
+        if pending and _name(pending.get("corp_name")) == _name(company_name):
+            st.warning(
+                "DART 기업개황 연결이 실패해 이 기업의 공식 정보가 아직 확인되지 않았습니다. "
+                "공식 재무금액을 가져오기 전에 아래에서 다시 확인해 주세요."
+            )
+            if st.button("DART 기업정보 다시 확인", key=f"dart_pending_retry_{scope}"):
+                try:
+                    official = _guest_direct_match(company_name, api_key)
+                    if official is None or official[0]["corp_code"] != pending.get("corp_code"):
+                        raise DartError("선택한 기업과 공식 DART 번호를 확인할 수 없습니다.")
+                    selected, profile = official
+                    st.session_state[f"dart_matches_{scope}"] = [selected]
+                    st.session_state[f"dart_verified_corp_{scope}"] = {
+                        "corp_name": selected["corp_name"],
+                        "corp_code": selected["corp_code"],
+                    }
+                    st.session_state.pop(f"dart_pending_corp_{scope}", None)
+                    data = st.session_state.get("company_data") or {}
+                    if str(data.get("company_id")) == str(scope):
+                        from analysis_modules.dart_company_profile import merge_missing_company_fields
+                        data["company_info"] = merge_missing_company_fields(
+                            data.get("company_info") or {}, profile
+                        )
+                        st.session_state["company_data"] = data
+                    st.success("기업개황 공식 확인 완료")
+                    st.rerun()
+                except DartError as error:
+                    st.warning(str(error))
+            return
+
         search_key = f"dart_search_{scope}"
         query = st.text_input("DART 기업 검색", value=str(company_name or ""),
                               key=search_key, help="공시대상 기업명으로 검색합니다.")
