@@ -51,7 +51,7 @@ def global_style():
 :root { --service-border: rgba(114, 125, 140, .24); }
 [data-testid="stMain"] [data-testid="stCaptionContainer"] p,
 [data-testid="stMain"] [data-testid="stCaptionContainer"] span,
-[data-testid="stMain"] .service-secondary-note {
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] p.service-secondary-note {
     font-size: .82rem !important;
     line-height: 1.5 !important;
     color: #667085;
@@ -122,7 +122,7 @@ def global_style():
     [data-testid="stMain"] [data-testid="stVerticalBlock"] { row-gap: 1.04rem; }
     [data-testid="stMain"] [data-testid="stCaptionContainer"] p,
     [data-testid="stMain"] [data-testid="stCaptionContainer"] span,
-    [data-testid="stMain"] .service-secondary-note {
+    [data-testid="stMain"] [data-testid="stMarkdownContainer"] p.service-secondary-note {
         font-size: .79rem !important;
         line-height: 1.46 !important;
     }
