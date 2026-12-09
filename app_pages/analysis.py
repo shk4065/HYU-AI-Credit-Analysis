@@ -21,6 +21,113 @@ if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-01-mobi
     import dart_entry_ui
     importlib.reload(dart_entry_ui)
 
+from html import escape
+
+
+def _analysis_card(kind, title, items):
+    """Render visible, escaped warnings without changing stored AI analysis."""
+    if kind not in ("risk", "check"):
+        raise ValueError("Unknown analysis card type")
+    safe_items = []
+    for item in items or []:
+        if isinstance(item, dict):
+            label = str(item.get("item") or item.get("title") or "확인 항목").strip()
+            detail = str(item.get("result") or item.get("reason") or "").strip()
+            evidence = str(item.get("reason") or "").strip()
+            if evidence == detail:
+                evidence = ""
+            line = "<strong>" + escape(label) + "</strong>"
+            if detail:
+                line += " — " + escape(detail)
+            if evidence:
+                line += '<div class="analysis-card-detail">' + escape(evidence) + "</div>"
+        else:
+            line = escape(str(item or "").strip())
+        if line:
+            safe_items.append('<li class="analysis-card-item">' + line + "</li>")
+    if not safe_items:
+        return False
+    icon = "⚠️" if kind == "risk" else "🔎"
+    st.markdown(
+        '<section class="analysis-notice-card analysis-' + kind + '" role="note">'
+        '<div class="analysis-card-title">' + icon + " " + escape(title) + "</div>"
+        '<ul class="analysis-card-list">' + "".join(safe_items) + "</ul></section>",
+        unsafe_allow_html=True,
+    )
+    return True
+
+
+def _analysis_muted(text):
+    st.markdown(
+        '<p class="analysis-muted-note">' + escape(str(text)) + "</p>",
+        unsafe_allow_html=True,
+    )
+
+
+st.markdown("""
+<style>
+/* Smaller secondary labels, but leave metric values and actions legible. */
+div[data-testid="stCaptionContainer"] p {
+    font-size: .82rem !important;
+    line-height: 1.45 !important;
+}
+.analysis-muted-note {
+    font-size: .82rem;
+    color: #667085;
+    line-height: 1.5;
+    margin: .3rem 0 .75rem;
+}
+.analysis-notice-card {
+    border: 1.5px solid;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 10px 0 16px;
+}
+.analysis-risk {
+    border-color: #dc3545;
+    background: #fff5f5;
+    color: #732327;
+}
+.analysis-check {
+    border-color: #e5a140;
+    background: #fff9ed;
+    color: #794b14;
+}
+.analysis-card-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: .45rem;
+}
+.analysis-card-list {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+.analysis-card-item {
+    padding: .12rem 0;
+    line-height: 1.55;
+    font-size: .95rem;
+    overflow-wrap: anywhere;
+}
+.analysis-card-detail {
+    color: #56606a;
+    font-size: .83rem;
+    padding-top: .25rem;
+}
+@media (max-width: 768px) {
+    .analysis-muted-note,
+    div[data-testid="stCaptionContainer"] p { font-size: .78rem !important; }
+    .analysis-notice-card { padding: 12px 14px; margin: 8px 0 14px; }
+    .analysis-card-item { font-size: .91rem; }
+}
+@media (prefers-color-scheme: dark) {
+    .analysis-risk { background: #3c2024; border-color: #e67983; color: #ffe2e5; }
+    .analysis-check { background: #3b2d16; border-color: #e4af60; color: #ffebc7; }
+    .analysis-card-detail { color: #d7dce1; }
+    .analysis-muted-note { color: #aeb7c2; }
+}
+</style>
+""", unsafe_allow_html=True)
+
 def _gemini_settings():
     """Streamlit Secrets를 우선 사용해 현재 설정을 일관되게 적용합니다."""
     key = str(st.secrets.get("GEMINI_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")).strip()
@@ -215,26 +322,18 @@ if financial_result:
     if financial_result.get("source") == "user_reviewed_financial_values":
         years = financial_result.get("financial_years", [])
         year_label = " / ".join(map(str, years))
-        st.caption(f"입력 출처: 담당자가 확인한 재무 수치 · 회계연도: {year_label} · 단위: {financial_result.get('unit', '미확인')} · 자동 추출값 확정 아님")
-    st.write("**재무 위험요인**")
+        _analysis_muted(
+            f"입력 출처: 담당자가 확인한 재무 수치 · 회계연도: {year_label} · "
+            f"단위: {financial_result.get('unit', '미확인')} · 자동 추출값 확정 아님"
+        )
+
     risks = financial_result.get("risk_factors", [])
-    if risks:
-        for item in risks:
-            if isinstance(item, dict):
-                st.write(f"- {item.get('item', '항목')}: {item.get('result', '확인 필요')}")
-                if item.get("reason"):
-                    st.caption(str(item["reason"]))
-            else:
-                st.write(f"- {item}")
-    else:
-        st.caption("입력된 수치에서 규칙 기반 위험 신호가 확인되지 않았습니다. 재무상태가 안전하다는 뜻은 아닙니다.")
-    st.write("**추가 확인사항**")
+    if not _analysis_card("risk", "재무 위험요인", risks):
+        _analysis_muted("규칙 기반 위험 신호가 확인되지 않았습니다. 재무상태가 안전하다는 뜻은 아닙니다.")
+
     checks = financial_result.get("additional_checks", [])
-    if checks:
-        for item in checks:
-            st.write(f"- {item}")
-    else:
-        st.caption("추가 확인사항이 자동 생성되지 않았습니다.")
+    if not _analysis_card("check", "추가 확인사항", checks):
+        _analysis_muted("추가 확인사항이 자동 생성되지 않았습니다.")
 
     if not is_guest:
         st.caption("저장 버튼을 누르면 현재 로그인 계정의 선택 기업에만 결과를 저장합니다. 기존 분석 행은 삭제하거나 수정하지 않습니다.")
@@ -539,18 +638,11 @@ if company_result:
     risks = company_result.get("risk_factors") or []
     verifications = company_result.get("document_verifications") or []
     st.markdown("#### 위험요인 및 확인할 사항")
-    if risks:
-        for item in risks:
-            if isinstance(item, dict):
-                title = item.get("item") or "위험요인"
-                reason = item.get("reason") or ""
-                st.write(f"• **{title}** — {reason}" if reason else f"• **{title}**")
-            elif str(item).strip():
-                st.write("• " + str(item))
-    else:
-        st.caption("현재 분석에서 확인된 사업 위험 신호가 없습니다. 위험이 없다는 의미는 아닙니다.")
+    if not _analysis_card("risk", "기업 사업 위험요인", risks):
+        _analysis_muted("현재 분석에서 확인된 사업 위험 신호가 없습니다. 위험이 없다는 의미는 아닙니다.")
     if verifications:
-        st.caption(f"증빙 또는 추가 사실확인이 필요한 사항 {len(verifications)}건은 아래 '상세 근거·요청자료'에서 확인할 수 있습니다.")
+        _analysis_card("check", "자료 검증·추가 확인사항", verifications)
+        _analysis_muted("각 항목의 근거 및 요청자료는 아래 '상세 근거·요청자료'에서 확인할 수 있습니다.")
 
     questions = company_result.get("field_inspection_questions") or []
     st.markdown("#### 현장실사 확인 질문")
