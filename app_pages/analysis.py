@@ -326,6 +326,19 @@ if analysis_stage == "finance":
     st.subheader("① 재무분석")
     st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 계산하세요.")
 
+    # Put the step transition BEFORE lengthy financial forms, comparison
+    # widgets and network-backed output. It is only available after real B
+    # ratios exist for the current selected company.
+    if financial_complete:
+        st.success("재무분석 완료 · 계산 결과가 준비됐습니다.")
+        if st.button(
+            "다음 단계: ② 기업분석 →",
+            type="primary",
+            key=f"financial_to_company_{company_id}",
+            use_container_width=True,
+        ):
+            st.session_state[analysis_stage_key] = "company"
+            st.rerun()
     financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
     if financial_result:
         st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
@@ -374,15 +387,6 @@ if analysis_stage == "finance":
     else:
         st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
 
-    if financial_complete:
-        if st.button(
-            "재무분석 완료 → 다음 단계: 기업분석",
-            type="primary",
-            key=f"financial_to_company_{company_id}",
-            use_container_width=True,
-        ):
-            st.session_state[analysis_stage_key] = "company"
-            st.rerun()
     st.divider()
 
 # C controls require a completed B analysis and an explicit next-step action.

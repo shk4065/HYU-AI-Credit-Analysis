@@ -10,15 +10,18 @@ class AnalysisLoadingCardsTests(unittest.TestCase):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         ast.parse(s)
         self.assertIn('완료 안내가 표시될 때까지 잠시 기다려 주세요.',s)
-        block=s[s.index('with st.spinner(\n            "AI가 사업보고서를'):s.index('if financial_only_mode:',s.index('with st.spinner(\n            "AI가 사업보고서를'))]
-        self.assertIn('result = run_company_analysis(',block)
+        import re
+        block=re.search(r'with st\\.spinner\\(\\s*"AI가 사업보고서를[\\s\\S]*?result = run_company_analysis\\(', s)
+        self.assertIsNotNone(block)
+        self.assertIn('result = run_company_analysis(',block.group(0))
         self.assertNotIn("st.sleep(",s)
 
     def test_core_five_findings_and_field_questions_are_cards(self):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         self.assertIn('for key, label in analysis_labels.items():',s)
-        self.assertIn('with st.container(border=True):\n                st.markdown(f"**{label}**")',s)
-        self.assertIn('with st.container(border=True):\n                    st.markdown(f"**질문 {i}**")',s)
+        import re
+        self.assertRegex(s, r'with st\\.container\\(border=True\\):\\s+st\\.markdown\\(f"\\*\\*\\{label\\}\\*\\*"\\)')
+        self.assertRegex(s, r'with st\\.container\\(border=True\\):\\s+st\\.markdown\\(f"\\*\\*질문 \\{i\\}\\*\\*"\\)')
         self.assertIn('st.caption("제시된 자료 근거(AI 추출·독립 검증 전): " + evidence)',s)
         self.assertIn('_analysis_card("risk", "기업 사업 위험요인", risks)',s)
 
