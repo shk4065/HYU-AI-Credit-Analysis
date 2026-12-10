@@ -60,9 +60,17 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('}, verified=False)', SRC)
         self.assertIn('st.expander("DART 기업 고유번호를 알고 있다면 직접 확인"', SRC)
         self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', SRC)
-        self.assertIn('verified=bool(profile)', SRC)
+        self.assertIn('_prepare_guest_company(confirmed, profile, verified=True)', SRC)
         self.assertIn('elif re.fullmatch(', SRC)
         self.assertIn('st.session_state["guest_dart_search_failure"]', SRC)
+
+    def test_local_company_selection_performs_official_live_verification(self):
+        self.assertIn('with st.spinner("공식 DART 기업개황 실시간 확인 중입니다..."):', SRC)
+        self.assertIn('_json("company.json", api_key, corp_code=selected["corp_code"])', SRC)
+        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(selected["corp_name"])', SRC)
+        self.assertIn('_prepare_guest_company(confirmed, profile, verified=True)', SRC)
+        self.assertIn('st.session_state["guest_dart_selection_failed"]', SRC)
+        self.assertIn('_prepare_guest_company(selected, verified=False)', SRC)
 
     def test_guest_session_stays_ephemeral(self):
         start = SRC.index("def _prepare_guest_company(")

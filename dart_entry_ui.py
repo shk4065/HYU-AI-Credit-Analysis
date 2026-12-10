@@ -352,6 +352,7 @@ def render_guest_dart_start():
                 "guest_dart_matches", "guest_dart_search_query",
                 "guest_dart_pending_direct", "guest_dart_search_failure",
                 "guest_dart_lookup_pending", "guest_dart_local_unverified",
+                "guest_dart_selection_failed",
             ):
                 st.session_state.pop(state, None)
             if len(normalized_query) < 2:
@@ -496,26 +497,43 @@ def render_guest_dart_start():
         local_unverified = bool(st.session_state.get("guest_dart_local_unverified"))
         if local_unverified:
             st.info(f"기업목록은 {LOCAL_INDEX_AS_OF} 기준 공개 자료입니다. 아직 실시간 DART 기업개황으로 확인하지 않았습니다.")
-            st.caption("공식 조회가 지연되더라도 분석 화면에 진입할 수 있으며 재무정보 조회 전 확인이 필요합니다.")
+            st.caption("기업을 선택하고 분석을 시작하면 공식 DART 기업개황을 실시간으로 확인합니다.")
         else:
             st.caption("검색한 기업을 확인하고 아래 버튼을 누르면 분석 화면으로 이동합니다.")
         if st.button("선택한 기업으로 분석 시작 →", key="guest_dart_prepare",
                      type="primary", use_container_width=True):
-            if local_unverified:
+            # Selecting a dated-index company now verifies the official DART
+            # overview via the live Supabase pg_net relay BEFORE entering B/C.
+            # Do not silently classify unverified public crosswalk data as real.
+            try:
+                with st.spinner("공식 DART 기업개황 실시간 확인 중입니다..."):
+                    raw = _json("company.json", api_key, corp_code=selected["corp_code"])
+                    from analysis_modules.dart_company_profile import normalized_corp_name
+                    official_name = str(raw.get("corp_name") or "").strip()
+                    if normalized_corp_name(official_name) != normalized_corp_name(selected["corp_name"]):
+                        raise DartError("선택한 회사와 공식 DART 기업개황의 회사명이 다릅니다.")
+                    profile = parse_company_overview(
+                        raw, selected["corp_code"], official_name
+                    )
+                confirmed = {
+                    "corp_name": official_name,
+                    "corp_code": selected["corp_code"],
+                    "stock_code": str(raw.get("stock_code") or ""),
+                }
+                _prepare_guest_company(confirmed, profile, verified=True)
+                return
+            except DartError as exc:
+                st.session_state["guest_dart_selection_failed"] = {
+                    "corp_code": selected["corp_code"], "corp_name": selected["corp_name"],
+                    "message": str(exc),
+                }
+                st.warning("기업개황 실시간 확인 실패: " + str(exc))
+                st.info("검색 결과는 유지됩니다. 다시 시도하거나 공식 정보 미확인 상태로 체험할 수 있습니다.")
+        failed = st.session_state.get("guest_dart_selection_failed") or {}
+        if (failed.get("corp_code") == selected["corp_code"]
+                and failed.get("corp_name") == selected["corp_name"]):
+            if st.button("공식 정보 미확인 상태로 체험 시작 →",
+                         key="guest_dart_selection_unverified",
+                         use_container_width=True):
                 _prepare_guest_company(selected, verified=False)
                 return
-            # Only fetch overview here. Employee statistics are optional and
-            # should never delay a guest's transition to the analysis page.
-            profile = {}
-            try:
-                with st.spinner("DART 공식 기업개황을 확인하고 있습니다..."):
-                    raw = _json("company.json", api_key, corp_code=selected["corp_code"])
-                    profile = parse_company_overview(
-                        raw, selected["corp_code"], selected["corp_name"]
-                    )
-            except DartError as exc:
-                st.info(
-                    "기업개황 일부 정보는 불러오지 못했습니다. "
-                    "분석 단계에서 다시 조회할 수 있습니다."
-                )
-            _prepare_guest_company(selected, profile, verified=bool(profile))

@@ -89,6 +89,8 @@ def render_signed_in_dart_start():
                             "corp_code": direct_code,
                             "stock_code": str(data.get("stock_code") or ""),
                         }]
+                        st.session_state["signed_dart_start_unverified"] = False
+                        st.session_state["signed_dart_start_query_checked"] = query.strip()
                         st.success("DART 기업개황에서 정확한 기업명을 확인했습니다.")
                         st.rerun()
                 except DartError as exc:

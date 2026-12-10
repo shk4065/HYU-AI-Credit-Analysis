@@ -21,6 +21,7 @@ class ListedDirectoryTests(unittest.TestCase):
         ast.parse(src)
         self.assertIn("local = search_bundled(query)", src)
         self.assertIn('st.session_state["guest_dart_local_unverified"] = True',src)
+        self.assertIn("_prepare_guest_company(confirmed, profile, verified=True)",src)
         self.assertIn("_prepare_guest_company(selected, verified=False)",src)
         self.assertIn('st.session_state[f"dart_pending_corp_{new_scope}"]', src)
         self.assertIn('st.session_state[f"dart_local_unverified_{scope}"] = True',src)
