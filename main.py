@@ -210,8 +210,11 @@ st.markdown(
     }
     .workflow-company span { margin-right: .4rem; font-size: .85rem; }
     .workflow-company strong { font-size: .98rem; }
+    /* One contiguous chevron strip; use the native navigation links so
+       clicking a completed stage retains the same Streamlit session. */
     .st-key-workflow_stage_links {
-        max-width: 310px !important;
+        width: 100% !important;
+        max-width: 620px !important;
         margin-inline: auto !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
@@ -219,7 +222,7 @@ st.markdown(
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         align-items: stretch;
-        gap: 10px !important;
+        gap: 1px !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] > * {
         flex: 1 1 0 !important;
@@ -228,34 +231,83 @@ st.markdown(
         max-width: none !important;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] {
-        border: 1px solid rgba(125,132,145,.32);
-        border-radius: 9px;
-        background: var(--workflow-bg, #ffffff);
-        max-width: 136px !important;
-        margin-inline: auto !important;
+        --stage-bg: #e1e5eb;
+        --stage-fg: #344054;
+        width: 100% !important;
+        margin: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: var(--stage-bg) !important;
+        color: var(--stage-fg) !important;
+        clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%, 7px 50%);
         box-sizing: border-box;
     }
-    .st-key-workflow_stage_links [data-testid="stPageLink"] a {
+    .st-key-workflow_stage_links [data-testid="stColumn"]:first-child [data-testid="stPageLink"] {
+        clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
+    }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a,
+    .st-key-workflow_stage_links [data-testid="stPageLink"] [aria-disabled="true"] {
         min-height: 44px;
-        padding: 3px 4px !important;
+        padding: 3px 8px 3px 9px !important;
         justify-content: center;
         align-items: center;
         box-sizing: border-box;
+        background: transparent !important;
+        color: var(--stage-fg) !important;
+        opacity: 1 !important;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] a svg { display: none; }
     [data-testid="stMain"] .st-key-workflow_stage_links [data-testid="stPageLink"] p,
     [data-testid="stMain"] .st-key-workflow_stage_links [data-testid="stPageLink"] span {
-        font-size: .8rem !important;
+        font-size: clamp(.62rem, 3vw, .88rem) !important;
+        font-weight: 650 !important;
         line-height: 1.35 !important;
         margin: 0 !important;
         white-space: nowrap !important;
         overflow-wrap: normal !important;
         word-break: keep-all !important;
         text-align: center;
+        color: var(--stage-fg) !important;
     }
-    .st-key-workflow_stage_links [data-testid="stPageLink"] a[aria-current="page"] {
-        background: rgba(132,41,47,.10);
-        box-shadow: inset 0 0 0 1px #84292f;
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a[aria-current="page"] p {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-0-done) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(1) [data-testid="stPageLink"] {
+        --stage-bg: #237653; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-0-active) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(1) [data-testid="stPageLink"] {
+        --stage-bg: #84292f; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-0-pending) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(1) [data-testid="stPageLink"] {
+        --stage-bg: #e1e5eb; --stage-fg: #344054;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-1-done) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(2) [data-testid="stPageLink"] {
+        --stage-bg: #237653; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-1-active) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(2) [data-testid="stPageLink"] {
+        --stage-bg: #84292f; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-1-pending) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(2) [data-testid="stPageLink"] {
+        --stage-bg: #e1e5eb; --stage-fg: #344054;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-2-done) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(3) [data-testid="stPageLink"] {
+        --stage-bg: #237653; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-2-active) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(3) [data-testid="stPageLink"] {
+        --stage-bg: #84292f; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-2-pending) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(3) [data-testid="stPageLink"] {
+        --stage-bg: #e1e5eb; --stage-fg: #344054;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-3-done) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(4) [data-testid="stPageLink"] {
+        --stage-bg: #237653; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-3-active) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(4) [data-testid="stPageLink"] {
+        --stage-bg: #84292f; --stage-fg: #ffffff;
+    }
+    .st-key-workflow_sticky_shell:has(.workflow-step-3-pending) .st-key-workflow_stage_links [data-testid="stColumn"]:nth-child(4) [data-testid="stPageLink"] {
+        --stage-bg: #e1e5eb; --stage-fg: #344054;
     }
     .workflow-detail {
         padding: 5px 2px 0;
@@ -438,10 +490,8 @@ page = st.navigation(pages)
 with st.container(key="workflow_sticky_shell", border=True):
     progress_heading = st.empty()
     with st.container(key="workflow_stage_links"):
-        progress_links = []
-        for _ in range(2):
-            progress_columns = st.columns(2, gap="small")
-            progress_links.extend(column.empty() for column in progress_columns)
+        progress_columns = st.columns(4, gap=None)
+        progress_links = [column.empty() for column in progress_columns]
     progress_detail = st.empty()
 progress_slot = {"heading": progress_heading, "links": progress_links, "detail": progress_detail}
 page_title = getattr(page, "title", "")
@@ -450,7 +500,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v10":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-chevron-v1":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:

@@ -21,7 +21,7 @@ with sync_playwright() as pw:
             if stage == "analysis":
                 page.get_by_role("button", name="테스트 기업 선택").click()
                 page.locator(".workflow-company").get_by_text("삼성전자").wait_for(timeout=15000)
-                shell.get_by_role("link", name="재무·기업 · 대기", exact=True).click(timeout=15000)
+                shell.get_by_role("link", name="재무·기업", exact=True).click(timeout=15000)
                 page.locator(".workflow-detail").wait_for(timeout=15000)
             page.wait_for_timeout(700)
             data = shell.evaluate("""el => {
@@ -33,20 +33,23 @@ with sync_playwright() as pw:
                     detail:detail?rect(detail):null,
                     scrollHeight:el.scrollHeight, clientHeight:el.clientHeight,
                     ancestry:[head,tiles[0],tiles[2],detail].filter(Boolean).map(n=>{let a=[];for(let e=n;e&&e!==el;e=e.parentElement){const c=getComputedStyle(e);a.push({tag:e.tagName,test:e.getAttribute("data-testid"),cls:e.className,rect:rect(e),height:c.height,minHeight:c.minHeight,position:c.position,display:c.display,flex:c.flex,margin:c.margin,gap:c.gap});}return a;}),
-                    text:[...tiles].map(t=>{const p=t.querySelector('p')||t;return {text:p.innerText, width:p.clientWidth, scroll:p.scrollWidth}})};
+                    text:[...tiles].map(t=>{const p=[...t.querySelectorAll("p")].find(p=>p.getBoundingClientRect().width>0)||t;const range=document.createRange();range.selectNodeContents(p);const tr=range.getBoundingClientRect();return {text:p.innerText,width:t.getBoundingClientRect().width,scroll:tr.width,color:getComputedStyle(t).backgroundColor}})};
             }""")
             print(json.dumps({"viewport":[w,h],"stage":stage,**data},ensure_ascii=False),flush=True)
             page.screenshot(path=str(out / f"{w}x{h}-{stage}.png"))
             assert len(data["tiles"])==4, data
             a,b,c,d=data["tiles"]
             assert all(t["h"]>0 and t["w"]>0 for t in data["tiles"]), data
-            assert data["head"]["bottom"] <= min(a["y"],b["y"])+1, data
-            assert a["right"] <= b["x"]+1 and c["right"]<=d["x"]+1, data
-            assert max(a["bottom"],b["bottom"])+3 <= min(c["y"],d["y"]), data
+            assert data["head"]["bottom"] <= min(t["y"] for t in data["tiles"])+1, data
+            assert max(t["y"] for t in data["tiles"])-min(t["y"] for t in data["tiles"]) <= 1, data
+            assert all(l["right"] <= r["x"]+1 for l,r in zip(data["tiles"],data["tiles"][1:])), data
+            assert a["x"] >= data["shell"]["x"] and d["right"] <= data["shell"]["right"]+1, data
+            expected = ["rgb(132, 41, 47)", "rgb(225, 229, 235)", "rgb(225, 229, 235)", "rgb(225, 229, 235)"] if stage=="initial" else ["rgb(35, 118, 83)", "rgb(132, 41, 47)", "rgb(225, 229, 235)", "rgb(225, 229, 235)"]
+            assert [t["color"] for t in data["text"]] == expected, data
             if data["detail"]:
-                assert max(c["bottom"],d["bottom"]) <= data["detail"]["y"]+1, data
+                assert max(t["bottom"] for t in data["tiles"]) <= data["detail"]["y"]+1, data
             assert data["shell"]["h"] <= h*.33+4, data
-            assert all(t["scroll"] <= t["width"]+2 for t in data["text"]), data
+            assert all(0 < t["scroll"] <= t["width"]-8 for t in data["text"]), data
             assert all("\\u00a0" not in t["text"] for t in data["text"]), data
             if stage=="analysis":
                 page.evaluate("""() => {const m=document.querySelector('[data-testid="stMain"]'); if(m)m.scrollTop=600; window.scrollTo(0,600);}""")

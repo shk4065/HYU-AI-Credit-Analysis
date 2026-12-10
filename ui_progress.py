@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v10"
+PROGRESS_UI_VERSION = "2026-12-10-chevron-v1"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -137,8 +137,15 @@ def stage_link_enabled(index, current, result):
     return bool(result["inspection"])
 
 
+def stage_visual_state(index, current, status):
+    """Status colors reflect completion, not just the page being viewed."""
+    if status in ("완료", "기록 있음"):
+        return "done"
+    return "active" if index == current else "pending"
+
+
 def render_workflow_progress(state, page_title, target=None):
-    """Render one row (two rows on narrow phones), avoiding long status panels."""
+    """Render a single compact chevron strip with native page navigation."""
     current = {
         "기업자료 업로드": 0, "저장된 기업 조회": 0, "분석 결과": 1,
         "현장실사": 2, "보고서": 3,
@@ -161,8 +168,12 @@ def render_workflow_progress(state, page_title, target=None):
     if target is not None:
         # A permanent placeholder for each element prevents transient overlap
         # when the before/after-page status refresh updates the sticky banner.
+        stage_classes = " ".join(
+            f"workflow-step-{i}-{stage_visual_state(i, current, status)}"
+            for i, status in enumerate(statuses)
+        )
         target["heading"].markdown(
-            '<section class="workflow-progress workflow-nav-heading" aria-label="기업진단 진행 현황">'
+            '<section class="workflow-progress workflow-nav-heading ' + stage_classes + '" aria-label="기업진단 진행 현황">'
             '<div class="workflow-progress-top"><strong>진행 현황</strong>'
             f'<span>진행 기록 {completed}/3</span></div>'
             + company_line + '</section>',
@@ -174,14 +185,14 @@ def render_workflow_progress(state, page_title, target=None):
             if idx == 3 and not result["inspection"] and idx != current:
                 status = "대기"
             enabled = stage_link_enabled(idx, current, result)
-            # Plain text; wrapping is controlled by the two-column layout and CSS.
-            label_text = f"{short_labels[idx]} · {status}"
+            # The chevron color carries status; keep labels short on phones.
+            label_text = short_labels[idx]
             target["links"][idx].page_link(
                 STAGE_ROUTES[idx],
                 label=label_text,
                 use_container_width=True,
                 disabled=not enabled,
-                help="이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요.",
+                help=f"{status} · " + ("이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요."),
             )
         if detail:
             target["detail"].markdown(

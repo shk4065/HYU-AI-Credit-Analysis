@@ -142,7 +142,9 @@ class WorkflowProgressTests(unittest.TestCase):
         slots = {"heading": MagicMock(), "links": [MagicMock() for _ in range(4)], "detail": MagicMock()}
         self.module.render_workflow_progress({}, "기업자료 업로드", target=slots)
         first = slots["links"][0].page_link.call_args
-        self.assertEqual(first.kwargs["label"], "기업자료 · 진행 중")
+        self.assertEqual(first.kwargs["label"], "기업자료")
+        self.assertIn("진행 중", first.kwargs["help"])
+        self.assertIn("workflow-step-0-active", slots["heading"].markdown.call_args.args[0])
         self.assertNotIn(chr(92), first.kwargs["label"])
         self.assertIn("미선택", slots["heading"].markdown.call_args.args[0])
         slots["detail"].empty.assert_called_once()
@@ -151,16 +153,16 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertEqual(slots["links"][0].page_link.call_count, 2)
         self.assertIn("세부", slots["detail"].markdown.call_args.args[0])
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn('progress_links.extend(column.empty() for column in progress_columns)', main)
-        self.assertIn('progress_columns = st.columns(2, gap="small")', main)
+        self.assertIn('progress_links = [column.empty() for column in progress_columns]', main)
+        self.assertIn('progress_columns = st.columns(4, gap=None)', main)
         self.assertIn("white-space: nowrap !important", main)
         self.assertIn("flex-wrap: nowrap !important", main)
 
     def test_banner_reserves_heading_and_separates_button_rows(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("padding-bottom: 4px", main)
-        self.assertIn("max-width: 136px !important", main)
-        self.assertIn("max-width: 310px !important", main)
+        self.assertIn("clip-path: polygon", main)
+        self.assertIn("max-width: 620px !important", main)
         self.assertIn("max-height: 33dvh !important", main)
         self.assertNotIn('style="height:8px;"', main)
         self.assertIn("row-gap: 6px !important", main)
@@ -172,6 +174,14 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("font-size: 1.06rem !important", main)
         self.assertIn("font-size: .95rem !important", main)
         self.assertIn("margin-top: 2px", main)
+
+    def test_chevron_colors_follow_stage_state(self):
+        visual = self.module.stage_visual_state
+        self.assertEqual(visual(0, 1, "완료"), "done")
+        self.assertEqual(visual(1, 1, "일부 완료"), "active")
+        self.assertEqual(visual(2, 1, "대기"), "pending")
+        self.assertEqual(visual(2, 3, "기록 있음"), "done")
+        self.assertEqual(visual(3, 3, "확인 필요"), "active")
 
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
