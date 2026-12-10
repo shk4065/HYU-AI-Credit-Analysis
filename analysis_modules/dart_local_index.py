@@ -1,0 +1,41 @@
+"""Read-only bundled DART-derived listed-company index for instant UI search.
+
+The published crosswalk is independently compiled from Open DART and KRX
+records. This is a dated snapshot, NOT verified current company.json data.
+Only corp_code, company name, ticker, and market are included.
+"""
+from functools import lru_cache
+from pathlib import Path
+import re
+
+from analysis_modules.dart_api import search_corporations
+
+FILE = Path(__file__).resolve().parents[1] / "data" / "dart_listed_2026_12_07.psv"
+SOURCE = "https://github.com/pon00050/kr-company-registry/blob/main/data/dist/kr_corp_ids.csv"
+AS_OF = "2026-12-07"
+
+
+@lru_cache(maxsize=1)
+def bundled_directory():
+    records = []
+    seen = set()
+    with FILE.open(encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or line.startswith("corp_code|"):
+                continue
+            parts = line.split("|")
+            if len(parts) != 4:
+                continue
+            code, name, stock, market = parts
+            if not re.fullmatch(r"\d{8}", code) or not name or code in seen:
+                continue
+            seen.add(code)
+            records.append({"corp_code": code, "corp_name": name,
+                            "stock_code": stock, "market": market})
+    return records
+
+
+def search_bundled(query):
+    """Quick candidate discovery; all results are explicitly unverified."""
+    return search_corporations(bundled_directory(), query)

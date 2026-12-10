@@ -9,6 +9,7 @@ from datetime import date
 import streamlit as st
 from analysis_modules.dart_api import DartError, corporation_codes, search_corporations, fetch_annual_draft
 from analysis_modules.dart_directory_async import directory_status
+from analysis_modules.dart_local_index import search_bundled, AS_OF as LOCAL_INDEX_AS_OF
 from analysis_modules.financial_integration import METRIC_FIELDS
 from analysis_modules.amount_display import compact_amount, exact_amount
 from ui_responsive import render_financial_amounts
@@ -75,8 +76,15 @@ def render_dart_import(scope, company_name, reload_fields):
         query = st.text_input("DART 기업 검색", value=str(company_name or ""),
                               key=search_key, help="공시대상 기업명으로 검색합니다.")
         if st.button("공시 기업 검색", key=f"dart_lookup_{scope}"):
-            st.session_state[f"dart_lookup_pending_{scope}"] = _name(query)
             st.session_state.pop(f"dart_matches_{scope}", None)
+            local = search_bundled(query)
+            if local:
+                st.session_state[f"dart_matches_{scope}"] = local
+                st.session_state.pop(f"dart_lookup_pending_{scope}", None)
+                st.session_state[f"dart_local_unverified_{scope}"] = True
+            else:
+                st.session_state[f"dart_lookup_pending_{scope}"] = _name(query)
+                st.session_state.pop(f"dart_local_unverified_{scope}", None)
         if st.session_state.get(f"dart_lookup_pending_{scope}") == _name(query) and len(_name(query)) >= 2:
             state, rows, note = directory_status(api_key)
             if state == "ready":
@@ -95,6 +103,8 @@ def render_dart_import(scope, company_name, reload_fields):
                 st.warning("DART 기업목록 조회 실패: " + note)
                 st.caption("다시 검색하거나 직접 자료 업로드를 이용할 수 있습니다.")
         matches = st.session_state.get(f"dart_matches_{scope}", [])
+        if matches and st.session_state.get(f"dart_local_unverified_{scope}"):
+            st.caption(f"회사 검색 목록: {LOCAL_INDEX_AS_OF} 기준 공개 자료 · 실시간 DART 기업개황 확인 전")
         if not matches:
             return
         choices = [f"{r['corp_name']} · {r['corp_code']} ({r['stock_code'] or '비상장'})" for r in matches]
@@ -107,6 +117,23 @@ def render_dart_import(scope, company_name, reload_fields):
             return
         # A verified same-company code is the only identity accepted for C's
         # DART original document download. Never infer from a similar name.
+        if st.session_state.get(f"dart_local_unverified_{scope}"):
+            st.warning("내장 목록의 기업번호는 현재 공식 검증 전입니다. 기업개황을 조회해 확인한 뒤 재무자료 조회가 가능합니다.")
+            if st.button("DART 기업개황 공식 확인", key=f"dart_local_verify_{scope}"):
+                from analysis_modules.dart_api import _json
+                from analysis_modules.dart_company_profile import normalized_corp_name
+                try:
+                    response = _json("company.json", api_key, corp_code=selected["corp_code"])
+                    if normalized_corp_name(response.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
+                        raise DartError("기업개황 회사명이 공개 목록과 일치하지 않습니다.")
+                    st.session_state[f"dart_verified_corp_{scope}"] = {
+                        "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+                    }
+                    st.session_state[f"dart_local_unverified_{scope}"] = False
+                    st.rerun()
+                except DartError as error:
+                    st.warning("공식 신원 확인 실패: " + str(error))
+            return
         st.session_state[f"dart_verified_corp_{scope}"] = {
             "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
         }
@@ -303,17 +330,30 @@ def render_guest_dart_start():
             for state in (
                 "guest_dart_matches", "guest_dart_search_query",
                 "guest_dart_pending_direct", "guest_dart_search_failure",
-                "guest_dart_lookup_pending",
+                "guest_dart_lookup_pending", "guest_dart_local_unverified",
             ):
                 st.session_state.pop(state, None)
             if len(normalized_query) < 2:
                 st.warning("검색할 기업명을 두 글자 이상 입력해 주세요.")
                 return
+            # Dated local DART-derived list resolves commonly searched
+            # listed companies without any external request. Code remains
+            # pending until the official company.json response matches.
+            local = search_bundled(query)
+            if local:
+                st.session_state["guest_dart_matches"] = local
+                st.session_state["guest_dart_search_query"] = normalized_query
+                st.session_state["guest_dart_local_unverified"] = True
+                st.session_state.pop("guest_dart_lookup_pending", None)
+            else:
+                st.session_state.pop("guest_dart_local_unverified", None)
             direct_code = next(
                 (v for k, v in _GUEST_DIRECT_CORPS.items()
                  if _name(k) == normalized_query), None
-            )
-            if direct_code:
+            ) if not local else None
+            if local:
+                pass
+            elif direct_code:
                 try:
                     with st.spinner("공식 기업개황 확인 중입니다. 응답이 늦으면 다른 방법을 안내합니다..."):
                         verified = _guest_direct_match(query, api_key)
@@ -432,9 +472,17 @@ def render_guest_dart_start():
         ]
         label = st.selectbox("공시 법인 선택", choices, key="guest_dart_chosen_corp")
         selected = matches[choices.index(label)]
-        st.caption("검색한 기업을 확인하고 아래 버튼을 누르면 분석 화면으로 이동합니다.")
+        local_unverified = bool(st.session_state.get("guest_dart_local_unverified"))
+        if local_unverified:
+            st.info(f"기업목록은 {LOCAL_INDEX_AS_OF} 기준 공개 자료입니다. 아직 실시간 DART 기업개황으로 확인하지 않았습니다.")
+            st.caption("공식 조회가 지연되더라도 분석 화면에 진입할 수 있으며 재무정보 조회 전 확인이 필요합니다.")
+        else:
+            st.caption("검색한 기업을 확인하고 아래 버튼을 누르면 분석 화면으로 이동합니다.")
         if st.button("선택한 기업으로 분석 시작 →", key="guest_dart_prepare",
                      type="primary", use_container_width=True):
+            if local_unverified:
+                _prepare_guest_company(selected, verified=False)
+                return
             # Only fetch overview here. Employee statistics are optional and
             # should never delay a guest's transition to the analysis page.
             profile = {}

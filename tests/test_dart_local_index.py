@@ -1,0 +1,32 @@
+"""Offline source-backed listed-company search without live DART calls."""
+import ast
+import unittest
+from pathlib import Path
+from analysis_modules.dart_local_index import bundled_directory, search_bundled, AS_OF
+
+
+class ListedDirectoryTests(unittest.TestCase):
+    def test_offline_source_and_coverage(self):
+        rows = bundled_directory()
+        self.assertGreaterEqual(len(rows), 3900)
+        self.assertEqual(AS_OF, "2026-12-07")
+        for name, code in (("한빛레이저", "00607496"),("에스피소프트", "01381391"),
+                           ("삼성전자", "00126380"),("SK하이닉스", "00164779")):
+            found = search_bundled(name)
+            self.assertTrue(any(v["corp_code"] == code and v["corp_name"] == name for v in found))
+        self.assertTrue(all(set(r) == {"corp_code", "corp_name", "stock_code", "market"} for r in rows))
+
+    def test_guest_start_requires_live_verification(self):
+        src = Path("dart_entry_ui.py").read_text(encoding="utf-8")
+        ast.parse(src)
+        self.assertIn("local = search_bundled(query)", src)
+        self.assertIn('st.session_state["guest_dart_local_unverified"] = True',src)
+        self.assertIn("_prepare_guest_company(selected, verified=False)",src)
+        self.assertIn('st.session_state[f"dart_pending_corp_{new_scope}"]', src)
+        self.assertIn('st.session_state[f"dart_local_unverified_{scope}"] = True',src)
+        self.assertIn('normalized_corp_name(response.get("corp_name"))',src)
+        self.assertNotIn("supabase.table(",src)
+
+
+if __name__=="__main__":
+    unittest.main()
