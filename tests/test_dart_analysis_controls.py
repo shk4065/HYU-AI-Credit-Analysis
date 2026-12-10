@@ -35,6 +35,16 @@ class DartAnalysisControlTests(unittest.TestCase):
         self.assertNotIn('profile = official_profile(dart_key, verified["corp_code"])',s)
         self.assertIn('if not st.session_state.get(f"bok_explicit_ecos_{scope}", False):',s)
 
+    def test_company_controls_precede_expensive_finance_detail(self):
+        s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
+        ast.parse(s)
+        self.assertIn('analysis_view = st.radio(',s)
+        self.assertIn('if analysis_view == "① 재무분석 상세":',s)
+        self.assertIn('["② 기업분석", "① 재무분석 상세"] if financial_result',s)
+        self.assertLess(s.index('if analysis_view == "① 재무분석 상세":'),
+                        s.index('render_financial_metrics_with_sector('))
+        self.assertIn('st.subheader("② 기업분석")',s)
+
     def test_ai_button_always_rendered_when_no_result(self):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         ast.parse(s)

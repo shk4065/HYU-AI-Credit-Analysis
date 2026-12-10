@@ -301,61 +301,77 @@ with st.expander("기업 기본정보 보기", expanded=False):
 
 st.divider()
 
-# 재무 분석 결과 (B 담당)
-st.subheader("① 재무분석")
-st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 계산하세요.")
+# Render company-analysis controls promptly after financial analysis completes.
+# The BOK/peer comparison path can be expensive and should never block
+# the business-analysis action when the user is progressing to stage ②.
+analysis_view = st.radio(
+    "표시할 분석 단계",
+    ["② 기업분석", "① 재무분석 상세"] if financial_result else ["① 재무분석 상세", "② 기업분석"],
+    index=0,
+    horizontal=True,
+    key=f"analysis_priority_view_{company_id}",
+    help="재무분석이 완료됐다면 기업분석을 바로 진행할 수 있습니다. 재무 상세는 필요할 때만 펼쳐보세요.",
+)
 
-financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
-if financial_result:
-    st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
-    st.markdown("#### 📊 재무비율 분석 결과")
-    st.caption("재무 비교 화면 v2026.12.10-sector-search · 공식 업종 자동 비교 및 검색 변경")
-    # Ratios and verified BOK sector means are displayed together after B
-    # completes, with no expander or separate fetch button.
-    from inline_benchmark_ui import render_financial_metrics_with_sector
-    render_financial_metrics_with_sector(financial_result, company_info, company_id)
+if analysis_view == "① 재무분석 상세":
+    # 재무 분석 결과 (B 담당)
+    st.subheader("① 재무분석")
+    st.caption("DART 재무정보를 확인하고 필요한 경우 재무비율을 계산하세요.")
 
-    # Optional comparison uses only explicitly sourced, user-reviewed values.
-    # It never implies a verified industry-wide average or writes to Supabase.
-    from peer_financial_comparison import render_peer_comparison
-    render_peer_comparison(financial_result, company_info, company_id)
+    financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
+    if financial_result:
+        st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
+        st.markdown("#### 📊 재무비율 분석 결과")
+        st.caption("재무 비교 화면 v2026.12.10-sector-search · 공식 업종 자동 비교 및 검색 변경")
+        # Ratios and verified BOK sector means are displayed together after B
+        # completes, with no expander or separate fetch button.
+        from inline_benchmark_ui import render_financial_metrics_with_sector
+        render_financial_metrics_with_sector(financial_result, company_info, company_id)
 
-    if financial_result.get("source") == "user_reviewed_financial_values":
-        years = financial_result.get("financial_years", [])
-        year_label = " / ".join(map(str, years))
-        _analysis_muted(
-            f"입력 출처: 담당자가 확인한 재무 수치 · 회계연도: {year_label} · "
-            f"단위: {financial_result.get('unit', '미확인')} · 자동 추출값 확정 아님"
-        )
+        # Optional comparison uses only explicitly sourced, user-reviewed values.
+        # It never implies a verified industry-wide average or writes to Supabase.
+        from peer_financial_comparison import render_peer_comparison
+        render_peer_comparison(financial_result, company_info, company_id)
 
-    risks = financial_result.get("risk_factors", [])
-    if not _analysis_card("risk", "재무 위험요인", risks):
-        _analysis_muted("규칙 기반 위험 신호가 확인되지 않았습니다. 재무상태가 안전하다는 뜻은 아닙니다.")
+        if financial_result.get("source") == "user_reviewed_financial_values":
+            years = financial_result.get("financial_years", [])
+            year_label = " / ".join(map(str, years))
+            _analysis_muted(
+                f"입력 출처: 담당자가 확인한 재무 수치 · 회계연도: {year_label} · "
+                f"단위: {financial_result.get('unit', '미확인')} · 자동 추출값 확정 아님"
+            )
 
-    checks = financial_result.get("additional_checks", [])
-    if not _analysis_card("check", "추가 확인사항", checks):
-        _analysis_muted("추가 확인사항이 자동 생성되지 않았습니다.")
+        risks = financial_result.get("risk_factors", [])
+        if not _analysis_card("risk", "재무 위험요인", risks):
+            _analysis_muted("규칙 기반 위험 신호가 확인되지 않았습니다. 재무상태가 안전하다는 뜻은 아닙니다.")
 
-    if not is_guest:
-        st.caption("저장 버튼을 누르면 현재 로그인 계정의 선택 기업에만 결과를 저장합니다. 기존 분석 행은 삭제하거나 수정하지 않습니다.")
-    if st.button("재무분석 결과 Supabase에 저장", disabled=is_guest):
-        if not company_id:
-            st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
-        else:
-            try:
-                supabase.table("financial_analyses").insert({
-                    "company_id": company_id, "analysis_data": financial_result
-                }).execute()
-                st.success("재무분석 결과가 저장되었습니다.")
-            except Exception as e:
-                st.error("재무분석 결과 저장에 실패했습니다.")
-                st.exception(e)
-else:
-    st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
+        checks = financial_result.get("additional_checks", [])
+        if not _analysis_card("check", "추가 확인사항", checks):
+            _analysis_muted("추가 확인사항이 자동 생성되지 않았습니다.")
 
-st.divider()
+        if not is_guest:
+            st.caption("저장 버튼을 누르면 현재 로그인 계정의 선택 기업에만 결과를 저장합니다. 기존 분석 행은 삭제하거나 수정하지 않습니다.")
+        if st.button("재무분석 결과 Supabase에 저장", disabled=is_guest):
+            if not company_id:
+                st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
+            else:
+                try:
+                    supabase.table("financial_analyses").insert({
+                        "company_id": company_id, "analysis_data": financial_result
+                    }).execute()
+                    st.success("재무분석 결과가 저장되었습니다.")
+                except Exception as e:
+                    st.error("재무분석 결과 저장에 실패했습니다.")
+                    st.exception(e)
+    else:
+        st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
+
+    st.divider()
+
+
 
 # C 담당자의 기업분석 실행
+# The C controls do not require rendering B financial comparisons.
 st.subheader("② 기업분석")
 
 documents = company_data.get("documents", [])
