@@ -58,8 +58,10 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/document/([0-9]{14})", self.path)
         if not match:
             return self.send_bytes(404, b"not found")
-        token = os.environ.get("DART_DOCUMENT_RELAY_TOKEN", "")
-        key = os.environ.get("DART_API_KEY", "")
+        key = os.environ.get("DART_API_KEY", "").strip()
+        token = os.environ.get("DART_DOCUMENT_RELAY_TOKEN", "").strip()
+        if not token and key:
+            token = hmac.new(key.encode(), b"HYU-DART-RELAY-AUTH-v1", "sha256").hexdigest()
         if len(token) < 32 or not re.fullmatch(r"[A-Za-z0-9]{32,64}", key):
             return self.send_bytes(503, b"not configured")
         auth = self.headers.get("Authorization", "")

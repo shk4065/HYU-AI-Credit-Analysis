@@ -3,6 +3,7 @@
 import base64
 import binascii
 import json
+import hmac
 import re
 import urllib.error
 import urllib.request
@@ -14,21 +15,23 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _binary_document(receipt):
+def _binary_document(receipt, key):
     """Optional dedicated HTTPS relay; DART key stays on that server."""
     if not re.fullmatch(r"[0-9]{14}", str(receipt or "")):
         return None
     try:
         import streamlit as st
-        url = str(st.secrets.get("DART_DOCUMENT_RELAY_URL", "")).rstrip("/")
-        token = str(st.secrets.get("DART_DOCUMENT_RELAY_TOKEN", ""))
+        url = str(st.secrets.get("DART_DOCUMENT_RELAY_URL", "https://hyu-dart-document-relay.onrender.com")).rstrip("/")
+        token = str(st.secrets.get("DART_DOCUMENT_RELAY_TOKEN", "")).strip()
+        if not token and url == "https://hyu-dart-document-relay.onrender.com":
+            token = hmac.new(key.encode(), b"HYU-DART-RELAY-AUTH-v1", "sha256").hexdigest()
         if not re.fullmatch(r"https://[a-z0-9-]+[.]onrender[.]com", url) or len(token) < 32:
             return None
         req = urllib.request.Request(
             url + "/document/" + receipt,
             headers={"Authorization": "Bearer " + token},
         )
-        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=35) as response:
+        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=75) as response:
             raw = response.read(25_000_001)
         return raw if 0 < len(raw) <= 25_000_000 and raw.startswith(b"PK") else None
     except Exception:
@@ -40,7 +43,7 @@ def fetch_disclosure(kind, key, **params):
     if kind not in ("list", "document") or not re.fullmatch(r"[A-Za-z0-9]{32,64}", key or ""):
         return None
     if kind == "document":
-        binary = _binary_document(params.get("receipt"))
+        binary = _binary_document(params.get("receipt"), key)
         if binary is not None:
             return binary
     try:
