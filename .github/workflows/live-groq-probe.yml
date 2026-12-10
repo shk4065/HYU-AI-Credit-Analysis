@@ -1,0 +1,17 @@
+name: One-time live Groq connectivity QA
+on:
+  push:
+    branches: [qa/live-groq-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser driver
+        run: python -m pip install playwright
+      - name: Check deployed guest app and one minimal Groq request
+        run: python tests/live_groq_probe.py
