@@ -21,7 +21,7 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('parse_company_overview(raw, code, official_name)', SRC)
 
     def test_one_click_exact_search_navigates_without_full_corporation_zip(self):
-        fast = SRC[SRC.index("if direct_code:"):SRC.index("            try:\n                with st.spinner(", SRC.index("if direct_code:") + 30)]
+        fast = SRC[SRC.index("            if direct_code:"):SRC.index("            else:\n                try:", SRC.index("            if direct_code:"))]
         self.assertIn("_guest_direct_match(query, api_key)", fast)
         self.assertIn("_prepare_guest_company(selected, profile)", fast)
         self.assertNotIn("_directory(api_key)", fast)
@@ -45,6 +45,18 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('if verified:', SRC)
         self.assertIn('dart_pending_corp_{scope}', SRC)
         self.assertIn('DART 기업정보 다시 확인', SRC)
+    def test_general_company_timeout_is_recoverable_without_misverification(self):
+        self.assertIn('"guest_dart_search_failure"', SRC)
+        self.assertIn('DART 검색 연결 실패:', SRC)
+        self.assertIn("입력한 기업명으로 체험 시작 (공식 정보 미확인)", SRC)
+        self.assertIn('"corp_code": "", "stock_code": ""', SRC)
+        self.assertIn('}, verified=False)', SRC)
+        self.assertIn('st.expander("DART 기업 고유번호를 알고 있다면 직접 확인"', SRC)
+        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', SRC)
+        self.assertIn('verified=bool(profile)', SRC)
+        self.assertIn('elif re.fullmatch(', SRC)
+        self.assertIn('st.session_state["guest_dart_search_failure"]', SRC)
+
     def test_guest_session_stays_ephemeral(self):
         start = SRC.index("def _prepare_guest_company(")
         end = SRC.index("def render_guest_dart_start():", start)
