@@ -23,6 +23,18 @@ class DartAnalysisControlTests(unittest.TestCase):
         self.assertIn('st.session_state.get(f"dart_verified_corp_{scope}")',s)
         self.assertNotIn('choices = st.session_state.get(f"dart_matches_{scope}")',s)
 
+    def test_page_render_never_automatically_refreshes_missing_staff(self):
+        s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
+        self.assertNotIn('with st.spinner("DART 기업 기본정보 확인 중...")', s)
+        self.assertIn('if st.button("기본정보 다시 조회"', s)
+
+    def test_sector_benchmark_reuses_verified_industry_without_live_api(self):
+        s=(ROOT/"inline_benchmark_ui.py").read_text(encoding="utf-8")
+        ast.parse(s)
+        self.assertIn('code = str(info.get("industry_code") or "").strip()',s)
+        self.assertNotIn('profile = official_profile(dart_key, verified["corp_code"])',s)
+        self.assertIn('if not st.session_state.get(f"bok_explicit_ecos_{scope}", False):',s)
+
     def test_ai_button_always_rendered_when_no_result(self):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         ast.parse(s)

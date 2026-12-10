@@ -46,10 +46,15 @@ def automatic_benchmark(result, info, company_id):
         return previous
     code = ""
     try:
-        profile = official_profile(dart_key, verified["corp_code"])
-        if normalized_corp_name(profile.get("corp_name")) != normalized_corp_name(name):
-            raise EcosError("공식 DART 법인명 확인 실패")
-        code = str(profile.get("induty_code") or "").strip()
+        # Use the official company.json industry code already checked at
+        # company selection. Do not re-request company.json every rerun.
+        code = str(info.get("industry_code") or "").strip()
+        if not re.fullmatch(r"\d{3,5}", code):
+            industry_label = str(info.get("industry") or "")
+            matched = re.search(r"업종코드\s*(\d{3,5})", industry_label)
+            code = matched.group(1) if matched else ""
+        if not re.fullmatch(r"\d{3,5}", code):
+            raise EcosError("업종코드가 확인되지 않았습니다. 기본정보 다시 조회로 공식 업종을 확인해 주세요.")
         # Official book figures take priority in 2025, avoiding ECOS outages.
         published = get_official_pdf_2025(year, code)
         if published:
@@ -64,7 +69,9 @@ def automatic_benchmark(result, info, company_id):
             }
         else:
             if not ecos_key:
-                raise EcosError("2025년 공식 통계편에 해당 업종 자료가 없으며 ECOS 인증키도 없습니다.")
+                raise EcosError("해당 연도·업종의 내장 공식 통계가 없고 ECOS 인증키도 없습니다.")
+            if not st.session_state.get(f"bok_explicit_ecos_{scope}", False):
+                raise EcosError("해당 통계는 외부 ECOS 조회가 필요합니다. 아래 '공식 평균 재조회'를 선택해 주세요.")
             official = cached_industry_stats(ecos_key, year, code)
             if not official:
                 raise EcosError("동일 연도·업종의 공식 통계 미제공")
@@ -229,6 +236,7 @@ def render_financial_metrics_with_sector(result, info, company_id):
             )
         # No button on the successful path; failure can be retried explicitly.
         if st.button("공식 평균 재조회", key=f"bok_auto_retry_{company_id}"):
+            st.session_state[f"bok_explicit_ecos_{company_id}"] = True
             st.session_state.pop(f"bok_auto_sector_{company_id}", None)
             st.rerun()
     st.caption("※ +/−는 퍼센트포인트 차이이며 우열 판정이 아닙니다. "

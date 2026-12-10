@@ -248,9 +248,10 @@ def _load_current_dart_company_basics():
     except (ValueError, TypeError, KeyError):
         return False
 
+# The company is already verified on selection; missing optional metadata
+# (especially employee_count) must not trigger an expensive DART call
+# on every analysis page rerun. '기본정보 다시 조회' is an explicit action.
 if dart_basics_scope and dart_profile_missing and not st.session_state.get(dart_basics_key):
-    with st.spinner("DART 기업 기본정보 확인 중..."):
-        _load_current_dart_company_basics()
     st.session_state[dart_basics_key] = True
 
 if st.session_state.pop("guest_dart_just_selected", None) == company_id:
