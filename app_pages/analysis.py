@@ -175,6 +175,21 @@ financial_data = st.session_state.get("financial_data", {})
 company_info = company_data.get("company_info", {})
 company_id = st.session_state.get("company_id", company_data.get("company_id"))
 
+# Critical demo navigation is deliberately rendered BEFORE all DB lookups,
+# B/ECOS comparison, DART disclosures and AI requests. Persistent browser
+# sessions may still have the former B radio selected, so offer an explicit
+# one-click way out at the very top of the page.
+analysis_view_key = f"analysis_priority_view_v2_{company_id}"
+if st.button(
+    "② 기업분석으로 바로 이동 →",
+    key=f"company_analysis_quick_jump_{company_id}",
+    type="primary",
+    use_container_width=True,
+):
+    st.session_state[analysis_view_key] = "② 기업분석"
+    st.rerun()
+st.caption("기업분석 버튼을 찾을 필요 없이 바로 이동할 수 있습니다. 재무분석 결과는 유지됩니다.")
+
 financial_result = st.session_state.get("financial_analysis_result", {})
 company_result = st.session_state.get("company_analysis_result", {})
 
@@ -309,7 +324,7 @@ analysis_view = st.radio(
     ["② 기업분석", "① 재무분석 상세"] if financial_result else ["① 재무분석 상세", "② 기업분석"],
     index=0,
     horizontal=True,
-    key=f"analysis_priority_view_{company_id}",
+    key=analysis_view_key,
     help="재무분석이 완료됐다면 기업분석을 바로 진행할 수 있습니다. 재무 상세는 필요할 때만 펼쳐보세요.",
 )
 
@@ -366,6 +381,16 @@ if analysis_view == "① 재무분석 상세":
     else:
         st.info("재무분석 결과가 없습니다. 재무 수치를 확인한 뒤 분석을 실행해 주세요.")
 
+    # The actionable next step is also visible at the B section's end;
+    # users scrolled down here must not have to hunt for the top radio.
+    if st.button(
+        "재무분석 완료 → ② 기업분석으로 진행",
+        type="primary",
+        key=f"financial_to_company_{company_id}",
+        use_container_width=True,
+    ):
+        st.session_state[analysis_view_key] = "② 기업분석"
+        st.rerun()
     st.divider()
 
 

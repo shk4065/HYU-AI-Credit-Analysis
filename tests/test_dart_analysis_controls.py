@@ -39,6 +39,12 @@ class DartAnalysisControlTests(unittest.TestCase):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         ast.parse(s)
         self.assertIn('analysis_view = st.radio(',s)
+        self.assertIn('analysis_view_key = f"analysis_priority_view_v2_{company_id}"',s)
+        self.assertIn('"② 기업분석으로 바로 이동 →"',s)
+        self.assertIn('"재무분석 완료 → ② 기업분석으로 진행"',s)
+        self.assertIn('st.session_state[analysis_view_key] = "② 기업분석"',s)
+        self.assertLess(s.index('"② 기업분석으로 바로 이동 →"'),s.index('supabase.table("financial_analyses")'))
+        self.assertLess(s.index('"② 기업분석으로 바로 이동 →"'),s.index('render_financial_metrics_with_sector('))
         self.assertIn('if analysis_view == "① 재무분석 상세":',s)
         self.assertIn('["② 기업분석", "① 재무분석 상세"] if financial_result',s)
         self.assertLess(s.index('if analysis_view == "① 재무분석 상세":'),
