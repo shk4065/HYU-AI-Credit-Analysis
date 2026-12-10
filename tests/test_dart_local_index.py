@@ -25,6 +25,7 @@ class ListedDirectoryTests(unittest.TestCase):
         self.assertIn('st.session_state[f"dart_pending_corp_{new_scope}"]', src)
         self.assertIn('st.session_state[f"dart_local_unverified_{scope}"] = True',src)
         self.assertIn('normalized_corp_name(response.get("corp_name"))',src)
+        self.assertIn('raw = _json("company.json", api_key, corp_code=pending["corp_code"])',src)
         self.assertNotIn("supabase.table(",src)
 
 

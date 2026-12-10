@@ -49,10 +49,22 @@ def render_dart_import(scope, company_name, reload_fields):
             )
             if st.button("DART 기업정보 다시 확인", key=f"dart_pending_retry_{scope}"):
                 try:
-                    official = _guest_direct_match(company_name, api_key)
-                    if official is None or official[0]["corp_code"] != pending.get("corp_code"):
-                        raise DartError("선택한 기업과 공식 DART 번호를 확인할 수 없습니다.")
-                    selected, profile = official
+                    # Verify any dated-index company, not just the three
+                    # hardcoded popular examples. Official name + code required.
+                    from analysis_modules.dart_api import _json
+                    from analysis_modules.dart_company_profile import (
+                        normalized_corp_name, parse_company_overview,
+                    )
+                    raw = _json("company.json", api_key, corp_code=pending["corp_code"])
+                    official_name = str(raw.get("corp_name") or "").strip()
+                    if normalized_corp_name(official_name) != normalized_corp_name(pending["corp_name"]):
+                        raise DartError("선택한 기업명과 공식 DART 기업개황이 다릅니다.")
+                    selected = {
+                        "corp_name": official_name,
+                        "corp_code": pending["corp_code"],
+                        "stock_code": str(raw.get("stock_code") or ""),
+                    }
+                    profile = parse_company_overview(raw, pending["corp_code"], official_name)
                     st.session_state[f"dart_matches_{scope}"] = [selected]
                     st.session_state[f"dart_verified_corp_{scope}"] = {
                         "corp_name": selected["corp_name"],

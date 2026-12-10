@@ -11,7 +11,8 @@ from analysis_modules.dart_company_profile import (
     normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
     parse_company_overview,
 )
-from dart_entry_ui import _directory
+from analysis_modules.dart_local_index import search_bundled, AS_OF as LOCAL_INDEX_AS_OF
+from analysis_modules.dart_directory_async import directory_status
 from supabase_client import get_supabase_client
 from company_selector import load_company
 
@@ -30,14 +31,32 @@ def render_signed_in_dart_start():
         key="signed_dart_start_query",
     )
     if st.button("DART 기업 찾기", key="signed_dart_start_search", use_container_width=True):
-        try:
-            matches = search_corporations(_directory(api_key), query)
-            st.session_state["signed_dart_start_matches"] = matches
-            if not matches:
+        st.session_state["signed_dart_start_query_checked"] = query.strip()
+        st.session_state.pop("signed_dart_start_matches", None)
+        local = search_bundled(query)
+        if local:
+            st.session_state["signed_dart_start_matches"] = local
+            st.session_state["signed_dart_start_unverified"] = True
+            st.session_state.pop("signed_dart_start_pending", None)
+        else:
+            st.session_state["signed_dart_start_unverified"] = False
+            st.session_state["signed_dart_start_pending"] = query.strip()
+
+    if st.session_state.get("signed_dart_start_pending") == query.strip() and query.strip():
+        status, entries, reason = directory_status(api_key)
+        if status == "ready":
+            st.session_state["signed_dart_start_matches"] = search_corporations(entries, query)
+            st.session_state.pop("signed_dart_start_pending", None)
+            if not st.session_state["signed_dart_start_matches"]:
                 st.warning("검색 결과가 없습니다. 회사명을 확인해 주세요.")
-        except DartError as exc:
-            st.session_state.pop("signed_dart_start_matches", None)
-            st.warning(str(exc))
+        elif status == "loading":
+            st.info("비상장 회사목록 조회 중입니다. 다른 기능도 사용 가능합니다.")
+            st.button("검색 결과 확인", key="signed_dart_poll")
+        else:
+            st.warning("DART 기업목록 조회 실패: " + reason)
+            st.session_state.pop("signed_dart_start_pending", None)
+    if st.session_state.get("signed_dart_start_query_checked") != query.strip():
+        st.session_state.pop("signed_dart_start_matches", None)
 
     # Fallback when fetching the entire corpCode.xml directory times out.
     # A single corporate overview API request is lighter, but the supplied
@@ -83,6 +102,8 @@ def render_signed_in_dart_start():
     ]
     label = st.selectbox("공시 법인을 정확히 선택하세요", labels, key="signed_dart_start_choice")
     selected = matches[labels.index(label)]
+    if st.session_state.get("signed_dart_start_unverified"):
+        st.caption(f"상장법인 검색 자료 기준 {LOCAL_INDEX_AS_OF} · 공식 DART 기업개황 확인 전")
     st.caption("선택한 기업의 기본정보는 공식 Open DART 자료로 확인합니다. "
                "기존 계정 자료는 동의 없이 덮어쓰지 않습니다.")
 
@@ -91,6 +112,14 @@ def render_signed_in_dart_start():
         type="primary", use_container_width=True,
     ):
         try:
+            # The local crosswalk is only for discovery. Confirm official
+            # identity before *any* user DB write, even for existing companies.
+            if st.session_state.get("signed_dart_start_unverified"):
+                raw = _json("company.json", api_key, corp_code=selected["corp_code"])
+                if normalized_corp_name(raw.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
+                    raise DartError("선택한 회사와 공식 기업개황의 회사명이 일치하지 않습니다.")
+                parse_company_overview(raw, selected["corp_code"], selected["corp_name"])
+                st.session_state["signed_dart_start_unverified"] = False
             db = get_supabase_client()
             user = db.auth.get_user().user
             if not user:
