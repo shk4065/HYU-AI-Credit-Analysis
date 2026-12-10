@@ -131,7 +131,7 @@ class WorkflowProgressTests(unittest.TestCase):
         self.module.render_workflow_progress({}, "기업자료 업로드")
         self.assertNotIn("현재: 기업자료 준비", self.markups[-1])
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr))", main)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
         self.assertIn("height: auto !important", main)
         self.assertIn("line-height: 1.45 !important", main)
 
@@ -140,7 +140,8 @@ class WorkflowProgressTests(unittest.TestCase):
         slots = {"heading": MagicMock(), "links": [MagicMock() for _ in range(4)], "detail": MagicMock()}
         self.module.render_workflow_progress({}, "기업자료 업로드", target=slots)
         first = slots["links"][0].page_link.call_args
-        self.assertEqual(first.kwargs["label"], "기업자료\u00a0·\u00a0진행\u00a0중")
+        self.assertEqual(first.kwargs["label"], "기업자료 · 진행 중")
+        self.assertNotIn(chr(92), first.kwargs["label"])
         self.assertIn("미선택", slots["heading"].markdown.call_args.args[0])
         slots["detail"].empty.assert_called_once()
         self.module.render_workflow_progress(self.base_state(), "분석 결과", target=slots)
@@ -148,7 +149,8 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertEqual(slots["links"][0].page_link.call_count, 2)
         self.assertIn("세부", slots["detail"].markdown.call_args.args[0])
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn('progress_links = [column.empty() for column in progress_columns]', main)
+        self.assertIn('progress_links.extend(column.empty() for column in progress_columns)', main)
+        self.assertIn('progress_columns = st.columns(2, gap="small")', main)
         self.assertIn("white-space: nowrap !important", main)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
 
@@ -175,7 +177,7 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("background: var(--workflow-bg, #ffffff) !important", main)
         self.assertIn("isolation: isolate", main)
         self.assertIn('.st-key-workflow_sticky_shell', main)
-        self.assertIn('st.container(key="workflow_sticky_shell")', main)
+        self.assertIn('st.container(key="workflow_sticky_shell", border=True)', main)
         source = (ROOT / "ui_progress.py").read_text(encoding="utf-8")
         self.assertIn('.page_link(', source)
         self.assertIn('disabled=not enabled', source)

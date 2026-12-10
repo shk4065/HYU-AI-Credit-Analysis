@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v7"
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v8"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -174,9 +174,8 @@ def render_workflow_progress(state, page_title, target=None):
             if idx == 3 and not result["inspection"] and idx != current:
                 status = "대기"
             enabled = stage_link_enabled(idx, current, result)
-            # Nonbreaking spaces keep the Korean status and the complete
-            # navigation label on a single line, including in mobile cards.
-            label_text = (short_labels[idx] + " · " + status).replace(" ", "\\u00a0")
+            # Plain text; wrapping is controlled by the two-column layout and CSS.
+            label_text = f"{short_labels[idx]} · {status}"
             target["links"][idx].page_link(
                 STAGE_ROUTES[idx],
                 label=label_text,
