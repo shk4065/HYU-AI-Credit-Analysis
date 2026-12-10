@@ -10,7 +10,7 @@ from analysis_modules.company_source import document_names, company_source_text,
 # Explicitly refresh these pure modules to avoid using stale imported functions.
 import importlib
 import analysis_modules.company_analysis as company_analysis
-if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-outage-v3":
+if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-independent-v1":
     company_analysis = importlib.reload(company_analysis)
 run_company_analysis = company_analysis.run_company_analysis
 import analysis_modules.financial_autofill as financial_autofill
@@ -434,6 +434,12 @@ if financial_complete and analysis_stage == "company":
     )
     gemini_key, gemini_model = _gemini_settings()
     api_key_configured = bool(gemini_key)
+    backup_key = str(st.secrets.get("OPENAI_BACKUP_API_KEY", "") or "").strip()
+    backup_model = str(st.secrets.get("OPENAI_BACKUP_MODEL", "gpt-5.4-mini") or "gpt-5.4-mini").strip()
+    allow_private_backup = False
+    if backup_key:
+        st.caption("공개 DART 원문·선택한 재무 수치는 Gemini 장애 시 예비 OpenAI API로 전송될 수 있습니다.")
+        allow_private_backup = st.checkbox("업로드 문서도 예비 AI 사용에 동의합니다 (OpenAI 전송)", value=False, key=f"c_backup_consent_{company_id}")
     compact_renderer = getattr(dart_disclosure_ui, "render_compact_dart_source", None)
     if callable(compact_renderer):
         selected_evidence = compact_renderer(
@@ -535,7 +541,7 @@ if financial_complete and analysis_stage == "company":
         "financial_hash": financial_hash,
         "source_ready": can_run_c,
         "complete": bool(cached_result_current and not force_analysis
-                         and company_result and company_result.get("analysis_mode") == "gemini"),
+                         and company_result and company_result.get("analysis_mode") in ("gemini", "openai")),
     }
     if company_result and cached_result_current and not force_analysis:
         if company_result.get("outage_limited"):
@@ -579,6 +585,8 @@ if financial_complete and analysis_stage == "company":
                 result = run_company_analysis(
                     source_text,
                     financial_context=financial_result if isinstance(financial_result, dict) else None,
+                    backup_key=backup_key if (source_mode == "dart" and not financial_only_mode and is_guest) or allow_private_backup else "",
+                    backup_model=backup_model,
                 )
             if financial_only_mode:
                 result = constrain_financial_only_result(
@@ -588,7 +596,7 @@ if financial_complete and analysis_stage == "company":
                 result["financial_context_fingerprint"] = financial_hash
                 result["source_text_fingerprint"] = source_hash
                 result["source_document_name"] = c_source_file
-                if result.get("analysis_mode") == "gemini":
+                if result.get("analysis_mode") in ("gemini", "openai"):
                     st.session_state["company_analysis_result"] = result
                     st.session_state.pop(outage_key, None)
                     company_result = result
@@ -598,7 +606,9 @@ if financial_complete and analysis_stage == "company":
                     st.session_state[f"c_force_analysis_{company_id}"] = False
                     st.session_state[progress_key]["complete"] = True
                     st.success("기업분석이 완료되었습니다.")
-                    if result.get("gemini_fallback_used"):
+                    if result.get("analysis_mode") == "openai":
+                        st.caption("Gemini 장애로 예비 OpenAI에서 분석을 완료했습니다.")
+                    elif result.get("gemini_fallback_used"):
                         st.caption("기본 모델 과부하로 대체 Gemini 모델에서 분석을 완료했습니다.")
                 else:
                     st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
@@ -627,7 +637,7 @@ if financial_complete and analysis_stage == "company":
     prior_result = st.session_state.get("company_analysis_result") or {}
     if (st.session_state.get(outage_key) == outage_identity and can_run_c
             and not financial_only_mode and company_id
-            and not (prior_result.get("status") == "success" and prior_result.get("analysis_mode") == "gemini")
+            and not (prior_result.get("status") == "success" and prior_result.get("analysis_mode") in ("gemini", "openai"))
             and not prior_result.get("outage_limited")):
         st.info("AI 서버 장애 중에도 원문에서 확인할 문장과 현장실사 질문을 정리할 수 있습니다. 생성형 AI 분석은 아니며 별도 검증이 필요합니다.")
         if st.button("공시·문서 기반 제한 분석으로 계속", key=f"c_outage_continue_{company_id}",
@@ -657,6 +667,16 @@ if financial_complete and analysis_stage == "company":
         )
         if st.checkbox("AI 연결 진단 보기", value=False, key=f"c_show_diagnostics_{company_id}"):
             st.caption(f"AI 모델: {gemini_model}")
+            st.caption("예비 OpenAI: " + ("설정됨" if backup_key else "미설정"))
+            if backup_key and st.button("예비 AI 최소 호출 테스트", key=f"c_backup_probe_{company_id}"):
+                try:
+                    from analysis_modules.ai_backup import backup_completion
+                    response = backup_completion(backup_key, backup_model, [{"role": "user", "content": "연결 성공이라고만 답하세요."}], max_tokens=64)
+                    if not (response.choices[0].message.content or "").strip():
+                        raise RuntimeError("빈 응답")
+                    st.success("예비 OpenAI 연결 성공")
+                except Exception as exc:
+                    st.warning("예비 AI 연결 실패 (HTTP " + str(getattr(exc, "status_code", None) or "확인 불가") + ")")
             st.caption("API 키 값은 화면에 표시하지 않습니다. 모델 목록 조회는 기업 문서를 전송하지 않습니다.")
             if st.button("사용 가능한 Gemini 모델 조회", disabled=not api_key_configured):
                 try:
@@ -695,8 +715,12 @@ if financial_complete and analysis_stage == "company":
         
         if company_result.get("outage_limited"):
             st.warning("AI 장애 대체 모드 · 원문 기반 제한 분석이며 생성형 AI 분석 결과가 아닙니다.")
-        elif company_result.get("analysis_mode") == "gemini":
+        elif company_result.get("analysis_mode") in ("gemini", "openai"):
             st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
+            if company_result.get("analysis_mode") == "openai":
+                st.caption("분석 모델: OpenAI " + str(company_result.get("ai_model") or ""))
+                if company_result.get("ai_reduced_source"):
+                    st.warning("장애 복구용 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인하세요.")
             if company_result.get("gemini_model_used"):
                 st.caption("분석 모델: " + str(company_result["gemini_model_used"]))
             if company_result.get("gemini_reduced_source"):

@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-chevron-v3"
+PROGRESS_UI_VERSION = "2026-12-10-chevron-v4"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -56,7 +56,7 @@ def workflow_state(state):
                          and c_result.get("company_scope") == scope)
     company_done = bool(
         c_result and c_result.get("status", "success") != "error"
-        and c_result.get("analysis_mode") == "gemini"
+        and c_result.get("analysis_mode") in ("gemini", "openai")
     )
     inspection_done = bool(
         inspection and str(inspection.get("company_scope") or "") == scope
@@ -107,7 +107,7 @@ def analysis_substep(state, result):
     context = state.get(f"workflow_c_progress_{scope}") or {}
     fin_hash = hashlib.sha256(json.dumps(fin, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
     if context.get("financial_hash") == fin_hash:
-        if context.get("complete") and c_result.get("status") == "success" and c_result.get("analysis_mode") == "gemini" and not state.get(f"c_force_analysis_{scope}"):
+        if context.get("complete") and c_result.get("status") == "success" and c_result.get("analysis_mode") in ("gemini", "openai") and not state.get(f"c_force_analysis_{scope}"):
             return 7, "AI 기업분석 완료", "다음: 현장실사"
         if result.get("limited_ready"):
             return 7, "제한 분석 · AI 미완료", "다음: 현장실사"

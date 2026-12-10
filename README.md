@@ -198,3 +198,8 @@ Gemini·DART·Supabase와 한국은행 ECOS 설정이 필요한 기능은 환경
 **[🌐 서비스 체험하기](https://hyu-ai-credit-analysis.streamlit.app/)**　·　**[📝 사용자 설문](https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform)**　·　**[⭐ GitHub Star](https://github.com/shk4065/HYU-AI-Credit-Analysis)**
 
 <sub>2026년 2학기 인간–인공지능 협업 팀 프로젝트 · 신용보증기금의 공식 서비스가 아닌 교육용 프로토타입 · AI는 최종 보증심사를 대체하지 않습니다.</sub>
+
+
+### 예비 AI (선택 설정)
+
+Gemini 장애 시 독립 OpenAI API를 사용하려면 Streamlit Secrets에 `OPENAI_BACKUP_API_KEY`를 설정합니다. `OPENAI_BACKUP_MODEL`은 선택 사항이며 기본값은 `gpt-5.4-mini`입니다. 키가 없으면 기존 Gemini 흐름 그대로 작동합니다. 공개 DART 비로그인 분석은 안내 후 자동 전환, 업로드 문서와 보고서·실사 기록은 별도 동의 후 전환합니다. 별도 API 과금이 발생할 수 있습니다. 실제 키는 GitHub에 올리지 마세요. 자세한 설정은 [예비 AI 설정](docs/AI_BACKUP_SETUP.md)을 참고하세요.

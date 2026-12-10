@@ -19,6 +19,7 @@ import os
 import re
 import time
 import random
+from analysis_modules.ai_backup import backup_completion, provider_unavailable, BackupUnavailable
 import urllib.request
 import urllib.error
 from types import SimpleNamespace
@@ -41,7 +42,7 @@ except ImportError:  # AI 기능은 선택 사항
     OpenAI = None
 
 
-COMPANY_AI_VERSION = "2026-12-10-outage-v3"
+COMPANY_AI_VERSION = "2026-12-10-independent-v1"
 
 REQUIRED_ANALYSIS_KEYS = (
     "products_services", "business_model", "technology", "market", "growth_prospects"
@@ -481,7 +482,7 @@ def _compact_recovery_source(text, budget=16000):
     return "\n".join(lines[i] for i in sorted(selected))
 
 
-def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
+def _run_ai(company_data: dict, financial_context: dict | None = None, independent_backup=False) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
     api_key = os.getenv("GEMINI_API_KEY")
@@ -555,6 +556,8 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
             )
         except Exception as exc:
             status = getattr(exc, "status_code", None)
+            if independent_backup and provider_unavailable(exc):
+                raise
             transient_failures += int(status in (500, 502, 503, 504))
             if status in (500, 502, 503, 504) and attempt < 2:
                 if transient_failures == 1:
@@ -589,6 +592,37 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
         "Gemini 분석을 완료하지 못했습니다.", "invalid_response"
     )
 
+def _run_ai_with_backup(company_data, financial_context, backup_key="", backup_model="gpt-5.4-mini"):
+    if not backup_key:
+        return _run_ai(company_data, financial_context)
+    try:
+        return _run_ai(company_data, financial_context, independent_backup=True)
+    except Exception as exc:
+        if not provider_unavailable(exc):
+            raise
+    # Use the same selected source and B context. No data is written or logged.
+    original = str(company_data.get("raw_text") or "")
+    excerpt = _compact_recovery_source(original)
+    payload = {"company_name": company_data.get("company_name"),
+               "source_sheet": company_data.get("source_sheet"),
+               "raw_text": excerpt, "financial_analysis": financial_context or {}}
+    prompt = SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION
+    if excerpt != original:
+        prompt += "\n원문 일부만 발췌되었습니다. 제공된 근거만 사용하고 자료 부족을 명시하세요."
+    try:
+        response = backup_completion(backup_key, backup_model,
+            [{"role": "system", "content": prompt},
+             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            json_mode=True, max_tokens=8192)
+        result = _parse_gemini_completion(response)
+    except Exception as exc:
+        raise BackupUnavailable(exc) from None
+    result["_ai_provider"] = "openai"
+    result["_ai_model"] = backup_model
+    result["_ai_reduced_source"] = excerpt != original
+    return result
+
+
 def _merge_ai(base: dict, ai: dict) -> dict:
     """모델 응답의 알려진 키만 병합하고 기존 호환 키는 보존."""
     if isinstance(ai.get("business_analysis"), dict):
@@ -607,7 +641,11 @@ def _merge_ai(base: dict, ai: dict) -> dict:
                  "document_verifications", "field_inspection_questions", "additional_documents"):
         if key in ai and isinstance(ai[key], (dict, list)):
             base[key] = ai[key]
-    base["analysis_mode"] = "gemini"
+    base["analysis_mode"] = "openai" if ai.get("_ai_provider") == "openai" else "gemini"
+    base["ai_provider"] = base["analysis_mode"]
+    if base["analysis_mode"] == "openai":
+        base["ai_model"] = ai["_ai_model"]
+        base["ai_reduced_source"] = bool(ai.get("_ai_reduced_source"))
     if ai.get("_gemini_model_used"):
         base["gemini_model_used"] = ai["_gemini_model_used"]
         base["gemini_fallback_used"] = bool(ai.get("_gemini_fallback_used"))
@@ -662,7 +700,7 @@ def _finalize_questions(result: dict, company_data: dict, existing_questions: li
                  "related_risk": _clean(q.get("요청 자료 / 확인 근거"))})
 
     ai_questions = result.get("field_inspection_questions", [])
-    if result.get("analysis_mode") == "gemini" and ai_questions:
+    if result.get("analysis_mode") in ("gemini", "openai") and ai_questions:
         for q in ai_questions:
             if isinstance(q, dict):
                 add({"type": "AI 생성 질문", **q})
@@ -678,14 +716,18 @@ def _finalize_questions(result: dict, company_data: dict, existing_questions: li
         f"[{q['type']}] {q['question']}" for q in details
     ]
 
-def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None = None, financial_context: dict | None = None) -> dict:
+def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None = None, financial_context: dict | None = None, backup_key="", backup_model="gpt-5.4-mini") -> dict:
     if not company_data or (not company_data.get("rows") and not company_data.get("raw_text")):
         return _empty_result(company_data.get("company_name") if company_data else None,
                              "분석할 기업자료가 비어 있습니다.")
     result = _fallback_analysis(company_data)
     if os.getenv("GEMINI_API_KEY"):
         try:
-            result = _merge_ai(result, _run_ai(company_data, financial_context))
+            result = _merge_ai(result, _run_ai_with_backup(company_data, financial_context, backup_key, backup_model))
+        except BackupUnavailable as exc:
+            result["status"] = "error"
+            result["ai_service_unavailable"] = True
+            result["errors"].append(f"기본 AI 및 예비 OpenAI 요청 실패 (HTTP {exc.status_code or '확인 불가'}). 기존 결과는 유지됩니다.")
         except GeminiResponseFormatError as exc:
             result["status"] = "error"
             result["errors"].append(
@@ -749,14 +791,15 @@ def run_outage_limited_analysis(text: str) -> dict:
     return result
 
 
-def run_company_analysis(text: str, financial_context: dict | None = None) -> dict:
+def run_company_analysis(text: str, financial_context: dict | None = None, *, backup_key="", backup_model="gpt-5.4-mini") -> dict:
     """PDF 등에서 추출한 텍스트를 분석하는 기존 진입점."""
     if not isinstance(text, str) or not text.strip():
         return _empty_result(error="입력 텍스트가 비어 있거나 문자열이 아닙니다.")
     focused = _select_business_text(text)
     if not focused.strip():
         return _empty_result(error="사업·제품·기술 관련 내용을 추출하지 못했습니다. 사업계획서 또는 사업보고서의 사업 내용 부분을 확인해 주세요.")
-    return _analyze_company_data(_text_to_records(focused), financial_context=financial_context)
+    return _analyze_company_data(_text_to_records(focused), financial_context=financial_context,
+                                 backup_key=backup_key, backup_model=backup_model)
 
 def load_company_data_from_excel(file_path: str, sheet_name: str) -> dict:
     """지정 시트를 읽어 기업별 구조화 자료로 반환. 실제 열 이름만 사용한다."""

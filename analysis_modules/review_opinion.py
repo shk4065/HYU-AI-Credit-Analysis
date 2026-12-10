@@ -1,6 +1,7 @@
 """검토보고서의 종합 의견 초안 생성. 최종 보증 의사결정은 수행하지 않음."""
 import json
 import os
+from analysis_modules.ai_backup import backup_completion, provider_unavailable
 
 
 def _has_valid_financial_analysis(financial_result):
@@ -17,7 +18,7 @@ def _has_valid_financial_analysis(financial_result):
     return False
 
 
-def generate_review_opinion(company_info, financial_result, company_result, inspection_result):
+def generate_review_opinion(company_info, financial_result, company_result, inspection_result, *, backup_key="", backup_model="gpt-5.4-mini"):
     from openai import OpenAI
 
     key = os.getenv("GEMINI_API_KEY")
@@ -46,11 +47,9 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
     client = OpenAI(
         api_key=key,
         base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        timeout=60, max_retries=0,
     )
-    response = client.chat.completions.create(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        temperature=0,
-        messages=[
+    messages = [
             {"role": "system", "content": (
                 "당신은 기업 검토보고서의 종합 검토의견 초안을 작성하는 보조자입니다. "
                 "제공된 JSON에 있는 사실만 근거로 한국어 보고서 문장 3~5개 문단을 작성하세요. "
@@ -76,9 +75,19 @@ def generate_review_opinion(company_info, financial_result, company_result, insp
                 "제목이나 JSON 없이 종합 검토의견 본문만 반환하세요."
             )},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)},
-        ],
-    )
+        ]
+    provider = "gemini"
+    try:
+        response = client.chat.completions.create(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+                    temperature=0, messages=messages)
+    except Exception as exc:
+        if not backup_key or not provider_unavailable(exc):
+            raise
+        response = backup_completion(backup_key, backup_model, messages, max_tokens=4096)
+        provider = "openai"
+    if getattr(response.choices[0], "finish_reason", None) in ("length", "content_filter", "safety"):
+        raise RuntimeError("AI 검토의견 응답이 중단되었습니다.")
     opinion = (response.choices[0].message.content or "").strip()
     if not opinion:
         raise RuntimeError("AI가 빈 검토의견을 반환했습니다.")
-    return opinion
+    return ("[예비 OpenAI AI 작성 초안 · 담당자 검토 필요]\n\n" + opinion) if provider == "openai" else opinion
