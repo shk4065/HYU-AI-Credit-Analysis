@@ -25,6 +25,12 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
           python -m unittest discover -s tests -p 'test_dart_api.py' -v
+          python -m unittest discover -s tests -p 'test_gemini_transient_retry.py' -v
+          python -m unittest discover -s tests -p 'test_gemini_json_recovery.py' -v
+          python -m unittest discover -s tests -p 'test_gemini_postprocessing.py' -v
+          python -m unittest discover -s tests -p 'test_c_simple_flow.py' -v
+          python -m unittest discover -s tests -p 'test_analysis_loading_cards.py' -v
+          python -m compileall -q analysis_modules app_pages
       - uses: actions/upload-artifact@v4
         if: always()
         with:

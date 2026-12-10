@@ -4,12 +4,15 @@ import json
 import streamlit as st
 from step_navigation import render_next_step
 from supabase_client import get_supabase_client
-from analysis_modules.company_analysis import run_company_analysis
 from analysis_modules.c_review import ASSESSMENT_CRITERIA, is_rubric_caution_echo
 from analysis_modules.company_source import document_names, company_source_text, source_fingerprint
 # Streamlit pulls GitHub updates without always restarting its Python process.
 # Explicitly refresh these pure modules to avoid using stale imported functions.
 import importlib
+import analysis_modules.company_analysis as company_analysis
+if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-overload-failover-v1":
+    company_analysis = importlib.reload(company_analysis)
+run_company_analysis = company_analysis.run_company_analysis
 import analysis_modules.financial_autofill as financial_autofill
 import financial_entry_ui
 # Reload only on a version mismatch. Reloading on every Streamlit widget
@@ -563,7 +566,7 @@ if financial_complete and analysis_stage == "company":
             # B 재무 결과를 실제 C API 입력에 전달합니다. 새 결과에서만
             # fingerprint를 기록하므로 예전 결과를 최신 수치 반영 결과로 오인하지 않습니다.
             with st.spinner(
-                "AI가 사업보고서를 분석하고 있습니다. 공시 분량과 AI 서비스 상태에 따라 시간이 걸릴 수 있습니다. "
+                "AI가 사업보고서를 분석하고 있습니다. 서버 과부하 발생 시 자동 복구를 시도합니다. "
                 "완료 안내가 표시될 때까지 잠시 기다려 주세요."
             ):
                 result = run_company_analysis(
@@ -587,6 +590,8 @@ if financial_complete and analysis_stage == "company":
                     st.session_state[f"c_force_analysis_{company_id}"] = False
                     st.session_state[progress_key]["complete"] = True
                     st.success("기업분석이 완료되었습니다.")
+                    if result.get("gemini_fallback_used"):
+                        st.caption("기본 모델 과부하로 대체 Gemini 모델에서 분석을 완료했습니다.")
                 else:
                     st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")
                     for message in result.get("errors", []):
@@ -603,7 +608,7 @@ if financial_complete and analysis_stage == "company":
 
 
     with st.expander("다시 분석·AI 설정", expanded=False):
-        st.caption("AI 응답 형식이 깨진 경우에만 최대 1회 추가 요청할 수 있습니다. 사용량이 늘어날 수 있습니다.")
+        st.caption("서버 과부하 또는 응답 형식 오류 시 제한된 자동 복구를 수행합니다(한 번 실행 시 총 최대 3회 호출). 사용량이 늘어날 수 있습니다.")
         force_analysis = (
             st.checkbox(
                 "기존 결과 다시 분석하기 (AI 사용량 발생)",
@@ -651,6 +656,8 @@ if financial_complete and analysis_stage == "company":
         
         if company_result.get("analysis_mode") == "gemini":
             st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
+            if company_result.get("gemini_model_used"):
+                st.caption("분석 모델: " + str(company_result["gemini_model_used"]))
         else:
             st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
         if company_result.get("errors"):

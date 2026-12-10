@@ -20,7 +20,7 @@ def completion():
 
 
 class GeminiTransientRetryTests(unittest.TestCase):
-    def call_with(self, events):
+    def call_with(self, events, model="gemini-2.5-flash-lite"):
         calls = []
         def create(**kwargs):
             calls.append(kwargs)
@@ -33,7 +33,7 @@ class GeminiTransientRetryTests(unittest.TestCase):
             completions=SimpleNamespace(create=create)))
         with patch.object(ca, "OpenAI", return_value=fake), \
              patch.object(ca.time, "sleep") as sleep, \
-             patch.dict(ca.os.environ, {"GEMINI_API_KEY":"fake-test-key", "GEMINI_MODEL":"gemini-2.5-flash-lite"}):
+             patch.dict(ca.os.environ, {"GEMINI_API_KEY":"fake-test-key", "GEMINI_MODEL":model}):
             try:
                 result = ca._run_ai({"company_name":"테스트", "raw_text":"제품 사업"}, None)
                 return result, calls, sleep.call_count, None
@@ -52,6 +52,41 @@ class GeminiTransientRetryTests(unittest.TestCase):
         self.assertIsInstance(error, FakeHTTPError)
         self.assertEqual(len(calls), 2)
         self.assertEqual(delays, 1)
+
+    def test_primary_503_twice_switches_to_supported_lite(self):
+        result, calls, delays, error = self.call_with(
+            [FakeHTTPError(503), FakeHTTPError(503), completion()], "gemini-3.5-flash-lite")
+        self.assertIsNone(error)
+        self.assertEqual([c["model"] for c in calls],
+                         ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
+        self.assertEqual(delays, 2)
+        self.assertTrue(result["_gemini_fallback_used"])
+        self.assertEqual(result["_gemini_model_used"], "gemini-3.1-flash-lite")
+        self.assertEqual(len({c["messages"][1]["content"] for c in calls}), 1)
+
+    def test_both_models_unavailable_stops_at_three_requests(self):
+        _, calls, delays, error = self.call_with(
+            [FakeHTTPError(503)] * 3, "gemini-3.5-flash-lite")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(delays, 2)
+        self.assertEqual(error.gemini_attempted_models, ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"))
+
+    def test_fallback_auth_or_quota_stops_and_does_not_loop(self):
+        for status in (401, 403, 404, 429):
+            with self.subTest(status=status):
+                _, calls, delays, error = self.call_with(
+                    [FakeHTTPError(503), FakeHTTPError(503), FakeHTTPError(status)],
+                    "gemini-3.5-flash-lite")
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(error.status_code, status)
+
+    def test_json_and_overload_share_hard_budget(self):
+        import json
+        _, calls, delays, error = self.call_with(
+            [json.JSONDecodeError("bad", "", 0), FakeHTTPError(503), FakeHTTPError(503)],
+            "gemini-3.5-flash-lite")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(error.status_code, 503)
 
     def test_429_never_retries(self):
         _, calls, delays, error = self.call_with([FakeHTTPError(429)])

@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+import random
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,8 @@ try:
 except ImportError:  # AI 기능은 선택 사항
     OpenAI = None
 
+
+COMPANY_AI_VERSION = "2026-12-10-overload-failover-v1"
 
 REQUIRED_ANALYSIS_KEYS = (
     "products_services", "business_model", "technology", "market", "growth_prospects"
@@ -417,20 +420,25 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
         "financial_analysis": financial_context or {}
     }
 
-    # A malformed model JSON or non-JSON server response gets ONE additional
-    # attempt from the same unmodified source. Never auto-retry 4xx, 429 or
-    # ordinary connection failures. Each request is explicitly initiated by
-    # the user's "AI 기업분석 실행" button.
-    for attempt in range(2):
+    # Retain the chosen primary model and use a lower-cost Flash-Lite model
+    # only after repeated server overload, not after quota/auth/safety errors.
+    # Each click has a hard limit of three requests, including JSON recovery.
+    alternatives = {"gemini-3.5-flash-lite": "gemini-3.1-flash-lite"}
+    fallback = alternatives.get(model.removeprefix("models/"))
+    active_model = model
+    transient_failures = 0
+    format_retry = False
+    attempted_models = []
+    for attempt in range(3):
         system_prompt = SYSTEM_PROMPT + "\n" + rubric_prompt() + "\n" + JSON_INSTRUCTION
-        if attempt:
+        if format_retry:
             system_prompt += (
                 "\n이전 출력이 비정상 종료되었습니다. 각 설명은 1~2문장으로 요약하고 "
                 "JSON 속성을 모두 완성하세요. 입력 원문에서 확인되지 않은 사실은 "
                 "추측하지 마세요. 완전한 하나의 JSON 객체만 반환하세요."
             )
         request = {
-            "model": model,
+            "model": active_model,
             "temperature": 0,
             "max_tokens": 12288,
             "response_format": {"type": "json_object"},
@@ -439,31 +447,42 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
             ],
         }
+        attempted_models.append(active_model)
         try:
-            # Only one bounded retry for Gemini's transient server overload.
-            # Do not retry quota, authentication, invalid model or safety
-            # failures; requests may consume API usage.
-            for server_attempt in range(2):
-                try:
-                    response = client.chat.completions.create(**request)
-                    break
-                except Exception as server_exc:
-                    status = getattr(server_exc, "status_code", None)
-                    if status not in (500, 502, 503, 504) or server_attempt:
-                        raise
-                    time.sleep(1.5)
+            response = client.chat.completions.create(**request)
         except json.JSONDecodeError:
             failure = GeminiResponseFormatError(
-                "Gemini API가 읽을 수 있는 JSON 응답을 보내지 않았습니다.",
-                "server_json"
+                "Gemini API가 읽을 수 있는 JSON 응답을 보내지 않았습니다.", "server_json"
             )
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            transient_failures += int(status in (500, 502, 503, 504))
+            if status in (500, 502, 503, 504) and attempt < 2:
+                if transient_failures == 1:
+                    time.sleep(1.5 + random.uniform(0, 0.5))
+                    continue
+                if transient_failures == 2 and fallback and active_model == model:
+                    active_model = fallback
+                    time.sleep(3.0 + random.uniform(0, 0.5))
+                    continue
+            # Record only allowlisted model names and HTTP status; never the
+            # provider response body, API key, or company document.
+            try:
+                exc.gemini_attempted_models = tuple(dict.fromkeys(attempted_models))
+            except Exception:
+                pass
+            raise
         else:
             try:
-                return _parse_gemini_completion(response)
+                result = _parse_gemini_completion(response)
+                result["_gemini_model_used"] = active_model
+                result["_gemini_fallback_used"] = active_model != model
+                return result
             except GeminiResponseFormatError as exc:
                 failure = exc
-        if attempt or failure.phase == "blocked":
+        if format_retry or failure.phase == "blocked" or attempt >= 2:
             raise failure
+        format_retry = True
     raise GeminiResponseFormatError(
         "Gemini 분석을 완료하지 못했습니다.", "invalid_response"
     )
@@ -487,6 +506,9 @@ def _merge_ai(base: dict, ai: dict) -> dict:
         if key in ai and isinstance(ai[key], (dict, list)):
             base[key] = ai[key]
     base["analysis_mode"] = "gemini"
+    if ai.get("_gemini_model_used"):
+        base["gemini_model_used"] = ai["_gemini_model_used"]
+        base["gemini_fallback_used"] = bool(ai.get("_gemini_fallback_used"))
     return base
 
 def _is_test_metadata_risk(risk: dict) -> bool:
@@ -570,6 +592,9 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
             result["status"] = "error"
             status = getattr(exc, "status_code", None)
             model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+            tried = getattr(exc, "gemini_attempted_models", ())
+            if tried:
+                model_name = " → ".join(tried)
             if status == 429:
                 hint = "사용량 한도에 도달했습니다. API 이용량을 확인하고 나중에 재시도해 주세요."
             elif status == 404:
@@ -577,7 +602,7 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
             elif status in (401, 403):
                 hint = "API 키와 프로젝트 접근 권한을 확인해 주세요."
             elif status in (500, 502, 503, 504):
-                hint = "AI 서비스가 일시적으로 불안정합니다. 잠시 후 다시 시도해 주세요."
+                hint = "AI 서버 과부하로 제한된 자동 복구도 실패했습니다. 공시 자료와 기존 결과는 보존됩니다. 다시 실행해 주세요."
             elif isinstance(exc, ValueError) and "Gemini 모델 설정값" in str(exc):
                 hint = str(exc)
             else:
