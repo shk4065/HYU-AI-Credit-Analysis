@@ -165,6 +165,7 @@ st.markdown(
         align-self: stretch;
         background: var(--workflow-bg, #ffffff) !important;
         isolation: isolate;
+        opacity: 1 !important;
         scroll-margin-top: 4rem;
         box-shadow: 0 3px 9px rgba(0,0,0,.12);
     }
@@ -372,7 +373,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v2":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v3":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:
