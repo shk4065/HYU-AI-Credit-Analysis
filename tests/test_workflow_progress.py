@@ -131,9 +131,9 @@ class WorkflowProgressTests(unittest.TestCase):
         self.module.render_workflow_progress({}, "기업자료 업로드")
         self.assertNotIn("현재: 기업자료 준비", self.markups[-1])
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
-        self.assertIn("height: auto !important", main)
-        self.assertIn("line-height: 1.45 !important", main)
+        self.assertIn("flex-wrap: nowrap !important", main)
+        self.assertNotIn(".st-key-workflow_sticky_shell [data-testid=\"stElementContainer\"]", main)
+        self.assertIn("line-height: 1.35 !important", main)
 
     def test_native_slots_keep_labels_together_and_refresh_independently(self):
         from unittest.mock import MagicMock
@@ -152,11 +152,11 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn('progress_links.extend(column.empty() for column in progress_columns)', main)
         self.assertIn('progress_columns = st.columns(2, gap="small")', main)
         self.assertIn("white-space: nowrap !important", main)
-        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
+        self.assertIn("flex-wrap: nowrap !important", main)
 
     def test_banner_reserves_heading_and_separates_button_rows(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn("min-height: 0", main)
+        self.assertIn("padding-bottom: 4px", main)
         self.assertIn("max-width: 136px !important", main)
         self.assertIn("max-width: 310px !important", main)
         self.assertIn("max-height: 33dvh !important", main)
@@ -165,10 +165,10 @@ class WorkflowProgressTests(unittest.TestCase):
 
     def test_analysis_detail_has_readable_text_and_reserved_height(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn(".st-key-workflow_sticky_shell .workflow-nav-detail", main)
+        self.assertIn(".workflow-detail strong", main)
         self.assertIn("overflow-y: auto !important", main)
-        self.assertIn("font-size: 1.12rem !important", main)
-        self.assertIn("font-size: .98rem !important", main)
+        self.assertIn("font-size: 1.06rem !important", main)
+        self.assertIn("font-size: .95rem !important", main)
         self.assertIn("margin-top: 2px", main)
 
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):

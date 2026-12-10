@@ -1,0 +1,33 @@
+name: Mobile progress browser QA
+on:
+  push:
+    branches: [qa/mobile-progress-geometry]
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Streamlit and browser driver
+        run: |
+          python -m pip install streamlit==1.68.0 playwright
+          if ! command -v google-chrome && ! command -v chromium; then python -m playwright install --with-deps chromium; fi
+      - name: Launch actual Streamlit fixture and run mobile browser checks
+        run: |
+          cp tests/mobile_progress_fixture.py mobile_progress_fixture.py
+          python -m streamlit run mobile_progress_fixture.py --server.headless true --server.port 8501 --server.address 127.0.0.1 > /tmp/mobile-streamlit.log 2>&1 &
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8501/_stcore/health; then break; fi; sleep 1; done
+          python tests/mobile_progress_browser.py
+      - name: Unit tests
+        run: python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-progress-screenshots
+          path: mobile-qa
+      - name: Streamlit logs
+        if: always()
+        run: cat /tmp/mobile-streamlit.log
