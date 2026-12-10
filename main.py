@@ -158,7 +158,7 @@ st.markdown(
     }
     /* Sticky the Streamlit element wrapper, not its short HTML child.
        Keep it within the main scroll region and below the native toolbar. */
-    [data-testid="stMain"] [data-testid="stElementContainer"]:has(.workflow-progress) {
+    [data-testid="stMain"] .st-key-workflow_sticky_shell {
         position: sticky !important;
         top: 3.5rem;
         z-index: 30;
@@ -172,6 +172,51 @@ st.markdown(
     [data-testid="stMain"] [data-testid="stElementContainer"]:has(.workflow-progress) [data-testid="stMarkdownContainer"] {
         background: var(--workflow-bg, #ffffff) !important;
         opacity: 1 !important;
+    }
+    .st-key-workflow_sticky_shell {
+        border: 1px solid rgba(125,132,145,.23);
+        border-radius: 14px;
+        padding: .4rem .55rem;
+        color: var(--workflow-fg, #20252d);
+    }
+    [data-testid="stMain"] .st-key-workflow_sticky_shell [data-testid="stVerticalBlock"] {
+        row-gap: .25rem !important;
+    }
+    .st-key-workflow_sticky_shell .workflow-progress {
+        border: 0; padding: 0; margin: 0;
+    }
+    .st-key-workflow_sticky_shell .workflow-company { margin-bottom: .12rem; }
+    .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
+        display: flex !important; flex-direction: row !important;
+        flex-wrap: nowrap !important; gap: .28rem !important;
+    }
+    .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] > * {
+        flex: 1 1 0 !important; width: auto !important;
+        min-width: 0 !important; max-width: none !important;
+    }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] {
+        border: 1px solid rgba(125,132,145,.32);
+        border-radius: 9px;
+        overflow: hidden;
+        background: var(--workflow-bg, #ffffff);
+    }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a {
+        min-height: 44px;
+        padding: .26rem .28rem !important;
+        justify-content: center;
+    }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a p {
+        font-size: .79rem !important; line-height: 1.3 !important;
+        white-space: normal !important; overflow-wrap: anywhere;
+    }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a[aria-current="page"] {
+        background: rgba(132,41,47,.10);
+        box-shadow: inset 0 0 0 1px #84292f;
+    }
+    @media (max-width:760px) {
+        .st-key-workflow_sticky_shell { padding: .28rem .38rem; }
+        .st-key-workflow_stage_links [data-testid="stPageLink"] a p { font-size: .72rem !important; }
+        .st-key-workflow_stage_links [data-testid="stPageLink"] a svg { display: none; }
     }
     .workflow-detail {
         background: var(--workflow-bg, #ffffff) !important;
@@ -378,14 +423,15 @@ with st.sidebar:
 page = st.navigation(pages)
 # Community Cloud can retain old imported modules after a GitHub update.
 # Progress is presentation-only: a failed renderer must never stop the app.
-progress_slot = st.empty()
+with st.container(key="workflow_sticky_shell"):
+    progress_slot = st.empty()
 page_title = getattr(page, "title", "")
 
 def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v4":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v5":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:

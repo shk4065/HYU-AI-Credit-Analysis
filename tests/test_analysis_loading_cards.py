@@ -18,6 +18,9 @@ class AnalysisLoadingCardsTests(unittest.TestCase):
     def test_core_five_findings_and_field_questions_are_cards(self):
         s=(ROOT/"app_pages/analysis.py").read_text(encoding="utf-8")
         self.assertIn('for key, label in analysis_labels.items():',s)
+        for label in ("📦 제품·서비스", "💼 사업모델", "⚙️ 기술 경쟁력",
+                      "🎯 시장·경쟁환경", "📈 성장 가능성"):
+            self.assertIn(label, s)
         self.assertIn('st.markdown(f"**{label}**")', s)
         self.assertIn('st.markdown(f"**질문 {i}**")', s)
         self.assertIn('with st.container(border=True):', s)

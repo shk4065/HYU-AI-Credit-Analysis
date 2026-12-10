@@ -127,12 +127,33 @@ class WorkflowProgressTests(unittest.TestCase):
         fin["indicators"]["a"] = 2
         self.assertEqual(current()[0], 6)
 
+    def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
+        result = self.module.workflow_state(self.base_state())
+        enabled = self.module.stage_link_enabled
+        self.assertTrue(enabled(0, 1, result))
+        self.assertTrue(enabled(1, 0, result))
+        self.assertFalse(enabled(2, 1, result))
+        self.assertFalse(enabled(3, 1, result))
+        result["financial"] = result["company"] = True
+        self.assertTrue(enabled(2, 1, result))
+        self.assertFalse(enabled(3, 2, result))
+        result["inspection"] = True
+        self.assertTrue(enabled(3, 2, result))
+        self.assertTrue(enabled(1, 3, result))
+        self.assertEqual(self.module.STAGE_ROUTES,
+                         ("app_pages/upload.py", "app_pages/analysis.py",
+                          "app_pages/inspection.py", "app_pages/report.py"))
+
     def test_sticky_progress_slot_refreshes_after_page_actions(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("position: sticky !important", main)
         self.assertIn("background: var(--workflow-bg, #ffffff) !important", main)
         self.assertIn("isolation: isolate", main)
-        self.assertIn(':has(.workflow-progress)', main)
+        self.assertIn('.st-key-workflow_sticky_shell', main)
+        self.assertIn('st.container(key="workflow_sticky_shell")', main)
+        source = (ROOT / "ui_progress.py").read_text(encoding="utf-8")
+        self.assertIn('st.page_link(', source)
+        self.assertIn('disabled=not enabled', source)
         self.assertIn("target=progress_slot", main)
         self.assertIn("importlib.reload(ui_progress)", main)
         self.assertIn('PROGRESS_UI_VERSION', main)

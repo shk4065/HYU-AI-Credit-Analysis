@@ -665,11 +665,11 @@ if financial_complete and analysis_stage == "company":
         business_analysis = company_result.get("business_analysis") or {}
         details = company_result.get("assessment_details") or {}
         analysis_labels = {
-            "products_services": "제품·서비스",
-            "business_model": "사업모델",
-            "technology": "기술 경쟁력",
-            "market": "시장·경쟁환경",
-            "growth_prospects": "성장 가능성",
+            "products_services": "📦 제품·서비스",
+            "business_model": "💼 사업모델",
+            "technology": "⚙️ 기술 경쟁력",
+            "market": "🎯 시장·경쟁환경",
+            "growth_prospects": "📈 성장 가능성",
         }
         st.markdown("#### 기업 핵심 분석")
         st.caption("선택한 공시·문서에 기반한 AI 요약입니다. 최종 사실확인은 공시 원문을 확인해 주세요.")

@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v4"
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v5"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -118,6 +118,25 @@ def analysis_substep(state, result):
     return 5, "사업보고서 목록 조회", "AI 기업분석 실행으로 자동 진행 · " + note
 
 
+STAGE_ROUTES = (
+    "app_pages/upload.py", "app_pages/analysis.py",
+    "app_pages/inspection.py", "app_pages/report.py",
+)
+
+
+def stage_link_enabled(index, current, result):
+    """Permit revisiting stages and entering the next ready stage."""
+    if index == 0 or index == current:
+        return True
+    if not result["ready"]:
+        return False
+    if index < current or index == 1:
+        return True
+    if index == 2:
+        return bool(result["financial"] and result["company"])
+    return bool(result["inspection"])
+
+
 def render_workflow_progress(state, page_title, target=None):
     """Render one row (two rows on narrow phones), avoiding long status panels."""
     current = {
@@ -141,7 +160,38 @@ def render_workflow_progress(state, page_title, target=None):
     company_name = result.get("company_name") or "미선택"
     company_line = ('<div class="workflow-company"><span>분석 기업</span><strong>'
                     + escape(company_name) + '</strong></div>')
-    render = st if target is None else target
+    if target is not None:
+        # Native page links do not create input widgets or reset the browser
+        # session like an ordinary HTML hyperlink. Re-render the same slot
+        # after page actions, without duplicate widget keys.
+        with target.container():
+            st.markdown(
+                '<section class="workflow-progress workflow-nav-heading" aria-label="기업진단 진행 현황">'
+                '<div class="workflow-progress-top"><strong>진행 현황</strong>'
+                f'<span>진행 기록 {completed}/3 · 보고서 완료는 다운로드 후 확인</span></div>'
+                + company_line + '</section>',
+                unsafe_allow_html=True,
+            )
+            with st.container(key="workflow_stage_links"):
+                columns = st.columns(4, gap="small")
+                for idx, (_, label, _) in enumerate(STEPS):
+                    status = "진행 중" if statuses[idx] == "대기" and idx == current else statuses[idx]
+                    if idx == 3 and not result["inspection"] and idx != current:
+                        status = "대기"
+                    enabled = stage_link_enabled(idx, current, result)
+                    with columns[idx]:
+                        st.page_link(
+                            STAGE_ROUTES[idx],
+                            label=f"**{label}** · {status}",
+                            use_container_width=True,
+                            disabled=not enabled,
+                            help="이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요.",
+                        )
+            if detail:
+                st.markdown('<section class="workflow-progress workflow-nav-detail">' + detail + '</section>',
+                            unsafe_allow_html=True)
+        return
+    render = st
     render.markdown(
         '<section class="workflow-progress" aria-label="기업진단 진행 현황">'
         '<div class="workflow-progress-top"><strong>진행 현황</strong>'
