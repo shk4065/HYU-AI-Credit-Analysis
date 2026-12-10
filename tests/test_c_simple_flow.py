@@ -29,7 +29,7 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn('with st.expander("공시 원문·상세정보"', SOURCE)
         self.assertIn('st.success("① 사업내용 준비 완료")', SOURCE)
         self.assertIn('st.link_button("DART 공시 원문 열기"', SOURCE)
-        self.assertIn("existing.get(\"rcept_no\") == picked[\"rcept_no\"]", SOURCE)
+        self.assertIn('existing.get("rcept_no") == body["rcept_no"]', SOURCE)
         self.assertIn('download_selected_business_source(', SOURCE)
         self.assertIn("expected_year=expected_year", SOURCE)
         self.assertIn('if not source:', SOURCE)
