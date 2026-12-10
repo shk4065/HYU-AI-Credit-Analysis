@@ -21,9 +21,9 @@ with sync_playwright() as pw:
             if stage == "analysis":
                 page.get_by_role("button", name="테스트 기업 선택").click()
                 page.locator(".workflow-company").get_by_text("삼성전자").wait_for(timeout=15000)
-                shell.get_by_text("재무·기업 · 대기", exact=True).click()
+                shell.get_by_role("link", name="재무·기업 · 대기", exact=True).click(timeout=15000)
                 page.locator(".workflow-detail").wait_for(timeout=15000)
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(700)
             data = shell.evaluate("""el => {
                 const rect = e => {const r=e.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
                 const head=el.querySelector('.workflow-nav-heading');
