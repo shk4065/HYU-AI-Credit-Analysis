@@ -154,6 +154,15 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("white-space: nowrap !important", main)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
 
+    def test_banner_reserves_heading_and_separates_button_rows(self):
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn("min-height: 76px", main)
+        self.assertIn("max-width: 136px !important", main)
+        self.assertIn("max-width: 310px !important", main)
+        self.assertIn("min-height: 210px !important", main)
+        self.assertIn('style="height:8px;"', main)
+        self.assertIn("row-gap: 12px !important", main)
+
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
         enabled = self.module.stage_link_enabled

@@ -176,17 +176,29 @@ st.markdown(
         box-sizing: border-box;
         width: 100%;
         height: auto !important;
-        min-height: min-content;
+        min-height: 210px !important;
+        padding: 12px 10px !important;
+        flex-shrink: 0 !important;
         max-height: none !important;
         color: var(--workflow-fg, #20252d);
         box-shadow: 0 3px 9px rgba(0,0,0,.10);
     }
     [data-testid="stMain"] .st-key-workflow_sticky_shell [data-testid="stVerticalBlock"],
     [data-testid="stMain"] .st-key-workflow_sticky_shell[data-testid="stVerticalBlock"] {
-        row-gap: .6rem !important;
+        row-gap: 12px !important;
+        min-height: min-content !important;
+    }
+    .st-key-workflow_sticky_shell [data-testid="stElementContainer"] {
+        position: relative !important;
+        flex: 0 0 auto !important;
+        height: auto !important;
+        min-width: 0;
     }
     .workflow-nav-heading {
         display: block;
+        box-sizing: border-box;
+        min-height: 76px;
+        padding-bottom: 12px;
         background: var(--workflow-bg, #ffffff);
         color: var(--workflow-fg, #20252d);
         line-height: 1.5;
@@ -202,30 +214,51 @@ st.markdown(
     .workflow-progress-top span { font-size: .78rem; }
     .workflow-company {
         display: block;
-        margin-top: .4rem;
-        padding: .35rem .5rem;
+        margin-top: 8px;
+        margin-bottom: 4px;
+        padding: 5px 8px;
         border-left: 3px solid #84292f;
         line-height: 1.5;
         overflow-wrap: anywhere;
     }
     .workflow-company span { margin-right: .45rem; font-size: .85rem; }
     .workflow-company strong { font-size: .98rem; }
+    .st-key-workflow_stage_links {
+        box-sizing: border-box;
+        width: 100% !important;
+        max-width: 310px !important;
+        margin: 0 auto !important;
+        padding: 4px 8px 8px !important;
+        min-height: 112px !important;
+    }
+    [data-testid="stMain"] .st-key-workflow_stage_links[data-testid="stVerticalBlock"],
+    [data-testid="stMain"] .st-key-workflow_stage_links [data-testid="stVerticalBlock"] {
+        row-gap: 12px !important;
+    }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: stretch !important;
-        gap: .5rem !important;
+        justify-content: center !important;
+        column-gap: 12px !important;
+        row-gap: 12px !important;
+        min-height: 46px !important;
+        height: auto !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] > * {
         width: 100% !important;
         min-width: 0 !important;
         max-width: none !important;
+        min-height: 46px !important;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] {
         border: 1px solid rgba(125,132,145,.32);
         border-radius: 9px;
         background: var(--workflow-bg, #ffffff);
-        min-height: 44px;
+        min-height: 46px;
+        width: 100% !important;
+        max-width: 136px !important;
+        margin: 0 auto !important;
         box-sizing: border-box;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] a {
@@ -262,6 +295,7 @@ st.markdown(
     .workflow-detail strong, .workflow-detail span { display: block; }
     .workflow-detail span { font-size: .78rem; }
     @media (max-width:340px) {
+        .st-key-workflow_stage_links { padding-left: 0 !important; padding-right: 0 !important; }
         .st-key-workflow_stage_links [data-testid="stPageLink"] p,
         .st-key-workflow_stage_links [data-testid="stPageLink"] span { font-size: .74rem !important; }
     }
@@ -405,7 +439,9 @@ with st.container(key="workflow_sticky_shell", border=True):
     progress_heading = st.empty()
     with st.container(key="workflow_stage_links"):
         progress_links = []
-        for _ in range(2):
+        for row_number in range(2):
+            if row_number:
+                st.markdown('<div aria-hidden="true" style="height:8px;"></div>', unsafe_allow_html=True)
             progress_columns = st.columns(2, gap="small")
             progress_links.extend(column.empty() for column in progress_columns)
     progress_detail = st.empty()
@@ -416,7 +452,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v8":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v9":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:
