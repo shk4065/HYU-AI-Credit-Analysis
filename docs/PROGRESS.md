@@ -1113,3 +1113,13 @@ DART 서비스 장애에도 검색한 대표기업을 **사용자가 명시적�
 ## 2026-12-10 — DART 전체 기업목록 다운로드 비차단 처리 (긴급 안정성)
 
 모바일 실사용에서 DART 전체 기업목록 ZIP을 다운로드하는 동안 11초 제한을 적용해도 화면이 멈춰 보이는 문제 지속. 파일 다운로드 자체를 화면 렌더링과 분리하는 싱글 플라이트 백그라운드 조회를 구현. 최초 기업 검색은 즉시 `조회 중`으로 반환하고 수동 ‘검색 결과 확인’ 버튼으로 상태 갱신, 완료 시 기업검색 결과를 표시. 여러 모바일 세션에서 중복 조회를 시작하지 않으며 정상 공개 기업목록은 24시간 프로세스 내 메모리 캐시, 7일 이내의 이전 성공 목록은 외부 장애 시 임시 재사용(이후 기업개황 공식 재검증)함. 실패 후 45초 쿨다운으로 API 과부하 방지. 원래 DART `company.json` 신원 확인, 비로그인 결과 미저장, Supabase 격리 유지. 배포 재시작 시 메모리 캐시는 사라지므로 콜드스타트와 외부 DART 서버 장애가 완전히 사라지는 것은 아님. 테스트에는 중복 요청 차단, 성공 재사용, 실패 쿨다운, 이전 목록 사용, 키 비노출을 추가. 전체 변경은 단일 커밋으로 반영하여 불필요한 재배포 최소화.
+
+---
+
+## 2026-12-10 — DART TLS 연결 호환성 원인 검증 및 HTTPS 통신 수정
+
+- **공식 API 확인:** DART 한국어 및 영어 공식 OpenAPI는 각각 `opendart.fss.or.kr/api`, `engopendart.fss.or.kr/engapi`. 사용자의 실사용에서 응답 시간 초과 지속.
+- **외부 연결 진단:** Supabase 서울 Edge에서 두 공식 API 요청 모두 TLS `HandshakeFailure`(수백 ms) 확인, 반면 GitHub API 요청은 HTTP 200 정상. DART 서버 전체 다운으로 단정 불가.
+- **독립 GitHub CI TLS 검사:** 두 공식 DART 호스트 모두 **TLS 1.2 + AES128-GCM-SHA256** 연결 성공. 강제 TLS 1.3 연결은 두 호스트에서 `tlsv1 alert protocol version` 실패. 따라서 호환 TLS 버전/암호군 협상 문제가 공통 원인으로 의심됨. Supabase Edge 기본 Deno fetch는 이 호스트들에 HandshakeFailure를 반환했으므로 대체 중계 서버로 연결하지 않음.
+- **A 코드 수정:** `analysis_modules/dart_api.py`에서 `ssl.create_default_context()`로 생성한 CA/호스트명 검증 활성화 상태의 SSLContext에 TLS 1.2만 허용하고 DART가 실제 허용한 AES-GCM 암호군을 명시. 모든 공식 기업개황/전체 법인목록/재무정보/사업보고서 조회 함수의 urllib HTTPS 전송에 같은 컨텍스트 적용. 인증서 검증을 무력화하지 않으며, TLS 협상 실패와 인증서 검증 오류를 구분해 민감정보 없이 안내함.
+- **검사 및 범위:** `tests/test_dart_api.py`에 TLS 1.2 강제/보안 검증 유지/암호군 선택/전체 전송 경로 컨텍스트 사용 검사 추가. 현장 Supabase RLS·기업 테이블·Streamlit DART API 키·분석 내용 미변경. GitHub CI에서 연결 검사 성공은 실제 Streamlit Cloud 상에서의 복구를 보장하지 않음. 앱 서버 egress IP 차단 등이 병존할 수 있으므로 실기기 검증 필요.

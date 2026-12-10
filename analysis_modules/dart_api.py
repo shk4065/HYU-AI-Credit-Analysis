@@ -7,6 +7,7 @@ import io
 import json
 import re
 import socket
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -30,6 +31,24 @@ FIELDS = {
 class DartError(ValueError):
     """Safe public-facing DART error without credential-bearing URL."""
 
+def _dart_tls_context():
+    """Verified HTTPS settings for DART's legacy TLS 1.2-only endpoint.
+
+    Official Korean and English DART API hosts accepted TLS 1.2 with
+    AES128-GCM-SHA256 and rejected a forced TLS 1.3 probe on 2026-12-10.
+    Keep CA and hostname verification enabled (never CERT_NONE).
+    """
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    # DART supports RSA AES-GCM TLS 1.2 suites; modern clients often
+    # advertise only ECDHE suites by default. No weak/NULL/RC4 cipher.
+    context.set_ciphers(
+        "AES128-GCM-SHA256:AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256"
+    )
+    return context
+
+
 
 def _get(endpoint, key, **params):
     """Fetch one DART resource and explain safe, actionable network failures."""
@@ -47,9 +66,10 @@ def _get(endpoint, key, **params):
     # Bulk directory discovery is optional; limit mobile blocking time.
     max_attempts = 1 if endpoint in ("company.json", "corpCode.xml") else 2
     timeout = 9 if endpoint == "company.json" else 11 if endpoint == "corpCode.xml" else 25
+    context = _dart_tls_context()
     for attempt in range(max_attempts):
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
                 data = response.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 raise DartError("DART 응답 파일이 허용 크기를 초과했습니다.")
@@ -72,6 +92,16 @@ def _get(endpoint, key, **params):
                 time.sleep(0.7)
                 continue
             reason = getattr(exc, "reason", exc)
+            if isinstance(reason, ssl.SSLCertVerificationError):
+                raise DartError(
+                    "DART HTTPS 인증서 검증에 실패했습니다. 인증서 검증을 끄지 않고 "
+                    "배포 서버의 신뢰할 수 있는 인증서 구성을 점검해야 합니다."
+                ) from None
+            if isinstance(reason, ssl.SSLError):
+                raise DartError(
+                    "DART 보안 연결(TLS 1.2) 협상이 실패했습니다. "
+                    "DART 접속 정책 또는 배포 서버 TLS 연결을 확인해 주세요."
+                ) from None
             if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower():
                 raise DartError(
                     "DART 서버 연결 시간이 초과되었습니다. 배포 서버에서 공시 API로의 연결이 지연되고 있습니다."

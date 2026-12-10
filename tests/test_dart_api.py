@@ -51,6 +51,29 @@ class DartFinancialImportTests(unittest.TestCase):
             with self.assertRaisesRegex(DartError, "JSON 형식"):
                 _json("company.json", "dummy", corp_code="00126380")
 
+    def test_dart_tls_12_cipher_compatibility_and_cert_verification(self):
+        import ssl
+        from analysis_modules.dart_api import _dart_tls_context
+        ctx = _dart_tls_context()
+        self.assertEqual(ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
+        self.assertEqual(ctx.maximum_version, ssl.TLSVersion.TLSv1_2)
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+        self.assertTrue(any(c["name"] == "AES128-GCM-SHA256" for c in ctx.get_ciphers()))
+
+    def test_all_official_dart_requests_use_verified_tls_context(self):
+        from analysis_modules.dart_api import _get
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"status":"000"}'
+        with patch("analysis_modules.dart_api.urllib.request.urlopen",
+                   return_value=response) as opening:
+            self.assertEqual(_get("company.json", "dummy", corp_code="00126380"), b'{"status":"000"}')
+            self.assertEqual(opening.call_count, 1)
+            self.assertTrue(opening.call_args.kwargs["context"].check_hostname)
+            self.assertEqual(opening.call_args.kwargs["context"].maximum_version,
+                             __import__("ssl").TLSVersion.TLSv1_2)
+
     def test_company_overview_http_timeout_is_bounded(self):
         import urllib.error
         from analysis_modules.dart_api import _get
