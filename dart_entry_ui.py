@@ -17,7 +17,8 @@ from analysis_modules.dart_review import fingerprint, is_dart_review_complete
 
 
 def _name(s):
-    return re.sub(r"[^0-9a-z가-힣]", "", re.sub(r"주식회사|㈜|\(주\)", "", str(s or ""), flags=re.I).lower())
+    from analysis_modules.dart_company_profile import normalized_corp_name
+    return normalized_corp_name(s)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -64,7 +65,8 @@ def render_dart_import(scope, company_name, reload_fields):
                         "corp_code": pending["corp_code"],
                         "stock_code": str(raw.get("stock_code") or ""),
                     }
-                    profile = parse_company_overview(raw, pending["corp_code"], official_name)
+                    profile = parse_company_overview(raw, pending["corp_code"], pending["corp_name"],
+                                                     expected_stock_code=pending.get("stock_code"))
                     st.session_state[f"dart_matches_{scope}"] = [selected]
                     st.session_state[f"dart_verified_corp_{scope}"] = {
                         "corp_name": selected["corp_name"],
@@ -142,11 +144,13 @@ def render_dart_import(scope, company_name, reload_fields):
             st.warning("내장 목록의 기업번호는 현재 공식 검증 전입니다. 기업개황을 조회해 확인한 뒤 재무자료 조회가 가능합니다.")
             if st.button("DART 기업개황 공식 확인", key=f"dart_local_verify_{scope}"):
                 from analysis_modules.dart_api import _json
-                from analysis_modules.dart_company_profile import normalized_corp_name
+                from analysis_modules.dart_company_profile import normalized_corp_name, parse_company_overview
                 try:
                     response = _json("company.json", api_key, corp_code=selected["corp_code"])
                     if normalized_corp_name(response.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
                         raise DartError("기업개황 회사명이 공개 목록과 일치하지 않습니다.")
+                    parse_company_overview(response, selected["corp_code"], selected["corp_name"],
+                                           expected_stock_code=selected.get("stock_code"))
                     st.session_state[f"dart_verified_corp_{scope}"] = {
                         "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
                     }
@@ -313,7 +317,8 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     elif re.fullmatch(r"\d{8}", str(selected.get("corp_code") or "")):
         # Candidate code is NOT a verified DART identity.
         st.session_state[f"dart_pending_corp_{new_scope}"] = {
-            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
+            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"],
+            "stock_code": selected.get("stock_code", "")
         }
     st.session_state[f"dart_search_{new_scope}"] = selected["corp_name"]
     st.session_state[f"dart_overview_retrieved_at_{new_scope}"] = (
@@ -323,7 +328,7 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     st.switch_page("app_pages/analysis.py")
 
 
-GUEST_DART_UI_VERSION = "2026-12-10-short-title-v1"
+GUEST_DART_UI_VERSION = "2026-12-10-listed-alias-v2"
 
 
 def render_guest_dart_start():
@@ -516,7 +521,8 @@ def render_guest_dart_start():
                     if normalized_corp_name(official_name) != normalized_corp_name(selected["corp_name"]):
                         raise DartError("선택한 회사와 공식 DART 기업개황의 회사명이 다릅니다.")
                     profile = parse_company_overview(
-                        raw, selected["corp_code"], official_name
+                        raw, selected["corp_code"], selected["corp_name"],
+                        expected_stock_code=selected.get("stock_code"),
                     )
                 confirmed = {
                     "corp_name": official_name,

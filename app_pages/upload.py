@@ -95,7 +95,7 @@ if st.session_state.get("access_mode") == "guest":
     if guest_upload_method == "dart":
         import importlib
         import dart_entry_ui
-        if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-short-title-v1":
+        if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-listed-alias-v2":
             dart_entry_ui = importlib.reload(dart_entry_ui)
         render_guest_dart_start = dart_entry_ui.render_guest_dart_start
         render_guest_dart_start()
@@ -163,7 +163,11 @@ else:
         st.rerun()
 
     if signed_method == "dart":
-        from signed_in_dart_start import render_signed_in_dart_start
+        import importlib
+        import signed_in_dart_start
+        if getattr(signed_in_dart_start, "SIGNED_DART_UI_VERSION", None) != "2026-12-10-listed-alias-v1":
+            signed_in_dart_start = importlib.reload(signed_in_dart_start)
+        render_signed_in_dart_start = signed_in_dart_start.render_signed_in_dart_start
         render_signed_in_dart_start()
         # Never render PDF upload, manual company forms, or save action here.
         st.stop()

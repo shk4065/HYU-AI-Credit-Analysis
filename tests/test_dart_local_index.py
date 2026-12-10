@@ -16,6 +16,11 @@ class ListedDirectoryTests(unittest.TestCase):
             self.assertTrue(any(v["corp_code"] == code and v["corp_name"] == name for v in found))
         self.assertTrue(all(set(r) == {"corp_code", "corp_name", "stock_code", "market"} for r in rows))
 
+    def test_hl_mando_exact_alias_search_uses_verified_crosswalk(self):
+        for name in ("hl만도", "HL만도", "에이치엘만도 주식회사"):
+            rows = search_bundled(name)
+            self.assertEqual([(r["corp_code"], r["stock_code"]) for r in rows], [("01042775", "204320")])
+
     def test_guest_start_requires_live_verification(self):
         src = Path("dart_entry_ui.py").read_text(encoding="utf-8")
         ast.parse(src)

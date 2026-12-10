@@ -43,6 +43,7 @@ class SignedInDartStartTests(unittest.TestCase):
         self.assertIn('len(direct_code) != 8 or not direct_code.isdigit()', source)
         self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', source)
         self.assertIn('parse_company_overview(data, direct_code, official_name)', source)
+        self.assertIn('expected_stock_code=selected.get("stock_code")', source)
         self.assertIn('st.session_state["signed_dart_start_matches"]', source)
 
     def test_existing_guest_flow_remains_isolated(self):

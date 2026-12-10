@@ -21,9 +21,18 @@ _KNOWN_KSIC_CLASS = {
 }
 
 
+DART_PROFILE_VERSION = "2026-12-10-listed-alias-v1"
+# Verified crosswalk: 2025 annual report (KRX 20260318005480) legal
+# name, bundled DART/KRX crosswalk 2026-12-07, ticker 204320.
+# Never apply a general English-to-Korean transliteration or fuzzy match.
+_LISTED_NAME_ALIASES = {"hl만도": "에이치엘만도"}
+_LISTED_IDENTITIES = {"에이치엘만도": ("01042775", "204320")}
+
+
 def normalized_corp_name(name):
     stripped = re.sub(r"주식회사|㈜|\(주\)", "", str(name or ""), flags=re.I)
-    return re.sub(r"[^가-힣a-z0-9]", "", stripped.lower())
+    key = re.sub(r"[^가-힣a-z0-9]", "", stripped.lower())
+    return _LISTED_NAME_ALIASES.get(key, key)
 
 
 @lru_cache(maxsize=1)
@@ -62,15 +71,24 @@ def _date_string(raw):
     return parsed.strftime("%Y-%m-%d")
 
 
-def parse_company_overview(data, corp_code, corp_name):
+def parse_company_overview(data, corp_code, corp_name, *, expected_stock_code=None):
     """Never assign another company's overview or an invalid DART date."""
     if not isinstance(data, dict):
         raise DartError("기업개황 응답 형식을 확인하지 못했습니다.")
     if data.get("status") != "000":
         raise DartError("기업개황 정보 조회가 완료되지 않았습니다.")
-    if (not normalized_corp_name(corp_name)
-            or normalized_corp_name(data.get("corp_name")) != normalized_corp_name(corp_name)):
+    normalized = normalized_corp_name(corp_name)
+    if not normalized or normalized_corp_name(data.get("corp_name")) != normalized:
         raise DartError("기업개황의 회사명이 선택한 DART 기업과 다릅니다.")
+    if data.get("corp_code") and str(data["corp_code"]) != str(corp_code):
+        raise DartError("기업개황 고유번호가 선택한 기업과 다릅니다.")
+    stock = str(data.get("stock_code") or "").strip()
+    expected = str(expected_stock_code or "").strip()
+    if expected and stock != expected:
+        raise DartError("기업개황 종목코드가 선택한 기업과 다릅니다.")
+    identity = _LISTED_IDENTITIES.get(normalized)
+    if identity and (str(corp_code), stock) != identity:
+        raise DartError("기업개황 고유번호 또는 종목코드가 확인된 법인과 다릅니다.")
     industry_code = str(data.get("induty_code") or "").strip()
     if not re.fullmatch(r"\d{3,5}", industry_code):
         industry_code = ""

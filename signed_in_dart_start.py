@@ -16,6 +16,8 @@ from analysis_modules.dart_directory_async import directory_status
 from supabase_client import get_supabase_client
 from company_selector import load_company
 
+SIGNED_DART_UI_VERSION = "2026-12-10-listed-alias-v1"
+
 
 def render_signed_in_dart_start():
     st.subheader("DART 공시 기업 검색")
@@ -120,7 +122,8 @@ def render_signed_in_dart_start():
                 raw = _json("company.json", api_key, corp_code=selected["corp_code"])
                 if normalized_corp_name(raw.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
                     raise DartError("선택한 회사와 공식 기업개황의 회사명이 일치하지 않습니다.")
-                parse_company_overview(raw, selected["corp_code"], selected["corp_name"])
+                parse_company_overview(raw, selected["corp_code"], selected["corp_name"],
+                                       expected_stock_code=selected.get("stock_code"))
                 st.session_state["signed_dart_start_unverified"] = False
             db = get_supabase_client()
             user = db.auth.get_user().user

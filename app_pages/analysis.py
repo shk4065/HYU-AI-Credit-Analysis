@@ -24,6 +24,10 @@ if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-10-demo
     import dart_entry_ui
     importlib.reload(dart_entry_ui)
 
+import dart_entry_ui
+if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-listed-alias-v2":
+    importlib.reload(dart_entry_ui)
+
 from html import escape
 
 

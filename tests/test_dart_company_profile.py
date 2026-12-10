@@ -29,6 +29,23 @@ class DartCompanyProfileTests(unittest.TestCase):
         self.assertEqual(profile["establishment_date"], "2000-04-04")
         self.assertEqual(profile["source_corp_code"], CODE)
 
+    def test_hl_mando_exchange_name_and_legal_name_match_only_verified_identity(self):
+        from analysis_modules.dart_company_profile import normalized_corp_name
+        self.assertEqual(normalized_corp_name("hl만도"), normalized_corp_name("에이치엘만도(주)"))
+        data = {"status": "000", "corp_name": "에이치엘만도(주)",
+                "stock_code": "204320", "est_dt": "20140902"}
+        p = parse_company_overview(data, "01042775", "HL만도", expected_stock_code="204320")
+        self.assertEqual(p["source_corp_code"], "01042775")
+        self.assertEqual(p["establishment_date"], "2014-09-02")
+        for code, stock in (("00000001", "204320"), ("01042775", "000001"), ("01042775", "")):
+            with self.subTest(code=code, stock=stock), self.assertRaises(DartError):
+                parse_company_overview(dict(data, stock_code=stock), code, "HL만도")
+        for wrong in ("HL홀딩스", "HL만도서비스", "만도"):
+            with self.subTest(wrong=wrong), self.assertRaises(DartError):
+                parse_company_overview(data, "01042775", wrong)
+        with self.assertRaises(DartError):
+            parse_company_overview(dict(data, corp_code="00000001"), "01042775", "HL만도")
+
     def test_dart_three_digit_industry_is_valid(self):
         data = {"status": "000", "corp_name": NAME,
                 "induty_code": "264", "est_dt": "20000404"}
