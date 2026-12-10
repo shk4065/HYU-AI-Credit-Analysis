@@ -131,6 +131,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_guest_dart_fast_start.py' -v
       - name: Test nonblocking shared DART directory and outage recovery
         run: python -m unittest discover -s tests -p 'test_dart_directory_async.py' -v
+      - name: Test preloaded DART-derived listed-company lookup without API calls
+        run: python -m unittest discover -s tests -p 'test_dart_local_index.py' -v
       - name: Check visible welcome screen, guest/login routing and account help
         run: python -m unittest discover -s tests -p 'test_landing_auth_ui.py' -v
       - name: Audit non-logged-in guest no-save and download guards
