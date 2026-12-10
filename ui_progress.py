@@ -114,8 +114,8 @@ def analysis_substep(state, result):
         return 5, "기업분석 자료 선택·확인", "다음: AI 기업분석 실행"
     filings = state.get(f"c_dart_filings_{scope}") or {}
     if filings.get("corp_code") == verified.get("corp_code") and filings.get("filings"):
-        return 6, "사업내용 가져오기", "다음: AI 기업분석 실행"
-    return 5, "사업보고서 목록 조회", "다음: 사업내용 가져오기 · " + note
+        return 6, "사업내용 가져오기", "AI 기업분석 실행으로 자동 진행"
+    return 5, "사업보고서 목록 조회", "AI 기업분석 실행으로 자동 진행 · " + note
 
 
 def render_workflow_progress(state, page_title, target=None):

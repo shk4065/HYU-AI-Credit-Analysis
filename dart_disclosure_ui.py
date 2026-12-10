@@ -4,13 +4,15 @@ One selected enterprise per session. No database writes; the user must
 explicitly download a DART document before it is sent to Gemini.
 """
 import re
+import hashlib
+import json
 
 import streamlit as st
 
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import annual_filings, download_business_source
 
-DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v4"
+DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v5"
 
 
 def _normalized(name):
@@ -195,3 +197,127 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
         return {"mode": "dart"}
 
     return {"mode": "dart", "document": source}
+
+
+def _matching_filings(filings, code, expected_year):
+    """Newest verified annual report for the B fiscal year; never another issuer."""
+    valid = [row for row in filings if isinstance(row, dict)
+             and row.get("corp_code") == code
+             and re.fullmatch(r"[0-9]{14}", str(row.get("rcept_no", "")))
+             and isinstance(row.get("year"), int)
+             and (expected_year is None or row["year"] == expected_year)]
+    return sorted(valid, key=lambda row: (str(row.get("rcept_dt", "")), row["rcept_no"]), reverse=True)
+
+
+def render_compact_dart_source(scope, company_name, financial_result, has_pdf,
+                               company_result=None, api_key_configured=True):
+    """One explicit click prepares an official report and authorizes the existing AI call."""
+    from analysis_modules.company_source import source_fingerprint
+    code = _verified_dart_corp(scope, company_name)
+    try:
+        key = str(st.secrets.get("DART_API_KEY", "") or "").strip()
+    except Exception:
+        key = ""
+    if not code or not key:
+        return render_dart_primary_source(scope, company_name, financial_result, has_pdf)
+    options = ["DART 사업보고서"]
+    if has_pdf:
+        options.append("업로드 PDF")
+    if st.session_state.get("access_mode") == "guest" and financial_result:
+        options.append("재무정보만")
+    choice_key = f"c_dart_source_choice_v2_{scope}"
+    years = financial_result.get("financial_years") or []
+    try:
+        expected_year = int(years[-1]) if years else None
+    except (ValueError, TypeError):
+        expected_year = None
+    filings_key = f"c_dart_filings_{scope}"
+    source_key = f"c_dart_primary_document_{scope}"
+    stored = st.session_state.get(filings_key) or {}
+    if stored.get("corp_code") != code:
+        stored = {}
+    candidates = _matching_filings(stored.get("filings") or [], code, expected_year)
+    choice = "__auto__"
+    with st.expander("분석 자료·공시 선택 (선택사항)", expanded=False):
+        chosen = st.selectbox("분석 자료", options, key=choice_key)
+        if chosen == "DART 사업보고서" and candidates:
+            receipts = ["__auto__"] + [r["rcept_no"] for r in candidates]
+            by_receipt = {r["rcept_no"]: r for r in candidates}
+            def report_label(receipt):
+                if receipt == "__auto__":
+                    return "자동 선택 · 해당 회계연도 최신 공시"
+                r = by_receipt[receipt]
+                return f"{r['report_nm']} · {r['rcept_dt']} · {receipt[-6:]}"
+            choice = st.selectbox("사업보고서", receipts, format_func=report_label,
+                                  key=f"c_dart_compact_receipt_{scope}_{expected_year}")
+    if chosen == "업로드 PDF":
+        return {"mode": "pdf"}
+    if chosen == "재무정보만":
+        st.caption("재무정보만 분석하며 사업·기술·시장 경쟁력은 평가하지 않습니다.")
+        return {"mode": "limited"}
+
+    def pick(rows):
+        return next((r for r in rows if r["rcept_no"] == choice), rows[0] if rows else None)
+
+    picked = pick(candidates)
+    def current_document(report):
+        existing = st.session_state.get(source_key) or {}
+        if (report and existing.get("corp_code") == code
+                and existing.get("rcept_no") == report["rcept_no"]
+                and existing.get("year") == report["year"]
+                and str(existing.get("source_text") or "").strip()):
+            return existing
+        return None
+
+    source = current_document(picked)
+    prior = company_result or {}
+    fin_hash = hashlib.sha256(json.dumps(financial_result, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    already_done = bool(source and prior.get("status") == "success"
+                        and prior.get("analysis_mode") == "gemini"
+                        and prior.get("financial_context_fingerprint") == fin_hash
+                        and prior.get("source_document_name") == source.get("source_name")
+                        and prior.get("source_text_fingerprint") == source_fingerprint(
+                            source.get("source_name"), source.get("source_text"))
+                        and not st.session_state.get(f"c_force_analysis_{scope}"))
+    year_text = f"{expected_year}년" if expected_year is not None else "최신"
+    st.caption(f"{year_text} DART 사업보고서 자동 조회 · 사업내용을 바탕으로 AI 분석")
+    requested = False
+    if not already_done and st.button("AI 기업분석 실행", type="primary",
+                                      key=f"c_dart_one_click_{scope}",
+                                      disabled=not api_key_configured, use_container_width=True):
+        try:
+            if not candidates:
+                with st.spinner("1/3 · DART 사업보고서 목록 조회 중"):
+                    filings = _annual_index(key, code)
+                st.session_state[filings_key] = {"corp_code": code, "filings": filings}
+                candidates = _matching_filings(filings, code, expected_year)
+                picked = pick(candidates)
+            if not picked:
+                raise DartError(f"{year_text} 기준에 맞는 사업보고서가 없습니다. 분석 자료 선택에서 다른 자료를 이용해 주세요.")
+            source = current_document(picked)
+            if not source:
+                with st.spinner("2/3 · 사업보고서 원문 가져오는 중"):
+                    source = download_business_source(key, code, picked, expected_year=expected_year)
+                if not (isinstance(source, dict) and source.get("corp_code") == code
+                        and source.get("rcept_no") == picked["rcept_no"]
+                        and source.get("year") == picked["year"]
+                        and str(source.get("source_text") or "").strip()):
+                    raise DartError("현재 기업·회계연도에 맞는 원문을 확인하지 못했습니다.")
+                st.session_state[source_key] = source
+            st.session_state.pop(f"c_dart_list_error_{scope}", None)
+            requested = True
+        except DartError as error:
+            st.error("기업분석 자료 준비 실패: " + str(error))
+            source = None
+        except Exception:
+            st.error("기업분석 자료 준비 중 오류가 발생했습니다. 다시 시도해 주세요.")
+            source = None
+    if source and picked:
+        st.caption(f"분석 근거: {picked['year']}년 사업보고서 · 접수번호 {picked['rcept_no']}")
+        with st.expander("공시 원문·상세정보", expanded=False):
+            st.link_button("DART 공시 원문 열기", picked["url"])
+    elif picked:
+        with st.expander("공시 원문·상세정보", expanded=False):
+            st.link_button("DART 공시 원문 열기", picked["url"])
+    return {"mode": "dart", "compact": True, "document": source,
+            "run_requested": requested}

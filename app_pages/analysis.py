@@ -414,7 +414,7 @@ if financial_complete and analysis_stage == "company":
         st.caption("업종 평균은 현재 표시하지 못했습니다. 기업분석은 계속할 수 있습니다.")
     st.divider()
     st.subheader("② 기업분석")
-    st.caption("재무분석 완료 · 분석 자료를 선택한 뒤 기업분석을 실행하세요.")
+    st.caption("재무분석 완료 · AI 기업분석 실행 버튼을 누르세요.")
 
     documents = company_data.get("documents", [])
     source_names = document_names(documents)
@@ -423,19 +423,25 @@ if financial_complete and analysis_stage == "company":
     # Present the DART source BEFORE any PDF source selection.
     import dart_disclosure_ui
     # Community Cloud can update page code while imported modules stay loaded.
-    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-official-disclosure-v4":
-        from analysis_modules import dart_disclosure, dart_disclosure_relay
-        importlib.reload(dart_disclosure_relay)
-        importlib.reload(dart_disclosure)
+    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-official-disclosure-v5":
         importlib.reload(dart_disclosure_ui)
     render_dart_primary_source = dart_disclosure_ui.render_dart_primary_source
     from analysis_modules.dart_financial_only_c import (
         financial_only_source, constrain_financial_only_result,
     )
-    selected_evidence = render_dart_primary_source(
-        str(company_id), company_info.get("company_name", ""),
-        financial_result, bool(source_names),
-    )
+    gemini_key, gemini_model = _gemini_settings()
+    api_key_configured = bool(gemini_key)
+    compact_renderer = getattr(dart_disclosure_ui, "render_compact_dart_source", None)
+    if callable(compact_renderer):
+        selected_evidence = compact_renderer(
+            str(company_id), company_info.get("company_name", ""),
+            financial_result, bool(source_names), company_result, api_key_configured,
+        )
+    else:
+        selected_evidence = render_dart_primary_source(
+            str(company_id), company_info.get("company_name", ""),
+            financial_result, bool(source_names),
+        )
     source_mode = selected_evidence.get("mode")
     financial_only_mode = False
     c_source_file = None
@@ -491,9 +497,6 @@ if financial_complete and analysis_stage == "company":
     if c_source_file and source_mode == "pdf":
         st.caption(f"분석 원본: {c_source_file}")
 
-    gemini_key, gemini_model = _gemini_settings()
-    api_key_configured = bool(gemini_key)
-
     if not api_key_configured:
         st.warning("AI 분석 연결이 설정되지 않았습니다. 관리자에게 문의해 주세요.")
 
@@ -536,20 +539,23 @@ if financial_complete and analysis_stage == "company":
     if not source_text.strip() and source_mode == "limited":
         st.caption("먼저 재무분석을 완료하면 AI 분석을 실행할 수 있습니다.")
     elif not source_text.strip() and source_mode == "dart":
-        st.info("기업분석 시작 전 위에서 'DART 사업보고서 목록 조회' 후 '① 사업내용 가져오기'를 실행해 주세요. 원문 조회 중에는 분석 실행 버튼이 화면에서 사라지지 않습니다.")
+        if not selected_evidence.get("compact"):
+            st.caption("사업보고서 원문 준비 후 AI 분석을 실행할 수 있습니다.")
     elif not source_text.strip() and source_mode == "pdf":
         st.caption("PDF 자료를 준비한 뒤 분석을 실행해 주세요.")
 
     # The button is displayed only when a first analysis or an explicit new run
     # is needed; merely viewing a cached result is never an API call.
     needs_analysis = not company_result or force_analysis or not cached_result_current
-    if needs_analysis:
-        st.caption("AI가 자료를 읽고 분석 결과를 만드는 동안 잠시 시간이 걸릴 수 있습니다. 실행 후 완료 안내가 나올 때까지 기다려 주세요.")
-    if needs_analysis and st.button(
-        "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
-        use_container_width=True,
-        help="사업보고서 원문 또는 업로드 문서가 준비돼야 실행할 수 있습니다." if not can_run_c else "준비한 원문으로 AI 기업분석을 실행합니다.",
-    ):
+    run_requested = bool(selected_evidence.get("run_requested"))
+    if not selected_evidence.get("compact"):
+        if needs_analysis and st.button(
+            "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
+            use_container_width=True,
+            help="사업보고서 원문 또는 업로드 문서가 준비돼야 실행할 수 있습니다." if not can_run_c else "준비한 원문으로 AI 기업분석을 실행합니다.",
+        ):
+            run_requested = True
+    if needs_analysis and run_requested and can_run_c and api_key_configured:
         try:
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
             os.environ["GEMINI_API_KEY"] = gemini_key

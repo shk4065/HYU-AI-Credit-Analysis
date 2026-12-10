@@ -115,6 +115,8 @@ class WorkflowProgressTests(unittest.TestCase):
     def test_sticky_progress_slot_refreshes_after_page_actions(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("position: sticky !important", main)
+        self.assertIn("background: var(--workflow-bg, #ffffff) !important", main)
+        self.assertIn("isolation: isolate", main)
         self.assertIn(':has(.workflow-progress)', main)
         self.assertIn("target=progress_slot", main)
         self.assertIn("importlib.reload(ui_progress)", main)

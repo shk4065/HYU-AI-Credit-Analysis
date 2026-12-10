@@ -151,6 +151,11 @@ st.markdown(
             font-size: 1rem !important;
         }
     }
+    /* An opaque sticky surface prevents scrolled content from showing through. */
+    [data-testid="stMain"] { --workflow-bg: #ffffff; --workflow-fg: #20252d; }
+    @media (prefers-color-scheme: dark) {
+        [data-testid="stMain"] { --workflow-bg: #20242b; --workflow-fg: #f1f3f5; }
+    }
     /* Sticky the Streamlit element wrapper, not its short HTML child.
        Keep it within the main scroll region and below the native toolbar. */
     [data-testid="stMain"] [data-testid="stElementContainer"]:has(.workflow-progress) {
@@ -158,10 +163,19 @@ st.markdown(
         top: 3.5rem;
         z-index: 30;
         align-self: stretch;
-        background: var(--background-color, #ffffff);
+        background: var(--workflow-bg, #ffffff) !important;
+        isolation: isolate;
         scroll-margin-top: 4rem;
+        box-shadow: 0 3px 9px rgba(0,0,0,.12);
+    }
+    [data-testid="stMain"] [data-testid="stElementContainer"]:has(.workflow-progress) [data-testid="stMarkdownContainer"] {
+        background: var(--workflow-bg, #ffffff) !important;
+        opacity: 1 !important;
     }
     .workflow-detail {
+        background: var(--workflow-bg, #ffffff) !important;
+        color: var(--workflow-fg, #20252d);
+        padding: .3rem .2rem;
         display: flex; flex-wrap: wrap; align-items: baseline;
         gap: .2rem .6rem; margin-top: .4rem; line-height: 1.35;
         font-size: .86rem;
@@ -172,8 +186,9 @@ st.markdown(
         padding: 0.68rem 0.78rem;
         border: 1px solid rgba(125, 132, 145, 0.23);
         border-radius: 14px;
-        background: rgba(125, 132, 145, 0.05);
-        margin-bottom: 0.45rem;
+        background: var(--workflow-bg, #ffffff) !important;
+        color: var(--workflow-fg, #20252d);
+        margin-bottom: 0;
     }
     .workflow-progress-top {
         display: flex;

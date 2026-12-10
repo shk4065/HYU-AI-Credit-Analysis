@@ -60,6 +60,28 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn("st.table(rows)", body)
         self.assertNotIn("render_financial_entry(", body)
 
+    def test_compact_dart_has_one_user_action_and_matching_year(self):
+        tree = ast.parse(SOURCE)
+        matching = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_matching_filings")
+        import re
+        env = {"re": re}
+        exec(compile(ast.Module(body=[matching], type_ignores=[]), "<matching>", "exec"), env)
+        reports = [
+            {"corp_code": "12345678", "year": 2025, "rcept_no": "20260323001029", "rcept_dt": "20260323"},
+            {"corp_code": "12345678", "year": 2025, "rcept_no": "20260318000657", "rcept_dt": "20260318"},
+            {"corp_code": "12345678", "year": 2024, "rcept_no": "20250323001029", "rcept_dt": "20250323"},
+            {"corp_code": "87654321", "year": 2025, "rcept_no": "20260423001029", "rcept_dt": "20260423"},
+        ]
+        self.assertEqual([r["rcept_no"] for r in env["_matching_filings"](reports, "12345678", 2025)],
+                         ["20260323001029", "20260318000657"])
+        compact = SOURCE.split("def render_compact_dart_source(", 1)[1]
+        self.assertEqual(compact.count("st.button("), 1)
+        self.assertLess(compact.index('st.button("AI 기업분석 실행"'), compact.index("filings = _annual_index(key, code)"))
+        self.assertIn("download_business_source(key, code, picked, expected_year=expected_year)", compact)
+        self.assertIn("needs_analysis and run_requested and can_run_c and api_key_configured", ANALYSIS)
+        self.assertIn('getattr(dart_disclosure_ui, "render_compact_dart_source", None)', ANALYSIS)
+        self.assertNotIn("기업분석 시작 전 위에서", ANALYSIS)
+
     def test_ai_request_is_user_triggered_and_review_reuse_is_safe(self):
         self.assertIn('needs_analysis = not company_result or force_analysis or not cached_result_current', ANALYSIS)
         self.assertIn('if needs_analysis and st.button(', ANALYSIS)
