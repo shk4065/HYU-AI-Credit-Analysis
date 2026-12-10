@@ -74,6 +74,25 @@ class DartFinancialImportTests(unittest.TestCase):
             self.assertEqual(opening.call_args.kwargs["context"].maximum_version,
                              __import__("ssl").TLSVersion.TLSv1_2)
 
+    def test_relay_first_preserves_official_json_and_avoids_direct_timeout(self):
+        from analysis_modules.dart_api import _get
+        with patch("analysis_modules.dart_relay_transport.fetch_official_dart_via_supabase",
+                   return_value=b'{"status":"000","corp_code":"00126380"}') as relay:
+            with patch("analysis_modules.dart_api.urllib.request.urlopen") as direct:
+                result = _get("company.json", "0" * 40, corp_code="00126380")
+                self.assertIn(b'"status":"000"', result)
+                relay.assert_called_once()
+                direct.assert_not_called()
+
+    def test_relay_error_falls_back_to_existing_direct_dart(self):
+        from analysis_modules.dart_api import _get
+        with patch("analysis_modules.dart_relay_transport.fetch_official_dart_via_supabase",
+                   return_value=None):
+            with patch("analysis_modules.dart_api.urllib.request.urlopen") as direct:
+                direct.return_value.__enter__.return_value.read.return_value = b'{"status":"000"}'
+                self.assertEqual(_get("company.json", "0"*40, corp_code="00126380"),
+                                 b'{"status":"000"}')
+
     def test_company_overview_http_timeout_is_bounded(self):
         import urllib.error
         from analysis_modules.dart_api import _get

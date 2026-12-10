@@ -1,0 +1,30 @@
+name: DART relay transport smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/dart-relay-smoke.yml
+      - analysis_modules/dart_relay_transport.py
+      - analysis_modules/dart_api.py
+  workflow_dispatch:
+
+jobs:
+  probe-supabase-relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm restricted relay reaches DART with dummy invalid key
+        shell: bash
+        run: |
+          status=$(curl -sS --max-time 24 -o response.json -w "%{http_code}" \
+            -X POST "https://rdaswhxewkvadsvuwjdt.supabase.co/functions/v1/dart-api-relay" \
+            -H "Content-Type: application/json" \
+            -H "x-dart-key: 0000000000000000000000000000000000000000" \
+            --data '{"endpoint":"company.json","params":{"corp_code":"00126380"}}')
+          echo "Relay HTTP status: $status"
+          python - <<'PY'
+          import json
+          x=json.load(open("response.json",encoding="utf-8"))
+          print("Official DART status:",x.get("status"))
+          assert x.get("status")=="010", "Relay did not reach official DART API"
+          PY

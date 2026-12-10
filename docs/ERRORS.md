@@ -465,3 +465,15 @@ A 수정: analysis_modules/bok_industry_benchmark.py가 다수 통계표의 응�
 ## 2026-12-10 — 기업개황 DART 연결 시간 초과 발생 시 재무분석 직접입력 경로 명확화
 
 사용자 모바일 캡처에서 DART 기반 기업 검색을 통과했으나 '① 재무분석'의 기업개황 공식 확인이 실패하고 재시도도 시간 초과됨. 전체 회사 목록 내장화와 별개로 `company.json`·재무 API는 실시간 통신을 필요로 하므로 검색 성공을 재무 데이터 자동 확보로 오인하면 안 됨. 기존 `dart_entry_ui.py`의 미검증 법인 분기에서 공식 조회 재시도만 표시하고 반환하므로, 사용자가 아래 재무 금액 수기입력 기능이 가능한지 혼동함. 이에 기업개황 연결 실패 시 공식 미확인 상태를 유지하고 '재무비율 계산 및 금액 확인' 직접 입력이 가능함을 명시, PDF 업로드 없이 전기·당기 재무 금액 계산 안내를 추가. `financial_entry_ui.py`에서도 미확인 DART 세션의 재무 입력 안내를 구체화하고 기존 회계연도·연결/별도 기준 검증 경고를 유지. API 실패를 공식 검증으로 우회하지 않고 추정 금액을 채우지 않음. 기업자료 DB·Supabase·공식 검증 상태 불변. 신규 `tests/test_dart_manual_finance_fallback.py` 회귀검사로 구문과 분기 보호 확인. 실제 DART 공식 재무 자동 조회는 배포 서버 외부 연결 상태의 추가 진단이 필요함.
+
+---
+
+## 2026-12-10 — 긴급 DART API 중계 우회 연결 도입
+
+시연 중 기업개황·재무조회 시간 초과가 지속돼 배포 서버와 별개 네트워크를 검증함. Supabase 서울 프로젝트 PostgreSQL에서 pg_net으로 공식 `company.json`에 직접 요청을 보내 HTTP 200 및 Open DART 공식 JSON 상태 `010`(검사용 잘못된 인증키)을 수신. 즉 **Supabase PostgreSQL→DART 공식 서버 경로의 실제 HTTPS 통신 가능** 확인. 기존 Supabase Edge Deno fetch는 TLS HandshakeFailure로 직접 DART 연결이 되지 않으므로 PostgreSQL의 pg_net을 사용함.
+
+안전상 기존 기업분석 테이블/RLS/인증키 저장은 변경하지 않고 pg_net 확장, 공식 DART API 3종(company.json, empSttus.json, fnlttSinglAcntAll.json)만 허용하는 보안 제한 SQL RPC 2개를 추가함. RPC 권한은 service_role에만 부여. Supabase Edge Function `dart-api-relay`가 별도 서버측 권한으로 요청 ID를 받아 응답을 중계하며, 키/재무자료를 공개 로그에 기록하지 않음. Streamlit `analysis_modules/dart_api.py`에서 공식 기업개황·직원현황·재무제표 조회 시 새 중계 경로를 우선 시도하고, 중계 장애 시 기존 직접 공식 DART 조회 경로로 복귀. HTTP JSON은 기존 상태코드/기업명·원본금액 검증을 그대로 거치며 API 키는 서버 환경 Secrets에서만 사용.
+
+보안 보완: SQL 함수는 고정된 공식 DART 도메인·3개 엔드포인트·숫자 기업코드 및 회계연도/재무제표 기준만 받음. 동적으로 지정된 외부 URL을 받아들이지 않음. 중계 응답은 성공 DART 상태 000일 때만 30분 메모리 캐시. 오류 응답을 성공으로 오인하지 않음. 외부 GitHub Actions 테스트는 **무효한 검사용 키**로 연결만 확인하고 실제 사용자 API 키를 노출하지 않음.
+
+범위/한계: Open DART의 회사개황·재무 금액 API를 위한 중계이며 원문 사업보고서 ZIP(document.xml) 및 API 공시목록(list.json)은 아직 직접 경로임. CI 연결시험과 실제 Streamlit 실사용 성공은 별도로 검증해야 함. 공개 DART 데이터 외 사용자 DB 기록은 없음.

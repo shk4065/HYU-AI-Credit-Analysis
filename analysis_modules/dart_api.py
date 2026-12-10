@@ -54,6 +54,14 @@ def _get(endpoint, key, **params):
     """Fetch one DART resource and explain safe, actionable network failures."""
     if not key:
         raise DartError("DART 인증키가 설정되지 않았습니다.")
+    # Supabase PostgreSQL's outbound TLS route is independently confirmed
+    # to reach the official Open DART API while the Streamlit route times out.
+    # Keep the original direct DART path as a fallback if the relay is down.
+    if endpoint in ("company.json", "empSttus.json", "fnlttSinglAcntAll.json"):
+        from analysis_modules.dart_relay_transport import fetch_official_dart_via_supabase
+        relayed = fetch_official_dart_via_supabase(endpoint, key, params)
+        if relayed is not None:
+            return relayed
     query = urllib.parse.urlencode({"crtfc_key": key, **params})
     request = urllib.request.Request(
         BASE + endpoint + "?" + query,
