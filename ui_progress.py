@@ -4,6 +4,8 @@ The chip status is an orientation hint, not proof of external verification.
 It never loads private data, modifies an analysis, or persists to Supabase.
 """
 from html import escape
+import hashlib
+import json
 
 import streamlit as st
 
@@ -72,7 +74,49 @@ def workflow_state(state):
     }
 
 
-def render_workflow_progress(state, page_title):
+def analysis_substep(state, result):
+    """Read current, company-scoped UI milestones; no external calls or writes."""
+    if not result["ready"]:
+        return 1, "기업 선택", "기업자료를 준비해 주세요."
+    scope = str(state.get("company_id") or (state.get("company_data") or {}).get("company_id") or "")
+    fin = _for_company(state, "financial_analysis_result", scope)
+    c_result = _for_company(state, "company_analysis_result", scope)
+    verified = state.get(f"dart_verified_corp_{scope}") or {}
+    draft = state.get(f"dart_draft_{scope}") or {}
+    applied = state.get(f"dart_applied_{scope}") or {}
+    benchmark = state.get(f"bok_auto_sector_{scope}") or {}
+    stage = state.get(f"analysis_stage_sequential_{scope}", "finance")
+    indicators = fin.get("indicators")
+    fin_ready = bool(fin.get("status") == "success" and isinstance(indicators, dict)
+                     and any(value is not None for value in indicators.values()))
+    if not fin_ready:
+        if verified.get("corp_code") and not applied.get("draft_fingerprint"):
+            if draft.get("corp_code") == verified.get("corp_code") and draft.get("draft"):
+                return 2, "재무정보 확인·반영", "다음: 재무비율 계산"
+            return 2, "DART 재무정보 조회", "다음: 조회 금액 확인·반영"
+        return 3 if applied.get("draft_fingerprint") else 2, "재무비율 계산" if applied.get("draft_fingerprint") else "재무정보 입력·확인", "다음: " + ("업종 평균 비교" if applied.get("draft_fingerprint") else "재무비율 계산")
+    note = "업종 평균 비교: 확인 완료" if benchmark.get("status") == "success" else "업종 평균: 별도 확인 가능"
+    if stage != "company":
+        return 4, "재무비율·업종 평균 확인", "다음: 기업분석"
+    # The analysis page records the actual source validation and cache match.
+    # Fingerprint prevents a new financial result from reusing an old milestone.
+    context = state.get(f"workflow_c_progress_{scope}") or {}
+    fin_hash = hashlib.sha256(json.dumps(fin, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    if context.get("financial_hash") == fin_hash:
+        if context.get("complete") and c_result.get("status") == "success" and c_result.get("analysis_mode") == "gemini" and not state.get(f"c_force_analysis_{scope}"):
+            return 7, "AI 기업분석 완료", "다음: 현장실사"
+        if context.get("source_ready"):
+            return 7, "AI 기업분석 실행", "다음: 현장실사"
+    choice = state.get(f"c_dart_source_choice_v2_{scope}", "")
+    if choice in ("업로드 PDF", "재무정보만") or not verified.get("corp_code"):
+        return 5, "기업분석 자료 선택·확인", "다음: AI 기업분석 실행"
+    filings = state.get(f"c_dart_filings_{scope}") or {}
+    if filings.get("corp_code") == verified.get("corp_code") and filings.get("filings"):
+        return 6, "사업내용 가져오기", "다음: AI 기업분석 실행"
+    return 5, "사업보고서 목록 조회", "다음: 사업내용 가져오기 · " + note
+
+
+def render_workflow_progress(state, page_title, target=None):
     """Render one row (two rows on narrow phones), avoiding long status panels."""
     current = {
         "기업자료 업로드": 0, "저장된 기업 조회": 0, "분석 결과": 1,
@@ -85,7 +129,15 @@ def render_workflow_progress(state, page_title):
         statuses[1] == "완료",
         statuses[2] == "기록 있음",
     ))
-    st.markdown(
+    detail = ""
+    if current == 1:
+        index, label, next_label = analysis_substep(state, result)
+        detail = ('<div class="workflow-detail" role="status"><strong>세부 ' + str(index)
+                  + '/7 · ' + escape(label) + '</strong><span>' + escape(next_label) + '</span></div>')
+    elif not result["ready"]:
+        detail = '<div class="workflow-detail">현재: 기업자료 준비</div>'
+    render = st if target is None else target
+    render.markdown(
         '<section class="workflow-progress" aria-label="기업진단 진행 현황">'
         '<div class="workflow-progress-top"><strong>진행 현황</strong>'
         f'<span>진행 기록 {completed}/3 · 보고서 완료는 다운로드 후 확인</span></div>'
@@ -98,12 +150,8 @@ def render_workflow_progress(state, page_title):
              or (idx == 2 and statuses[idx] == "기록 있음") else "") +
             '"><span class="workflow-progress-name">' +
             escape(label) + '</span><span class="workflow-progress-state">' +
-            escape(statuses[idx]) + '</span></div>'
+            escape(('진행 중' if statuses[idx] == '대기' and idx == current else statuses[idx])) + '</span></div>'
             for idx, (_, label, _) in enumerate(STEPS)
-        ) + '</div></section>',
+        ) + '</div>' + detail + '</section>',
         unsafe_allow_html=True,
     )
-    if not result["ready"]:
-        st.caption("먼저 기업자료를 준비하면 단계별 진행 상태가 표시됩니다.")
-    elif statuses[1] == "일부 완료":
-        st.caption("분석 일부 완료 · 재무분석과 Gemini 기업분석을 모두 확인해 주세요.")

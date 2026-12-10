@@ -151,6 +151,22 @@ st.markdown(
             font-size: 1rem !important;
         }
     }
+    /* Sticky the Streamlit element wrapper, not its short HTML child.
+       Keep it within the main scroll region and below the native toolbar. */
+    [data-testid="stMain"] [data-testid="stElementContainer"]:has(.workflow-progress) {
+        position: sticky !important;
+        top: 3.5rem;
+        z-index: 30;
+        align-self: stretch;
+        background: var(--background-color, #ffffff);
+        scroll-margin-top: 4rem;
+    }
+    .workflow-detail {
+        display: flex; flex-wrap: wrap; align-items: baseline;
+        gap: .2rem .6rem; margin-top: .4rem; line-height: 1.35;
+        font-size: .86rem;
+    }
+    .workflow-detail span { font-size: .78rem; opacity: .78; }
     /* One-glance progress navigator: compact on desktop and on phones. */
     .workflow-progress {
         padding: 0.68rem 0.78rem;
@@ -195,10 +211,13 @@ st.markdown(
     @media screen and (max-width: 760px) {
         .workflow-progress { padding: 0.55rem; margin-bottom: 0.3rem; }
         .workflow-progress-top { margin-bottom: 0.4rem; }
-        .workflow-progress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .workflow-progress-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         .workflow-progress-item { padding: 0.36rem 0.42rem; }
-        .workflow-progress-name { font-size: 0.83rem; }
-        .workflow-progress-state { font-size: 0.79rem; }
+        .workflow-progress-name { font-size: 0.73rem; overflow-wrap: anywhere; }
+        .workflow-progress-state { font-size: 0.72rem; }
+        .workflow-progress-item { padding: .25rem .22rem; text-align: center; }
+        .workflow-progress-top span { font-size: .70rem; }
+        .workflow-detail { font-size: .82rem; }
     }
     /* Next-stage actions are obvious buttons instead of sidebar links. */
     [class*="st-key-next_step_"] [data-testid="stButton"] button {
@@ -330,5 +349,10 @@ with st.sidebar:
 
 page = st.navigation(pages)
 from ui_progress import render_workflow_progress
-render_workflow_progress(st.session_state, getattr(page, "title", ""))
+progress_slot = st.empty()
+page_title = getattr(page, "title", "")
+render_workflow_progress(st.session_state, page_title, target=progress_slot)
 page.run()
+# Update the same sticky slot after in-page actions (DART list/document,
+# AI result, inspection save) that do not explicitly rerun Streamlit.
+render_workflow_progress(st.session_state, page_title, target=progress_slot)

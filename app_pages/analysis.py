@@ -524,6 +524,13 @@ if financial_complete and analysis_stage == "company":
         st.warning("현재 표시된 결과는 이전 자료의 분석입니다. 새 자료로 분석하려면 아래 실행 버튼을 눌러 주세요.")
 
     can_run_c = bool(source_text.strip()) and source_matches_b
+    progress_key = f"workflow_c_progress_{company_id}"
+    st.session_state[progress_key] = {
+        "financial_hash": financial_hash,
+        "source_ready": can_run_c,
+        "complete": bool(cached_result_current and not force_analysis
+                         and company_result and company_result.get("analysis_mode") == "gemini"),
+    }
     if company_result and cached_result_current and not force_analysis:
         st.caption("② 기업분석 완료 · 아래 결과를 확인하세요")
     if not source_text.strip() and source_mode == "limited":
@@ -572,6 +579,7 @@ if financial_complete and analysis_stage == "company":
                     # The checkbox is rendered later in this rerun, so clearing
                     # it here does not mutate an already-instantiated widget.
                     st.session_state[f"c_force_analysis_{company_id}"] = False
+                    st.session_state[progress_key]["complete"] = True
                     st.success("기업분석이 완료되었습니다.")
                 else:
                     st.warning("Gemini 분석이 실행되지 않았습니다. 아래 오류를 확인해 주세요.")

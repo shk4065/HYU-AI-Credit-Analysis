@@ -84,6 +84,41 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("보고서 완료는 다운로드 후 확인", html)
         self.assertNotIn("<script>", html)
 
+    def test_analysis_milestones_follow_actual_scoped_data(self):
+        state = self.base_state()
+        scope = "company-1"
+        def current():
+            return self.module.analysis_substep(state, self.module.workflow_state(state))
+        state[f"dart_verified_corp_{scope}"] = {"corp_code": "12345678"}
+        self.assertEqual(current()[:2], (2, "DART 재무정보 조회"))
+        state[f"dart_draft_{scope}"] = {"corp_code": "12345678", "draft": {"values": {}}}
+        self.assertEqual(current()[:2], (2, "재무정보 확인·반영"))
+        state[f"dart_applied_{scope}"] = {"draft_fingerprint": "test"}
+        self.assertEqual(current()[0], 3)
+        fin = {"status": "success", "company_scope": scope, "indicators": {"a": 1}}
+        state["financial_analysis_result"] = fin
+        self.assertEqual(current()[0], 4)
+        state[f"analysis_stage_sequential_{scope}"] = "company"
+        self.assertEqual(current()[0], 5)
+        state[f"c_dart_filings_{scope}"] = {"corp_code": "12345678", "filings": [{"rcept_no": "20260323001029"}]}
+        self.assertEqual(current()[0], 6)
+        import hashlib, json
+        digest = hashlib.sha256(json.dumps(fin, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+        state[f"workflow_c_progress_{scope}"] = {"financial_hash": digest, "source_ready": True}
+        self.assertEqual(current()[:2], (7, "AI 기업분석 실행"))
+        state[f"workflow_c_progress_{scope}"]["complete"] = True
+        state["company_analysis_result"] = {"status": "success", "analysis_mode": "gemini", "company_scope": scope}
+        self.assertEqual(current()[:2], (7, "AI 기업분석 완료"))
+        fin["indicators"]["a"] = 2
+        self.assertEqual(current()[0], 6)
+
+    def test_sticky_progress_slot_refreshes_after_page_actions(self):
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn("position: sticky !important", main)
+        self.assertIn(':has(.workflow-progress)', main)
+        self.assertEqual(main.count("target=progress_slot"), 2)
+        self.assertLess(main.index("page.run()"), main.rindex("target=progress_slot"))
+
     def test_inspection_save_failure_keeps_report_path_and_answers(self):
         source = (ROOT / "app_pages" / "inspection.py").read_text(encoding="utf-8")
         self.assertIn('st.session_state["inspection_results"] = record', source)
