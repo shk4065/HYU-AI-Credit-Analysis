@@ -30,7 +30,7 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn('st.success("① 사업내용 준비 완료")', SOURCE)
         self.assertIn('st.link_button("DART 공시 원문 열기"', SOURCE)
         self.assertIn("existing.get(\"rcept_no\") == picked[\"rcept_no\"]", SOURCE)
-        self.assertIn('download_business_source(', SOURCE)
+        self.assertIn('download_selected_business_source(', SOURCE)
         self.assertIn("expected_year=expected_year", SOURCE)
         self.assertIn('if not source:', SOURCE)
         self.assertIn('return {"mode": "dart", "document": source}', SOURCE)
@@ -77,7 +77,7 @@ class SimpleCFlowTests(unittest.TestCase):
         compact = SOURCE.split("def render_compact_dart_source(", 1)[1]
         self.assertEqual(compact.count("st.button("), 1)
         self.assertLess(compact.index('st.button("AI 기업분석 실행"'), compact.index("filings = _annual_index(key, code)"))
-        self.assertIn("download_business_source(key, code, picked, expected_year=expected_year)", compact)
+        self.assertIn("download_selected_business_source(key, code, picked, candidates, expected_year=expected_year)", compact)
         self.assertIn("needs_analysis and run_requested and can_run_c and api_key_configured", ANALYSIS)
         self.assertIn('getattr(dart_disclosure_ui, "render_compact_dart_source", None)', ANALYSIS)
         self.assertNotIn("기업분석 시작 전 위에서", ANALYSIS)

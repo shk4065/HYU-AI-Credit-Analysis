@@ -8,6 +8,7 @@ from unittest.mock import patch
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import (
     annual_filings, download_business_source, extract_business_section,
+    business_body_filing, download_selected_business_source,
 )
 
 
@@ -117,6 +118,34 @@ class DisclosureTests(unittest.TestCase):
             extract_business_section(b"<result><status>014</status></result>")
         with self.assertRaisesRegex(DartError, "ZIP 파일"):
             extract_business_section(b"not a ZIP")
+
+    def test_attachment_correction_selects_same_period_body(self):
+        original = {"corp_code":"00962223", "year":2025, "report_nm":"사업보고서 (2025.12)",
+                    "rcept_dt":"20260316","rcept_no":"20260316000916"}
+        attachment = dict(original, report_nm="[첨부정정]사업보고서 (2025.12)",rcept_no="20260316001331")
+        other_corp = dict(original,corp_code="99999999",rcept_no="20260316001200")
+        other_period = dict(original,report_nm="사업보고서 (2025.06)",rcept_no="20260316001201")
+        with patch("analysis_modules.dart_disclosure.fetch_disclosure", return_value=zip_content(self.report)) as relay:
+            source = download_selected_business_source("dummy","00962223",attachment,
+                [attachment,other_corp,other_period,original],expected_year=2025)
+        relay.assert_called_once_with("document","dummy",receipt=original["rcept_no"])
+        self.assertEqual(source["rcept_no"],original["rcept_no"])
+        self.assertEqual(source["selected_rcept_no"],attachment["rcept_no"])
+        self.assertIn("첨부정정 별도 확인",source["source_name"])
+        self.assertIn("첨부정정 문서는 분석에 포함하지 않았습니다",source["source_text"])
+
+    def test_never_skip_content_correction_or_cross_period(self):
+        original={"corp_code":CORP,"year":2025,"report_nm":"사업보고서(2025.12)","rcept_dt":"20260301","rcept_no":"20260301000001"}
+        body=dict(original,report_nm="[기재정정]사업보고서(2025.12)",rcept_dt="20260302",rcept_no="20260302000001")
+        attachment=dict(original,report_nm="[첨부정정]사업보고서(2025.12)",rcept_dt="20260303",rcept_no="20260303000001")
+        later=dict(original,rcept_dt="20260304",rcept_no="20260304000001")
+        self.assertEqual(business_body_filing(attachment,[later,attachment,body,original],CORP,2025),body)
+        self.assertEqual(business_body_filing(body,[original,body],CORP,2025),body)
+        self.assertEqual(business_body_filing(attachment,[attachment,dict(original,year=2024)],CORP,2025),attachment)
+        with patch("analysis_modules.dart_disclosure.fetch_disclosure",return_value=b"<result><status>014</status></result>") as relay:
+            with self.assertRaisesRegex(DartError,"파일이 존재하지"):
+                download_selected_business_source("dummy",CORP,attachment,[attachment,body,original],2025)
+        relay.assert_called_once_with("document","dummy",receipt=body["rcept_no"])
 
     def test_archive_size_limit(self):
         with patch("analysis_modules.dart_disclosure.MAX_ARCHIVE_BYTES", 40):

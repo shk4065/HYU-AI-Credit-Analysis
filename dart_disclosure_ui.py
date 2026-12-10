@@ -10,9 +10,16 @@ import json
 import streamlit as st
 
 from analysis_modules.dart_api import DartError
-from analysis_modules.dart_disclosure import annual_filings, download_business_source
+import importlib
+import analysis_modules.dart_disclosure as dart_disclosure
+if getattr(dart_disclosure, "DISCLOSURE_SOURCE_VERSION", None) != "2026-12-10-body-receipt-v1":
+    dart_disclosure = importlib.reload(dart_disclosure)
+annual_filings = dart_disclosure.annual_filings
+download_business_source = dart_disclosure.download_business_source
+business_body_filing = dart_disclosure.business_body_filing
+download_selected_business_source = dart_disclosure.download_selected_business_source
 
-DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v7"
+DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v8"
 
 
 def _normalized(name):
@@ -157,8 +164,8 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     def _load_selected_report():
         try:
             with st.spinner("사업보고서 원문을 불러오는 중..."):
-                fetched = download_business_source(
-                    key, code, picked, expected_year=expected_year,
+                fetched = download_selected_business_source(
+                    key, code, picked, filings, expected_year=expected_year,
                 )
             st.session_state[source_key] = fetched
         except DartError as error:
@@ -168,8 +175,10 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
 
     def _selected_document():
         existing = st.session_state.get(source_key) or {}
+        body = business_body_filing(picked, filings, code, expected_year if not mismatched_year else None)
         if (existing.get("corp_code") == code
-                and existing.get("rcept_no") == picked["rcept_no"]
+                and (existing.get("selected_rcept_no") or existing.get("rcept_no")) == picked["rcept_no"]
+                and existing.get("rcept_no") == body["rcept_no"]
                 and existing.get("year") == picked["year"]
                 and existing.get("source_text")):
             return existing
@@ -196,6 +205,9 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
 
     if not source:
         return {"mode": "dart"}
+    if source.get("attachment_correction_receipt"):
+        st.caption("첨부정정 공시의 사업보고서 본문을 사용했습니다. 정정 첨부는 별도 확인이 필요합니다.")
+        st.link_button("분석에 사용한 본문 열기", source["url"])
 
     return {"mode": "dart", "document": source}
 
@@ -263,8 +275,10 @@ def render_compact_dart_source(scope, company_name, financial_result, has_pdf,
     picked = pick(candidates)
     def current_document(report):
         existing = st.session_state.get(source_key) or {}
-        if (report and existing.get("corp_code") == code
-                and existing.get("rcept_no") == report["rcept_no"]
+        body = business_body_filing(report, candidates, code, expected_year) if report else None
+        if (report and body and existing.get("corp_code") == code
+                and (existing.get("selected_rcept_no") or existing.get("rcept_no")) == report["rcept_no"]
+                and existing.get("rcept_no") == body["rcept_no"]
                 and existing.get("year") == report["year"]
                 and str(existing.get("source_text") or "").strip()):
             return existing
@@ -298,9 +312,11 @@ def render_compact_dart_source(scope, company_name, financial_result, has_pdf,
             source = current_document(picked)
             if not source:
                 with st.spinner("2/3 · 사업보고서 원문 가져오는 중"):
-                    source = download_business_source(key, code, picked, expected_year=expected_year)
+                    source = download_selected_business_source(key, code, picked, candidates, expected_year=expected_year)
+                body = business_body_filing(picked, candidates, code, expected_year)
                 if not (isinstance(source, dict) and source.get("corp_code") == code
-                        and source.get("rcept_no") == picked["rcept_no"]
+                        and (source.get("selected_rcept_no") or source.get("rcept_no")) == picked["rcept_no"]
+                        and source.get("rcept_no") == body["rcept_no"]
                         and source.get("year") == picked["year"]
                         and str(source.get("source_text") or "").strip()):
                     raise DartError("현재 기업·회계연도에 맞는 원문을 확인하지 못했습니다.")
@@ -314,9 +330,13 @@ def render_compact_dart_source(scope, company_name, financial_result, has_pdf,
             st.error("기업분석 자료 준비 중 오류가 발생했습니다. 다시 시도해 주세요.")
             source = None
     if source and picked:
-        st.caption(f"분석 근거: {picked['year']}년 사업보고서 · 접수번호 {picked['rcept_no']}")
+        st.caption(f"분석 근거: {source['year']}년 사업보고서 · 접수번호 {source['rcept_no']}")
+        if source.get("attachment_correction_receipt"):
+            st.caption("첨부정정과 같은 회계기간의 사업보고서 본문을 사용했습니다. 정정 첨부는 분석 대상이 아닙니다.")
         with st.expander("공시 원문·상세정보", expanded=False):
-            st.link_button("DART 공시 원문 열기", picked["url"])
+            st.link_button("DART 공시 원문 열기", source["url"])
+            if source.get("attachment_correction_url"):
+                st.link_button("최신 첨부정정 확인", source["attachment_correction_url"])
     elif picked:
         with st.expander("공시 원문·상세정보", expanded=False):
             st.link_button("DART 공시 원문 열기", picked["url"])

@@ -69,6 +69,67 @@ def annual_filings(key, corp_code, today=None):
     return filings[:30]
 
 
+DISCLOSURE_SOURCE_VERSION = "2026-12-10-body-receipt-v1"
+
+
+def _annual_period(filing):
+    # Never infer that two reports in the same year have the same fiscal end.
+    match = re.search(r"사업보고서\s*[\(（]\s*(20\d{2})[.년/]\s*(0?[1-9]|1[0-2])(?=[.월\s)）]|$)",
+                      str(filing.get("report_nm") or ""))
+    if match and int(match.group(1)) == filing.get("year"):
+        return int(match.group(1)), int(match.group(2))
+    return None
+
+
+def _attachment_only(filing):
+    name = str(filing.get("report_nm") or "").strip()
+    # Only explicitly attachment-only amendments. Never skip a content
+    # correction, a combined correction, or an unknown correction label.
+    return bool(re.fullmatch(r"\[첨부정정\]\s*사업보고서\s*[（(][^()（）]+[)）]\s*", name))
+
+
+def business_body_filing(selected, filings, corp_code, expected_year=None):
+    """Resolve attachment-only correction to newest same-period body filing."""
+    if not isinstance(selected, dict) or selected.get("corp_code") != str(corp_code):
+        raise DartError("선택한 공시의 기업번호가 일치하지 않습니다.")
+    if expected_year is not None and selected.get("year") != expected_year:
+        raise DartError("선택한 공시의 회계연도가 일치하지 않습니다.")
+    if not RECEIPT.fullmatch(str(selected.get("rcept_no") or "")):
+        raise DartError("공시 접수번호가 올바르지 않습니다.")
+    if not _attachment_only(selected):
+        return selected
+    period = _annual_period(selected)
+    if period is None:
+        return selected
+    def order(row):
+        return str(row.get("rcept_dt") or ""), str(row.get("rcept_no") or "")
+    earlier = sorted((row for row in filings if isinstance(row, dict)
+                      and row.get("corp_code") == str(corp_code)
+                      and RECEIPT.fullmatch(str(row.get("rcept_no") or ""))
+                      and row.get("year") == selected.get("year")
+                      and _annual_period(row) == period
+                      and order(row) < order(selected)), key=order, reverse=True)
+    # Consecutive attachment corrections can be skipped, but the first
+    # non-attachment filing is authoritative, including content corrections.
+    return next((row for row in earlier if not _attachment_only(row)), selected)
+
+
+def download_selected_business_source(key, corp_code, selected, filings, expected_year=None):
+    body = business_body_filing(selected, filings, corp_code, expected_year)
+    source = download_business_source(key, corp_code, body, expected_year=expected_year)
+    if body["rcept_no"] != selected["rcept_no"]:
+        source["selected_rcept_no"] = selected["rcept_no"]
+        source["attachment_correction_receipt"] = selected["rcept_no"]
+        source["attachment_correction_url"] = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + selected["rcept_no"]
+        source["source_name"] += " (첨부정정 별도 확인)"
+        source["source_text"] = (
+            "자료 범위: 첨부정정 공시와 같은 회계기간의 사업보고서 본문입니다. "
+            "첨부정정 문서는 분석에 포함하지 않았습니다. 최신 첨부는 별도로 확인해야 합니다.\n"
+            + source["source_text"]
+        )
+    return source
+
+
 class _DisclosureText(HTMLParser):
     """Streaming-ish plain-text extraction from Korean DART SGML/HTML."""
     BREAKS = frozenset((
