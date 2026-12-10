@@ -39,6 +39,29 @@ async function queuedList(payload: Record<string, unknown>) {
   return null;
 }
 
+// Keep binary ZIP bytes on the binary-safe database route. The English Open
+// DART host also provides the official document API for the same receipt.
+async function originalDocument(key: string, receipt: unknown) {
+  for (const english of [false, true]) {
+    try {
+      const data = await rpc("dart_disclosure_document_v2", {
+        p_dart_key: key, p_receipt: receipt, p_english: english,
+      }, 21000);
+      if (typeof data?.document_b64 === "string" && data.document_b64.length > 0
+          && data.document_b64.length <= 33333336) {
+        return Response.json({ document_b64: data.document_b64 }, { headers: noStore });
+      }
+      console.warn("DART document relay:", english ? "alternate" : "primary",
+        ["invalid_request","upstream_http","upstream_size","upstream_unavailable"].includes(data?.error)
+          ? data.error : "unexpected_response",
+        /^[0-9A-Z]{5}$/.test(String(data?.sqlstate || "")) ? data.sqlstate : "");
+    } catch {
+      console.warn("DART document relay:", english ? "alternate" : "primary", "rpc_failed");
+    }
+  }
+  return reject(502, "DART original document unavailable");
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return reject(405, "Unsupported method");
   const key = request.headers.get("x-dart-key");
@@ -62,6 +85,7 @@ Deno.serve(async (request: Request) => {
     return reject(400, "Unsupported DART request");
   }
   if (!db || !service) return reject(503, "Relay unavailable");
+  if (input.kind === "document") return originalDocument(key, input.receipt);
   if (input.kind === "list") {
     try {
       const data = await queuedList(payload);

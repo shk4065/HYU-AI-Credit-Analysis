@@ -32,8 +32,8 @@ def fetch_disclosure(kind, key, **params):
                      "apikey": str(cfg.get("publishable_key") or "")},
             method="POST",
         )
-        limit = 2_050_000 if kind == "list" else 16_050_000
-        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=24 if kind == "list" else 14) as response:
+        limit = 2_050_000 if kind == "list" else 33_400_000
+        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=24 if kind == "list" else 45) as response:
             body = response.read(limit + 1)
         if not (0 < len(body) <= limit):
             return None
