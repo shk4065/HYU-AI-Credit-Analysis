@@ -163,6 +163,14 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn('style="height:8px;"', main)
         self.assertIn("row-gap: 12px !important", main)
 
+    def test_analysis_detail_has_readable_text_and_reserved_height(self):
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn(".st-key-workflow_sticky_shell .workflow-nav-detail", main)
+        self.assertIn("min-height: 88px", main)
+        self.assertIn("font-size: 1.12rem !important", main)
+        self.assertIn("font-size: .98rem !important", main)
+        self.assertIn("margin-top: 6px", main)
+
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
         enabled = self.module.stage_link_enabled

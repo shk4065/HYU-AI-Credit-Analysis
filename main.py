@@ -283,17 +283,40 @@ st.markdown(
         background: rgba(132,41,47,.10);
         box-shadow: inset 0 0 0 1px #84292f;
     }
-    .workflow-detail {
-        padding: .35rem 0 0;
+    .st-key-workflow_sticky_shell .workflow-nav-detail {
+        display: block;
+        box-sizing: border-box;
+        height: auto !important;
+        min-height: 88px;
+        margin: 4px 0 0;
+        padding: 0;
+        background: var(--workflow-bg, #ffffff) !important;
+    }
+    .st-key-workflow_sticky_shell .workflow-detail {
+        display: block;
+        box-sizing: border-box;
+        min-height: 88px;
+        padding: 10px 8px 8px;
         border-top: 1px solid rgba(125,132,145,.23);
         background: var(--workflow-bg, #ffffff);
         color: var(--workflow-fg, #20252d);
-        font-size: .86rem;
-        line-height: 1.5;
+        font-size: 1rem;
+        line-height: 1.55;
         overflow-wrap: anywhere;
+        word-break: keep-all;
     }
-    .workflow-detail strong, .workflow-detail span { display: block; }
-    .workflow-detail span { font-size: .78rem; }
+    .st-key-workflow_sticky_shell .workflow-detail strong {
+        display: block;
+        font-size: 1.12rem !important;
+        line-height: 1.5 !important;
+        font-weight: 700;
+    }
+    .st-key-workflow_sticky_shell .workflow-detail span {
+        display: block;
+        margin-top: 6px;
+        font-size: .98rem !important;
+        line-height: 1.5 !important;
+    }
     @media (max-width:340px) {
         .st-key-workflow_stage_links { padding-left: 0 !important; padding-right: 0 !important; }
         .st-key-workflow_stage_links [data-testid="stPageLink"] p,
