@@ -501,3 +501,25 @@ A 수정: analysis_modules/bok_industry_benchmark.py가 다수 통계표의 응�
 **긴급 수정:** `analysis.py` 제목 바로 아래, Supabase 조회·재무분석·DART 호출보다 먼저 **'② 기업분석으로 바로 이동 →'** 기본 버튼 출력. 누르면 새 전용 UI 상태키(`analysis_priority_view_v2_{company_id}`)에 기업분석을 지정해 즉시 재실행. 기존 이전 라디오 상태를 폐기하되 사용자 재무 결과/기존 C 결과/DB는 유지. 재무 상세 끝에도 **'재무분석 완료 → ② 기업분석으로 진행'** 주요 버튼 추가. B가 완료된 경우 새 상태키의 기본값은 기업분석. 기업분석은 문서가 준비되지 않았어도 실행 버튼을 표시하고 비활성화 상태로 자료 준비 안내 유지. C 분석 자체는 기존 Gemini 호출·공시 근거 보호 기능을 그대로 유지함.
 
 **회귀검사:** 신규 상태키·상단 바로가기 순서·재무상세 끝 CTA 출력 검증 추가. 테스트 성공은 라이브 Streamlit 배포 시연 결과 보증이 아니므로 별도 모바일 실사용 확인 필요. 추가 문제 발생 시 최초 표시 버튼 확인과 DART 사업보고서 원문 가져오기 성공 여부를 분리 기록해야 함.
+
+---
+
+## 2026-12-10 — 오후 실사용 오류·재발 방지 추가 추적표
+
+| 오류/불편 | 확인된 원인 또는 가설 | 수정 및 재발 방지 | 검증/잔여 |
+|---|---|---|---|
+| DART 목록/ZIP 지연, C 버튼 미노출 | 재무 API 중계와 공시 목록·원문 경로 분리; 동기 조회로 버튼 렌더 차단 | 공시 목록 pg_net 중계, 명시적 한 번 클릭으로 원문→AI 연결, 캐시·기업/연도 검증 | 사용자 중계 정상 보고, 전체 기업 미검증 |
+| ZIP 중계 22021/NUL | 바이너리를 DB 문자열로 처리할 때 손상 위험 | 무료 Render 바이너리 안전 중계, 제한된 HTTPS·HMAC·크기·동시 호출 | 설정 후 사용자 정상 보고, 전 원문 미확인 |
+| 재무분석 후 다음 버튼/흐름 혼란 | 임시 바로가기/이전 세션 상태·동기 렌더 | B 성공 조건 후 C 이동, 재무 결과 유지, 단계별 상태키 | 코드·CI, 실사용 동선 추가 점검 |
+| 모바일 고정 진행표 겹침 반복 | Streamlit 실제 wrapper 음수 마진 등 | 여러 임시 스타일 시도 후 Chromium geometry 측정·범위 지정 보정, 가로 화살표 | 3종 viewport 검사 통과 |
+| 유동자산/유동부채 누락·후보 충돌 | 계정 이름/ID·분류 차이 | 정확 IFRS ID·동일 기준 산술 검증, 임의 0 금지 | 원본 대조 미완료 |
+| Gemini HTTP 503, 두 모델 및 native 실패 | 동일 공급자 의존, 실제 글로벌 장애 여부 불명 | 제한 재시도·원문 축소·독립 Groq 무료 예비 엔진, 모두 실패하면 명시 제한 분석 | Groq 최소 실제 호출 성공; 전체 분석 미확인 |
+| 복구용 발췌 공백 변경 | 발췌 문자열 처리 | 원문 공백 보존 회귀 수정 | [`1e34e9a3`](https://github.com/shk4065/HYU-AI-Credit-Analysis/commit/1e34e9a3) |
+| Groq 로그인 Something went wrong | 인증 과정 오류, 정확한 서버 원인 미확인 | 별도 로그인 경로 안내, 이후 키 발급·Secrets 등록 완료 | 사용자 확인 |
+| 별도 실서비스 QA landing TimeoutError | 테스트 환경에서 첫 화면 진입 불가 | 실제 앱 내 최소 호출 진단 사용, 비밀키 미공개 | [Actions 48522715231](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48522715231) 실패; 이후 사용자 성공 보고 |
+| HL만도 기업개황 회사명 불일치 | 상장 약칭 vs 정식 법인명 | 단일 예외 후 전체 공식 식별 공통 처리·종목코드 검색 | [Actions 48524656359](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48524656359) 135개 통과 |
+| 지니언스 원문 파일 없음(014) | 최신 첨부정정 접수번호 선택 가능성 | 동일 기업·동일 기간 최신 본문 선택, 기재정정 보존 | [Actions 48525817061](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48525817061) 145개; 실제 ZIP 미확인 |
+| 정상 결과 장애 복구용 발췌 경고 반복 | 성공 결과도 st.warning 표시 | 작은 모델·범위 캡션, 보고서 범위 유지 | [Actions 48526654801](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48526654801) 146개 |
+| NHN KCP DART 업종코드 661만 표시 | 3/4자리 분류명 부족 | KSIC 제11차 상위 코드 735개 추가 및 read-only 라벨 변환 | [Actions 48527622324](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48527622324) 148개, 운영 화면 미확인 |
+
+최종 기능 커밋 [`485df3b2`](https://github.com/shk4065/HYU-AI-Credit-Analysis/commit/485df3b2). 실제 사용자 확인/정적·모의 검사/브라우저 fixture를 구분한다. DART·Gemini·Groq 외부 서비스 및 배포 환경은 모든 오류가 재발하지 않는다고 보장할 수 없다. [A 상세 일지](personal-work/A_김서현/2026-12-10.md)에 각 실패한 시도와 설계 판단, 보안·비용 제한, 후속 검증 사항을 기록.
