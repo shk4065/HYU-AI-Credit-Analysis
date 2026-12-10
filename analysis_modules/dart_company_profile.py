@@ -10,6 +10,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 import re
+import unicodedata
 
 from analysis_modules.dart_api import DartError, _json
 
@@ -21,7 +22,7 @@ _KNOWN_KSIC_CLASS = {
 }
 
 
-DART_PROFILE_VERSION = "2026-12-10-listed-alias-v1"
+DART_PROFILE_VERSION = "2026-12-10-identity-v2"
 # Verified crosswalk: 2025 annual report (KRX 20260318005480) legal
 # name, bundled DART/KRX crosswalk 2026-12-07, ticker 204320.
 # Never apply a general English-to-Korean transliteration or fuzzy match.
@@ -30,7 +31,8 @@ _LISTED_IDENTITIES = {"에이치엘만도": ("01042775", "204320")}
 
 
 def normalized_corp_name(name):
-    stripped = re.sub(r"주식회사|㈜|\(주\)", "", str(name or ""), flags=re.I)
+    raw = unicodedata.normalize("NFKC", str(name or ""))
+    stripped = re.sub(r"주식회사|㈜|\(주\)", "", raw, flags=re.I)
     key = re.sub(r"[^가-힣a-z0-9]", "", stripped.lower())
     return _LISTED_NAME_ALIASES.get(key, key)
 
@@ -77,23 +79,45 @@ def parse_company_overview(data, corp_code, corp_name, *, expected_stock_code=No
         raise DartError("기업개황 응답 형식을 확인하지 못했습니다.")
     if data.get("status") != "000":
         raise DartError("기업개황 정보 조회가 완료되지 않았습니다.")
-    normalized = normalized_corp_name(corp_name)
-    if not normalized or normalized_corp_name(data.get("corp_name")) != normalized:
-        raise DartError("기업개황의 회사명이 선택한 DART 기업과 다릅니다.")
-    if data.get("corp_code") and str(data["corp_code"]) != str(corp_code):
+    requested_code = str(corp_code or "").strip()
+    if not _CORP_CODE.fullmatch(requested_code):
+        raise DartError("DART 기업 고유번호가 올바르지 않습니다.")
+    if data.get("corp_code") and str(data["corp_code"]).strip() != requested_code:
         raise DartError("기업개황 고유번호가 선택한 기업과 다릅니다.")
+    legal_name = str(data.get("corp_name") or "").strip()
+    stock_name = str(data.get("stock_name") or "").strip()
+    selected_name = str(corp_name or "").strip()
+    normalized = normalized_corp_name(selected_name)
+    legal_key = normalized_corp_name(legal_name)
+    stock_key = normalized_corp_name(stock_name)
     stock = str(data.get("stock_code") or "").strip()
     expected = str(expected_stock_code or "").strip()
-    if expected and stock != expected:
+    listed = bool(re.fullmatch(r"[0-9A-Z]{6}", stock))
+    if expected and (not re.fullmatch(r"[0-9A-Z]{6}", expected) or stock != expected):
         raise DartError("기업개황 종목코드가 선택한 기업과 다릅니다.")
-    identity = _LISTED_IDENTITIES.get(normalized)
-    if identity and (str(corp_code), stock) != identity:
+    # Official company.json exposes both legal and exchange/short name.
+    # For a dated directory candidate with a valid ticker, a matched
+    # requested corp code + returned ticker also supports a renamed issuer.
+    # Without that evidence, never accept an arbitrary approximate name.
+    official_match = normalized in {legal_key, stock_key} if listed else normalized == legal_key
+    matched_listing = bool(expected and listed and expected == stock)
+    if not normalized or not legal_key or not (official_match or matched_listing):
+        raise DartError("기업개황의 회사명이 선택한 DART 기업과 다릅니다.")
+    identity = _LISTED_IDENTITIES.get(normalized) or _LISTED_IDENTITIES.get(legal_key)
+    if identity and (requested_code, stock) != identity:
         raise DartError("기업개황 고유번호 또는 종목코드가 확인된 법인과 다릅니다.")
+    # Only names authenticated in this request; never create global aliases
+    # from arbitrary user-entered names or approximate matches.
+    verified_names = list(dict.fromkeys(n for n in (selected_name, legal_name, stock_name if listed else "") if n))
     industry_code = str(data.get("induty_code") or "").strip()
     if not re.fullmatch(r"\d{3,5}", industry_code):
         industry_code = ""
     return {
         "company_name": corp_name,
+        "official_company_name": legal_name,
+        "official_stock_name": stock_name,
+        "verified_stock_code": stock,
+        "verified_names": verified_names,
         "industry": readable_industry(industry_code),
         "industry_code": industry_code or None,
         "industry_name": readable_industry(industry_code) or None,
@@ -101,6 +125,28 @@ def parse_company_overview(data, corp_code, corp_name, *, expected_stock_code=No
         "source_corp_code": corp_code,
         "basic_source": "Open DART 기업개황 (company.json)",
     }
+
+
+def verified_company_name_matches(identity, name):
+    """Use only server-verified names attached to this company scope."""
+    if not isinstance(identity, dict) or not _CORP_CODE.fullmatch(str(identity.get("corp_code") or "")):
+        return False
+    key = normalized_corp_name(name)
+    names = [identity.get("corp_name")]
+    aliases = identity.get("verified_names")
+    if isinstance(aliases, list):
+        names.extend(aliases)
+    return bool(key and any(key == normalized_corp_name(n) for n in names))
+
+
+def verified_company_identity(selected, profile=None):
+    """Store scoped identity, not a global alias; profile must be API-validated."""
+    out = {"corp_name": selected["corp_name"], "corp_code": selected["corp_code"]}
+    if isinstance(profile, dict) and profile.get("source_corp_code") == selected["corp_code"] and profile.get("basic_source"):
+        out["official_company_name"] = profile.get("official_company_name") or selected["corp_name"]
+        out["stock_code"] = profile.get("verified_stock_code") or ""
+        out["verified_names"] = list(profile.get("verified_names") or [])
+    return out
 
 
 def _positive_count(raw):

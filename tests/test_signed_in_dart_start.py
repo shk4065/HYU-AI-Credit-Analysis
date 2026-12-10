@@ -41,8 +41,8 @@ class SignedInDartStartTests(unittest.TestCase):
         self.assertIn('고유번호로 기업 확인', source)
         self.assertIn('_json("company.json", api_key, corp_code=direct_code)', source)
         self.assertIn('len(direct_code) != 8 or not direct_code.isdigit()', source)
-        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', source)
-        self.assertIn('parse_company_overview(data, direct_code, official_name)', source)
+        self.assertIn('parse_company_overview(data, direct_code, query)', source)
+        self.assertIn('verified_company_identity(selected, verified_profile)', source)
         self.assertIn('expected_stock_code=selected.get("stock_code")', source)
         self.assertIn('st.session_state["signed_dart_start_matches"]', source)
 

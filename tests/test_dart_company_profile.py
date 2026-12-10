@@ -46,6 +46,33 @@ class DartCompanyProfileTests(unittest.TestCase):
         with self.assertRaises(DartError):
             parse_company_overview(dict(data, corp_code="00000001"), "01042775", "HL만도")
 
+    def test_general_listed_legal_name_and_official_stock_name(self):
+        from analysis_modules.dart_company_profile import verified_company_identity, verified_company_name_matches
+        row = {"corp_code":"12345678", "corp_name":"ABC테크", "stock_code":"123456"}
+        raw = {"status":"000", "corp_name":"에이비씨테크 주식회사", "stock_name":"ABC테크", "stock_code":"123456"}
+        profile = parse_company_overview(raw, row["corp_code"], row["corp_name"], expected_stock_code=row["stock_code"])
+        identity = verified_company_identity(row, profile)
+        self.assertTrue(verified_company_name_matches(identity,"에이비씨테크㈜"))
+        self.assertTrue(verified_company_name_matches(identity,"ABC테크"))
+        self.assertFalse(verified_company_name_matches(identity,"ABC테크홀딩스"))
+        self.assertFalse(verified_company_name_matches({"corp_name":"ABC테크","corp_code":"87654321"},"에이비씨테크"))
+        self.assertEqual(profile["official_company_name"],raw["corp_name"])
+        with self.assertRaises(DartError):
+            parse_company_overview(raw, row["corp_code"], row["corp_name"], expected_stock_code="654321")
+        with self.assertRaises(DartError):
+            parse_company_overview(dict(raw, corp_code="87654321"), row["corp_code"], row["corp_name"], expected_stock_code="123456")
+
+    def test_directory_rename_with_exact_ticker_but_not_arbitrary_nonlisted_name(self):
+        raw = {"status":"000","corp_name":"새로운법인","stock_name":"새로운종목","stock_code":"123456"}
+        result = parse_company_overview(raw,"12345678","이전상장명",expected_stock_code="123456")
+        self.assertIn("이전상장명",result["verified_names"])
+        with self.assertRaises(DartError):
+            parse_company_overview(raw,"12345678","이전상장명")
+        with self.assertRaises(DartError):
+            parse_company_overview(dict(raw,stock_code=""),"12345678","이전상장명",expected_stock_code="123456")
+        with self.assertRaises(DartError):
+            parse_company_overview(dict(raw,stock_code=""),"12345678","새로운종목")
+
     def test_dart_three_digit_industry_is_valid(self):
         data = {"status": "000", "corp_name": NAME,
                 "induty_code": "264", "est_dt": "20000404"}

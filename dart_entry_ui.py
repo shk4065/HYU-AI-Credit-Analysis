@@ -58,8 +58,6 @@ def render_dart_import(scope, company_name, reload_fields):
                     )
                     raw = _json("company.json", api_key, corp_code=pending["corp_code"])
                     official_name = str(raw.get("corp_name") or "").strip()
-                    if normalized_corp_name(official_name) != normalized_corp_name(pending["corp_name"]):
-                        raise DartError("선택한 기업명과 공식 DART 기업개황이 다릅니다.")
                     selected = {
                         "corp_name": official_name,
                         "corp_code": pending["corp_code"],
@@ -68,10 +66,8 @@ def render_dart_import(scope, company_name, reload_fields):
                     profile = parse_company_overview(raw, pending["corp_code"], pending["corp_name"],
                                                      expected_stock_code=pending.get("stock_code"))
                     st.session_state[f"dart_matches_{scope}"] = [selected]
-                    st.session_state[f"dart_verified_corp_{scope}"] = {
-                        "corp_name": selected["corp_name"],
-                        "corp_code": selected["corp_code"],
-                    }
+                    from analysis_modules.dart_company_profile import verified_company_identity
+                    st.session_state[f"dart_verified_corp_{scope}"] = verified_company_identity(selected, profile)
                     st.session_state.pop(f"dart_pending_corp_{scope}", None)
                     data = st.session_state.get("company_data") or {}
                     if str(data.get("company_id")) == str(scope):
@@ -134,7 +130,12 @@ def render_dart_import(scope, company_name, reload_fields):
         label = st.selectbox("검색 결과에서 분석할 법인을 정확히 선택하세요", choices,
                              key=f"dart_match_{scope}")
         selected = matches[choices.index(label)]
-        if _name(selected["corp_name"]) != _name(company_name):
+        from analysis_modules.dart_company_profile import verified_company_name_matches, verified_company_identity
+        current_identity = st.session_state.get(f"dart_verified_corp_{scope}") or {}
+        same_verified = (current_identity.get("corp_code") == selected["corp_code"]
+                         and verified_company_name_matches(current_identity, company_name)
+                         and verified_company_name_matches(current_identity, selected["corp_name"]))
+        if _name(selected["corp_name"]) != _name(company_name) and not same_verified:
             st.session_state.pop(f"dart_verified_corp_{scope}", None)
             st.warning("현재 선택된 기업명과 DART 법인명이 다릅니다. 다른 기업 재무정보가 섞이지 않도록 불러오기를 차단했습니다.")
             return
@@ -147,21 +148,16 @@ def render_dart_import(scope, company_name, reload_fields):
                 from analysis_modules.dart_company_profile import normalized_corp_name, parse_company_overview
                 try:
                     response = _json("company.json", api_key, corp_code=selected["corp_code"])
-                    if normalized_corp_name(response.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
-                        raise DartError("기업개황 회사명이 공개 목록과 일치하지 않습니다.")
-                    parse_company_overview(response, selected["corp_code"], selected["corp_name"],
+                    profile = parse_company_overview(response, selected["corp_code"], selected["corp_name"],
                                            expected_stock_code=selected.get("stock_code"))
-                    st.session_state[f"dart_verified_corp_{scope}"] = {
-                        "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
-                    }
+                    st.session_state[f"dart_verified_corp_{scope}"] = verified_company_identity(selected, profile)
                     st.session_state[f"dart_local_unverified_{scope}"] = False
                     st.rerun()
                 except DartError as error:
                     st.warning("공식 신원 확인 실패: " + str(error))
             return
-        st.session_state[f"dart_verified_corp_{scope}"] = {
-            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
-        }
+        if not same_verified:
+            st.session_state[f"dart_verified_corp_{scope}"] = verified_company_identity(selected)
         year = st.selectbox("사업보고서 회계연도", list(range(date.today().year - 1, 2014, -1)),
                             key=f"dart_year_{scope}")
         basis = st.radio("재무제표 기준", ["연결(CFS)", "별도(OFS)"], horizontal=True,
@@ -276,9 +272,7 @@ def _guest_direct_match(query, api_key):
         return None
     raw = _json("company.json", api_key, corp_code=code)
     official_name = str(raw.get("corp_name") or "").strip()
-    if normalized_corp_name(official_name) != name_key:
-        raise DartError("공식 DART 기업개황의 회사명이 검색어와 달라 선택을 중단했습니다.")
-    profile = parse_company_overview(raw, code, official_name)
+    profile = parse_company_overview(raw, code, query)
     return ({"corp_name": official_name, "corp_code": code,
              "stock_code": str(raw.get("stock_code") or "")}, profile)
 
@@ -286,7 +280,7 @@ def _guest_direct_match(query, api_key):
 def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     """Create isolated guest session and navigate; never write to Supabase."""
     from uuid import uuid4
-    from analysis_modules.dart_company_profile import merge_missing_company_fields
+    from analysis_modules.dart_company_profile import merge_missing_company_fields, verified_company_identity
 
     new_scope = "guest-" + str(uuid4())
     for session_key in ("financial_analysis_result", "company_analysis_result",
@@ -311,9 +305,7 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     }
     if verified:
         st.session_state[f"dart_matches_{new_scope}"] = [selected]
-        st.session_state[f"dart_verified_corp_{new_scope}"] = {
-            "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
-        }
+        st.session_state[f"dart_verified_corp_{new_scope}"] = verified_company_identity(selected, company_profile)
     elif re.fullmatch(r"\d{8}", str(selected.get("corp_code") or "")):
         # Candidate code is NOT a verified DART identity.
         st.session_state[f"dart_pending_corp_{new_scope}"] = {
@@ -328,7 +320,7 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     st.switch_page("app_pages/analysis.py")
 
 
-GUEST_DART_UI_VERSION = "2026-12-10-listed-alias-v2"
+GUEST_DART_UI_VERSION = "2026-12-10-identity-v3"
 
 
 def render_guest_dart_start():
@@ -461,14 +453,12 @@ def render_guest_dart_start():
                                 normalized_corp_name, parse_company_overview,
                             )
                             official_name = str(raw.get("corp_name") or "").strip()
-                            if normalized_corp_name(official_name) != normalized_corp_name(query):
-                                raise DartError("검색한 기업명과 공식 법인명이 일치하지 않습니다.")
                             selected = {
                                 "corp_name": official_name,
                                 "corp_code": code,
                                 "stock_code": str(raw.get("stock_code") or ""),
                             }
-                            profile = parse_company_overview(raw, code, official_name)
+                            profile = parse_company_overview(raw, code, query)
                             _prepare_guest_company(selected, profile)
                             return
                         except DartError as exc:
@@ -518,8 +508,6 @@ def render_guest_dart_start():
                     raw = _json("company.json", api_key, corp_code=selected["corp_code"])
                     from analysis_modules.dart_company_profile import normalized_corp_name
                     official_name = str(raw.get("corp_name") or "").strip()
-                    if normalized_corp_name(official_name) != normalized_corp_name(selected["corp_name"]):
-                        raise DartError("선택한 회사와 공식 DART 기업개황의 회사명이 다릅니다.")
                     profile = parse_company_overview(
                         raw, selected["corp_code"], selected["corp_name"],
                         expected_stock_code=selected.get("stock_code"),

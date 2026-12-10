@@ -9,14 +9,14 @@ import streamlit as st
 from analysis_modules.dart_api import DartError, search_corporations, _json
 from analysis_modules.dart_company_profile import (
     normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
-    parse_company_overview,
+    parse_company_overview, verified_company_identity,
 )
 from analysis_modules.dart_local_index import search_bundled, AS_OF as LOCAL_INDEX_AS_OF
 from analysis_modules.dart_directory_async import directory_status
 from supabase_client import get_supabase_client
 from company_selector import load_company
 
-SIGNED_DART_UI_VERSION = "2026-12-10-listed-alias-v1"
+SIGNED_DART_UI_VERSION = "2026-12-10-identity-v2"
 
 
 def render_signed_in_dart_start():
@@ -82,19 +82,16 @@ def render_signed_in_dart_start():
                 try:
                     data = _json("company.json", api_key, corp_code=direct_code)
                     official_name = str(data.get("corp_name") or "")
-                    if normalized_corp_name(official_name) != normalized_corp_name(query):
-                        st.error("입력한 기업명과 DART 고유번호의 공식 회사명이 다릅니다. 연결하지 않았습니다.")
-                    else:
-                        parse_company_overview(data, direct_code, official_name)
-                        st.session_state["signed_dart_start_matches"] = [{
-                            "corp_name": official_name,
-                            "corp_code": direct_code,
-                            "stock_code": str(data.get("stock_code") or ""),
-                        }]
-                        st.session_state["signed_dart_start_unverified"] = False
-                        st.session_state["signed_dart_start_query_checked"] = query.strip()
-                        st.success("DART 기업개황에서 정확한 기업명을 확인했습니다.")
-                        st.rerun()
+                    parse_company_overview(data, direct_code, query)
+                    st.session_state["signed_dart_start_matches"] = [{
+                        "corp_name": official_name,
+                        "corp_code": direct_code,
+                        "stock_code": str(data.get("stock_code") or ""),
+                    }]
+                    st.session_state["signed_dart_start_unverified"] = False
+                    st.session_state["signed_dart_start_query_checked"] = query.strip()
+                    st.success("DART 기업개황에서 정확한 기업명을 확인했습니다.")
+                    st.rerun()
                 except DartError as exc:
                     st.warning(str(exc))
     matches = st.session_state.get("signed_dart_start_matches") or []
@@ -118,13 +115,11 @@ def render_signed_in_dart_start():
         try:
             # The local crosswalk is only for discovery. Confirm official
             # identity before *any* user DB write, even for existing companies.
-            if st.session_state.get("signed_dart_start_unverified"):
-                raw = _json("company.json", api_key, corp_code=selected["corp_code"])
-                if normalized_corp_name(raw.get("corp_name")) != normalized_corp_name(selected["corp_name"]):
-                    raise DartError("선택한 회사와 공식 기업개황의 회사명이 일치하지 않습니다.")
-                parse_company_overview(raw, selected["corp_code"], selected["corp_name"],
+            raw = _json("company.json", api_key, corp_code=selected["corp_code"])
+            verified_profile = parse_company_overview(raw, selected["corp_code"], selected["corp_name"],
                                        expected_stock_code=selected.get("stock_code"))
-                st.session_state["signed_dart_start_unverified"] = False
+            official_name = verified_profile["official_company_name"]
+            verified_keys = {normalized_corp_name(n) for n in verified_profile["verified_names"]}
             db = get_supabase_client()
             user = db.auth.get_user().user
             if not user:
@@ -138,7 +133,7 @@ def render_signed_in_dart_start():
             candidates = [
                 row for row in (response.data or [])
                 if normalized_corp_name(row.get("company_name"))
-                == normalized_corp_name(selected["corp_name"])
+                in verified_keys
             ]
             if len(candidates) > 1:
                 st.error("동일한 이름의 저장된 기업이 여러 건입니다. 저장된 기업 조회에서 직접 선택해 주세요.")
@@ -148,7 +143,7 @@ def render_signed_in_dart_start():
             if not existing_id:
                 # Read-only API fetch happens before a new company is created.
                 profile = fetch_company_basics(
-                    api_key, selected["corp_code"], selected["corp_name"],
+                    api_key, selected["corp_code"], official_name,
                     date.today().year - 1,
                 )
                 if not profile.get("basic_source"):
@@ -157,7 +152,7 @@ def render_signed_in_dart_start():
                 basics = merge_missing_company_fields({}, profile)
                 payload = {
                     "user_id": str(user.id),
-                    "company_name": selected["corp_name"],
+                    "company_name": official_name,
                     "industry": basics.get("industry") or None,
                     "industry_code": basics.get("industry_code") or None,
                     "industry_name": basics.get("industry_name") or None,
@@ -179,10 +174,7 @@ def render_signed_in_dart_start():
             # selected company; never carry a different company's results.
             load_company(existing_id)
             scope = str(existing_id)
-            st.session_state[f"dart_verified_corp_{scope}"] = {
-                "corp_name": selected["corp_name"],
-                "corp_code": selected["corp_code"],
-            }
+            st.session_state[f"dart_verified_corp_{scope}"] = verified_company_identity(selected, verified_profile)
             st.session_state[f"dart_matches_{scope}"] = [selected]
             st.session_state[f"dart_search_{scope}"] = selected["corp_name"]
             st.session_state["signed_dart_just_selected"] = scope

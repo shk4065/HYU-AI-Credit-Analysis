@@ -21,6 +21,10 @@ class ListedDirectoryTests(unittest.TestCase):
             rows = search_bundled(name)
             self.assertEqual([(r["corp_code"], r["stock_code"]) for r in rows], [("01042775", "204320")])
 
+    def test_any_listed_ticker_is_searchable(self):
+        for ticker, code in (("005930", "00126380"), ("204320", "01042775"), ("000660","00164779")):
+            self.assertTrue(any(r["corp_code"] == code and r["stock_code"] == ticker for r in search_bundled(ticker)))
+
     def test_guest_start_requires_live_verification(self):
         src = Path("dart_entry_ui.py").read_text(encoding="utf-8")
         ast.parse(src)
@@ -30,7 +34,7 @@ class ListedDirectoryTests(unittest.TestCase):
         self.assertIn("_prepare_guest_company(selected, verified=False)",src)
         self.assertIn('st.session_state[f"dart_pending_corp_{new_scope}"]', src)
         self.assertIn('st.session_state[f"dart_local_unverified_{scope}"] = True',src)
-        self.assertIn('normalized_corp_name(response.get("corp_name"))',src)
+        self.assertIn('profile = parse_company_overview(response, selected["corp_code"], selected["corp_name"]',src)
         self.assertIn('raw = _json("company.json", api_key, corp_code=pending["corp_code"])',src)
         self.assertNotIn("supabase.table(",src)
 

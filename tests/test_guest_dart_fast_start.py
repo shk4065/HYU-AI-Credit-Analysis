@@ -21,8 +21,8 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('"삼성전자": "00126380"', SRC)
         self.assertIn("def _guest_direct_match(query, api_key):", SRC)
         self.assertIn('_json("company.json", api_key, corp_code=code)', SRC)
-        self.assertIn('normalized_corp_name(official_name) != name_key', SRC)
-        self.assertIn('parse_company_overview(raw, code, official_name)', SRC)
+        self.assertIn('parse_company_overview(raw, code, query)', SRC)
+        self.assertIn('parse_company_overview(raw, code, query)', SRC)
 
     def test_one_click_exact_search_navigates_without_full_corporation_zip(self):
         fast = SRC[SRC.index("            elif direct_code:"):SRC.index("            else:\n                # Never block", SRC.index("            elif direct_code:"))]
@@ -63,7 +63,7 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('"corp_code": "", "stock_code": ""', SRC)
         self.assertIn('}, verified=False)', SRC)
         self.assertIn('st.expander("DART 기업 고유번호를 알고 있다면 직접 확인"', SRC)
-        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(query)', SRC)
+        self.assertIn('parse_company_overview(raw, code, query)', SRC)
         self.assertIn('_prepare_guest_company(confirmed, profile, verified=True)', SRC)
         self.assertIn('elif re.fullmatch(', SRC)
         self.assertIn('st.session_state["guest_dart_search_failure"]', SRC)
@@ -71,7 +71,7 @@ class GuestDartFastStartTests(unittest.TestCase):
     def test_local_company_selection_performs_official_live_verification(self):
         self.assertIn('with st.spinner("공식 DART 기업개황 실시간 확인 중입니다..."):', SRC)
         self.assertIn('_json("company.json", api_key, corp_code=selected["corp_code"])', SRC)
-        self.assertIn('normalized_corp_name(official_name) != normalized_corp_name(selected["corp_name"])', SRC)
+        self.assertIn('raw, selected["corp_code"], selected["corp_name"]', SRC)
         self.assertIn('expected_stock_code=selected.get("stock_code")', SRC)
         self.assertIn('_prepare_guest_company(confirmed, profile, verified=True)', SRC)
         self.assertIn('st.session_state["guest_dart_selection_failed"]', SRC)

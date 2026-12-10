@@ -25,7 +25,7 @@ if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-10-demo
     importlib.reload(dart_entry_ui)
 
 import dart_entry_ui
-if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-listed-alias-v2":
+if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-identity-v3":
     importlib.reload(dart_entry_ui)
 
 from html import escape
@@ -212,15 +212,13 @@ if company_id and not is_guest:
 # The corporation identity must match the exact selection in this session.
 from datetime import date
 from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields, verified_company_name_matches,
 )
 dart_verified = st.session_state.get(f"dart_verified_corp_{company_id}")
 dart_basics_scope = bool(
     is_guest and str(company_id or "").startswith("guest-")
     and isinstance(dart_verified, dict)
-    and normalized_corp_name(dart_verified.get("corp_name"))
-    == normalized_corp_name(company_info.get("company_name"))
-    and normalized_corp_name(company_info.get("company_name"))
+    and verified_company_name_matches(dart_verified, company_info.get("company_name"))
 )
 target_years = financial_result.get("financial_years") or [] if isinstance(financial_result, dict) else []
 dart_profile_year = (
@@ -242,7 +240,7 @@ def _load_current_dart_company_basics():
         if not key:
             return False
         profile = fetch_company_basics(
-            key, code, company_info["company_name"], dart_profile_year,
+            key, code, dart_verified.get("official_company_name") or company_info["company_name"], dart_profile_year,
         )
         updated = merge_missing_company_fields(company_info, profile)
         company_data["company_info"] = updated
@@ -430,7 +428,7 @@ if financial_complete and analysis_stage == "company":
     # Present the DART source BEFORE any PDF source selection.
     import dart_disclosure_ui
     # Community Cloud can update page code while imported modules stay loaded.
-    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-official-disclosure-v6":
+    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-official-disclosure-v7":
         importlib.reload(dart_disclosure_ui)
     render_dart_primary_source = dart_disclosure_ui.render_dart_primary_source
     from analysis_modules.dart_financial_only_c import (

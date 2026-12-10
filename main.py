@@ -462,8 +462,10 @@ global_style()
 
 import importlib
 import analysis_modules.dart_company_profile as dart_company_profile
-if getattr(dart_company_profile, "DART_PROFILE_VERSION", None) != "2026-12-10-listed-alias-v1":
+if getattr(dart_company_profile, "DART_PROFILE_VERSION", None) != "2026-12-10-identity-v2":
     importlib.reload(dart_company_profile)
+    import analysis_modules.dart_local_index as dart_local_index
+    importlib.reload(dart_local_index)
 
 st.title("AI 기업진단 지원 서비스")
 st.caption("재무·기업분석부터 현장실사, 검토보고서 초안까지")

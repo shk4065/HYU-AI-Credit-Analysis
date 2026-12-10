@@ -12,7 +12,7 @@ import streamlit as st
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import annual_filings, download_business_source
 
-DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v6"
+DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v7"
 
 
 def _normalized(name):
@@ -26,7 +26,8 @@ def _verified_dart_corp(scope, company_name):
     # Do not infer verified identity from exactly one search result.
     if not isinstance(info, dict):
         return None
-    if _normalized(info.get("corp_name")) != _normalized(company_name):
+    from analysis_modules.dart_company_profile import verified_company_name_matches
+    if not verified_company_name_matches(info, company_name):
         return None
     code = str(info.get("corp_code") or "")
     return code if re.fullmatch(r"\d{8}", code) else None

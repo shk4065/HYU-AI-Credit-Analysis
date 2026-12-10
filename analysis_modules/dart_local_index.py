@@ -39,6 +39,11 @@ def bundled_directory():
 def search_bundled(query):
     """Quick candidate discovery; all results are explicitly unverified."""
     from analysis_modules.dart_company_profile import normalized_corp_name
+    query = str(query or "").strip()
+    if re.fullmatch(r"[0-9A-Za-z]{6}", query):
+        by_ticker = [row for row in bundled_directory() if row["stock_code"] == query.upper()]
+        if by_ticker:
+            return by_ticker
     if normalized_corp_name(query) == "에이치엘만도":
         # The dated listed index stores the exchange short name.
         return [row for row in bundled_directory() if row["corp_code"] == "01042775"
