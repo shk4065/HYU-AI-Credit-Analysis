@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v3"
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v4"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -44,7 +44,7 @@ def workflow_state(state):
 
     if not basic_ready:
         return {
-            "ready": False, "financial": False, "company": False,
+            "ready": False, "company_name": "", "financial": False, "company": False,
             "inspection": False, "statuses": ("대기", "대기", "대기", "대기"),
         }
 
@@ -70,7 +70,7 @@ def workflow_state(state):
         "확인 필요",  # A displayed or edited report is not a completed download.
     )
     return {
-        "ready": True, "financial": financial_done,
+        "ready": True, "company_name": str(info["company_name"]).strip(), "financial": financial_done,
         "company": company_done, "inspection": inspection_done,
         "statuses": status,
     }
@@ -138,12 +138,15 @@ def render_workflow_progress(state, page_title, target=None):
                   + '/7 · ' + escape(label) + '</strong><span>' + escape(next_label) + '</span></div>')
     elif not result["ready"]:
         detail = '<div class="workflow-detail">현재: 기업자료 준비</div>'
+    company_name = result.get("company_name") or "미선택"
+    company_line = ('<div class="workflow-company"><span>분석 기업</span><strong>'
+                    + escape(company_name) + '</strong></div>')
     render = st if target is None else target
     render.markdown(
         '<section class="workflow-progress" aria-label="기업진단 진행 현황">'
         '<div class="workflow-progress-top"><strong>진행 현황</strong>'
         f'<span>진행 기록 {completed}/3 · 보고서 완료는 다운로드 후 확인</span></div>'
-        '<div class="workflow-progress-grid">'
+        + company_line + '<div class="workflow-progress-grid">'
         + "".join(
             '<div class="workflow-progress-item' +
             (" workflow-current" if idx == current else "") +

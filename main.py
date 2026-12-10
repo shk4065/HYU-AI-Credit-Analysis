@@ -204,6 +204,16 @@ st.markdown(
         font-size: 0.8rem;
         opacity: 0.75;
     }
+    .workflow-company {
+        display: flex; align-items: baseline; gap: .45rem;
+        margin: 0 0 .42rem; padding: .32rem .45rem;
+        border-left: 3px solid #84292f; min-width: 0;
+        color: var(--workflow-fg, #20252d);
+        background: var(--workflow-bg, #ffffff) !important;
+        line-height: 1.35;
+    }
+    .workflow-company span { flex-shrink: 0; font-size: .78rem; }
+    .workflow-company strong { font-size: .98rem; min-width: 0; overflow-wrap: anywhere; }
     .workflow-progress-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -227,6 +237,8 @@ st.markdown(
     @media screen and (max-width: 760px) {
         .workflow-progress { padding: 0.55rem; margin-bottom: 0.3rem; }
         .workflow-progress-top { margin-bottom: 0.4rem; }
+        .workflow-company { padding: .22rem .38rem; margin-bottom: .32rem; }
+        .workflow-company strong { font-size: .88rem; }
         .workflow-progress-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         .workflow-progress-item { padding: 0.36rem 0.42rem; }
         .workflow-progress-name { font-size: 0.73rem; overflow-wrap: anywhere; }
@@ -373,7 +385,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v3":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v4":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:

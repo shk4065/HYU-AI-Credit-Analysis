@@ -84,6 +84,21 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("보고서 완료는 다운로드 후 확인", html)
         self.assertNotIn("<script>", html)
 
+    def test_company_name_tracks_current_selection_and_is_escaped(self):
+        state = self.base_state()
+        self.module.render_workflow_progress(state, "분석 결과")
+        self.assertIn("공개테스트기업", self.markups[-1])
+        state["company_id"] = "company-2"
+        self.module.render_workflow_progress(state, "분석 결과")
+        self.assertIn("미선택", self.markups[-1])
+        self.assertNotIn("공개테스트기업", self.markups[-1])
+        state["company_data"] = {"company_id": "company-2",
+                                 "company_info": {"company_name": "새 기업 <test>"}}
+        for page in ("기업자료 업로드", "분석 결과", "현장실사", "보고서"):
+            self.module.render_workflow_progress(state, page)
+            self.assertIn("새 기업 &lt;test&gt;", self.markups[-1])
+            self.assertNotIn("<test>", self.markups[-1])
+
     def test_analysis_milestones_follow_actual_scoped_data(self):
         state = self.base_state()
         scope = "company-1"
