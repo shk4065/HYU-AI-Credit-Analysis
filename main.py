@@ -267,6 +267,35 @@ st.markdown(
     .workflow-detail strong, .workflow-detail span { display: block; line-height: 1.35; }
     .workflow-detail strong { font-size: 1.06rem !important; }
     .workflow-detail span { font-size: .95rem !important; margin-top: 2px; }
+    /* Streamlit's native layout wrapper can reserve less vertical space than
+       the HTML or link inside it. Reserve physical space at the wrapper level
+       as well as at the contents, so no sibling can overlap it. */
+    .st-key-workflow_sticky_shell [data-testid="stElementContainer"]:has(.workflow-nav-heading),
+    .st-key-workflow_sticky_shell [data-testid="stLayoutWrapper"]:has(> [data-testid="stElementContainer"] .workflow-nav-heading) {
+        height: auto !important;
+        min-height: 64px !important;
+        flex-shrink: 0 !important;
+    }
+    .st-key-workflow_sticky_shell [data-testid="stElementContainer"]:has(.workflow-nav-detail),
+    .st-key-workflow_sticky_shell [data-testid="stLayoutWrapper"]:has(> [data-testid="stElementContainer"] .workflow-nav-detail) {
+        height: auto !important;
+        min-height: 62px !important;
+        flex-shrink: 0 !important;
+    }
+    .st-key-workflow_stage_links [data-testid="stHorizontalBlock"],
+    .st-key-workflow_stage_links [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"]),
+    .st-key-workflow_stage_links [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {
+        height: auto !important;
+        min-height: 52px !important;
+        flex-shrink: 0 !important;
+    }
+    .st-key-workflow_sticky_shell .workflow-nav-heading,
+    .st-key-workflow_sticky_shell .workflow-nav-detail {
+        position: relative;
+    }
+    .st-key-workflow_stage_links {
+        margin-bottom: 4px !important;
+    }
     @media (max-width:760px), (max-height:640px) {
         [data-testid="stMain"] .st-key-workflow_sticky_shell {
             max-height: 33vh !important;

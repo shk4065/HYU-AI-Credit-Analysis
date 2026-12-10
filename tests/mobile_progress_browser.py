@@ -32,6 +32,7 @@ with sync_playwright() as pw:
                 return {shell:rect(el), head:rect(head), tiles:tiles.map(rect),
                     detail:detail?rect(detail):null,
                     scrollHeight:el.scrollHeight, clientHeight:el.clientHeight,
+                    ancestry:[head,tiles[0],tiles[2],detail].filter(Boolean).map(n=>{let a=[];for(let e=n;e&&e!==el;e=e.parentElement){const c=getComputedStyle(e);a.push({tag:e.tagName,test:e.getAttribute("data-testid"),cls:e.className,rect:rect(e),height:c.height,minHeight:c.minHeight,position:c.position,display:c.display,flex:c.flex,margin:c.margin,gap:c.gap});}return a;}),
                     text:[...tiles].map(t=>{const p=t.querySelector('p')||t;return {text:p.innerText, width:p.clientWidth, scroll:p.scrollWidth}})};
             }""")
             print(json.dumps({"viewport":[w,h],"stage":stage,**data},ensure_ascii=False),flush=True)

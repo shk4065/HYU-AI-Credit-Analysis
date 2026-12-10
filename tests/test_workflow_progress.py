@@ -132,7 +132,9 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertNotIn("현재: 기업자료 준비", self.markups[-1])
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("flex-wrap: nowrap !important", main)
-        self.assertNotIn(".st-key-workflow_sticky_shell [data-testid=\"stElementContainer\"]", main)
+        self.assertIn("min-height: 64px !important", main)
+        self.assertIn("min-height: 52px !important", main)
+        self.assertIn("min-height: 62px !important", main)
         self.assertIn("line-height: 1.35 !important", main)
 
     def test_native_slots_keep_labels_together_and_refresh_independently(self):
