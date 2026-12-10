@@ -44,8 +44,9 @@ def _get(endpoint, key, **params):
     # Only retry connection or transient server errors, not invalid credentials.
     # The lightweight company.json call should fail promptly when DART is down.
     # A failed overview must not hang a guest's initial company selection.
-    max_attempts = 1 if endpoint == "company.json" else 2
-    timeout = 9 if endpoint == "company.json" else 25
+    # Bulk directory discovery is optional; limit mobile blocking time.
+    max_attempts = 1 if endpoint in ("company.json", "corpCode.xml") else 2
+    timeout = 9 if endpoint == "company.json" else 11 if endpoint == "corpCode.xml" else 25
     for attempt in range(max_attempts):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
