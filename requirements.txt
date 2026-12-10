@@ -1,4 +1,4 @@
-streamlit
+streamlit==1.68.0
 PyMuPDF
 supabase
 pandas
@@ -7,3 +7,4 @@ openai
 python-docx
 fpdf2
 python-hwpx==7.0.0
+pyarrow==24.0.0

@@ -422,3 +422,10 @@ A 수정: analysis_modules/bok_industry_benchmark.py가 다수 통계표의 응�
 **데이터 신뢰성:** 미확인 기업명만으로 시작하면 `dart_verified_corp`를 생성하지 않으며 임의의 재무금액이나 업종을 채우지 않음. 검색 결과가 나왔더라도 기업개황 확인이 실패하면 공식 검증 완료로 오인하지 않도록 `verified=bool(profile)`로 수정. 기업 조회를 정상 복구한 뒤 검증된 DART 재무를 불러오도록 기존 제어 유지. Supabase 스키마·기존 사용자 데이터·API 키 미변경.
 
 **검증:** `test_dart_api.py`에 ZIP 단일 11초 제한 테스트, `test_guest_dart_fast_start.py`에 비대표기업 오류 복구·공식 신원대조·미검증 구분 테스트 추가. GitHub Actions 최신 검사 통과. 다만 실제 Streamlit 서버의 DART 접근 회복 및 장시간 운영 가용성은 별도 사용자 실측/배포 로그 확인이 필요함.
+
+
+---
+
+## 2026-12-10 — Streamlit 서버 로그 기반 운영 지연 긴급 개선
+
+2026-12-10 긴급 운영 진단: Streamlit Cloud 로그에서 최초 환경 구축 시 pyarrow 26.0.1을 설치했다가 segfault 회피를 위해 24.0.0으로 다시 내려받아 재설치함(46.6MB 추가 다운로드). requirements.txt에 Streamlit 1.68.0과 정상 설치된 pyarrow 24.0.0을 고정하여 불필요한 pyarrow 재설치를 줄이도록 함. 04:55~04:57 UTC의 GitHub 변경 자동 반영이 8회 나타나 UI 테스트 중 반복 앱 갱신 가능성을 확인함. 운영 변경은 한 개의 Git commit으로 묶어 배포 횟수를 최소화. 앱 최초 실행 시 다수 패키지 설치/apt 한글폰트 설치 자체는 남으므로 콜드스타트가 사라진다고 보장하지 않음. 20:40:16 healthz connection refused는 같은 시각 서버 시작 메시지가 있으므로 지속적 장애로 단정하지 않음. 인증키·기업 DB·재무 계산·PDF/워드/HWPX 출력 로직 보존.
