@@ -32,6 +32,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_analysis_loading_cards.py' -v
           python -m unittest discover -s tests -p 'test_next_step_buttons.py' -v
           python -m unittest discover -s tests -p 'test_company_source_isolation.py' -v
+          python -m unittest discover -s tests -p 'test_guest_dart_fast_start.py' -v
+          python -m unittest discover -s tests -p 'test_guest_upload_method.py' -v
           python -m compileall -q analysis_modules app_pages
       - uses: actions/upload-artifact@v4
         if: always()

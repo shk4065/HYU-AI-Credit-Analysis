@@ -10,7 +10,7 @@ from analysis_modules.company_source import document_names, company_source_text,
 # Explicitly refresh these pure modules to avoid using stale imported functions.
 import importlib
 import analysis_modules.company_analysis as company_analysis
-if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-outage-v2":
+if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-outage-v3":
     company_analysis = importlib.reload(company_analysis)
 run_company_analysis = company_analysis.run_company_analysis
 import analysis_modules.financial_autofill as financial_autofill
@@ -608,9 +608,14 @@ if financial_complete and analysis_stage == "company":
             else:
                 if result.get("ai_service_unavailable"):
                     st.session_state[outage_key] = outage_identity
-                st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
-                for message in result.get("errors", []):
-                    st.warning(message)
+                    st.warning("AI 서비스가 일시적으로 응답하지 않습니다. 공시 원문과 재무 결과는 유지됩니다.")
+                    with st.expander("AI 연결 오류 상세", expanded=False):
+                        for message in result.get("errors", []):
+                            st.caption(message)
+                else:
+                    st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
+                    for message in result.get("errors", []):
+                        st.warning(message)
                 company_result = None
         except Exception as e:
             st.error("기업분석 실행 중 오류가 발생했습니다.")
@@ -694,6 +699,8 @@ if financial_complete and analysis_stage == "company":
             st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
             if company_result.get("gemini_model_used"):
                 st.caption("분석 모델: " + str(company_result["gemini_model_used"]))
+            if company_result.get("gemini_reduced_source"):
+                st.warning("서버 장애 복구용 핵심 원문 발췌본을 바탕으로 AI 분석했습니다. 전체 공시 검토를 대체하지 않으며 빠진 내용은 원문에서 확인해 주세요.")
         else:
             st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
         if company_result.get("errors"):

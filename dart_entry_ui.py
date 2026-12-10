@@ -323,12 +323,15 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     st.switch_page("app_pages/analysis.py")
 
 
+GUEST_DART_UI_VERSION = "2026-12-10-short-title-v1"
+
+
 def render_guest_dart_start():
     """Search DART and begin an isolated, PDF-free guest analysis."""
     from analysis_modules.dart_api import _json
     from analysis_modules.dart_company_profile import parse_company_overview
 
-    with st.expander("🏦 DART 공시 기업으로 바로 체험하기 (PDF 없이 시작)", expanded=True):
+    with st.expander("🏦 DART 기업 바로 체험", expanded=True):
         st.caption(
             "기업을 검색하면 공식 DART 법인을 확인하고 재무·기업분석으로 이동합니다. "
             "삼성전자·현대자동차·SK하이닉스처럼 정확히 일치하는 회사는 "

@@ -10,6 +10,10 @@ SRC = (ROOT / "dart_entry_ui.py").read_text(encoding="utf-8")
 
 
 class GuestDartFastStartTests(unittest.TestCase):
+    def test_guest_dart_title_is_short(self):
+        self.assertIn('st.expander("🏦 DART 기업 바로 체험"', SRC)
+        self.assertNotIn("DART 공시 기업으로 바로 체험하기 (PDF 없이 시작)", SRC)
+
     def test_python_syntax(self):
         ast.parse(SRC)
 

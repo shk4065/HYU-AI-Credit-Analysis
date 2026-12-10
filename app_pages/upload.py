@@ -93,7 +93,11 @@ if st.session_state.get("access_mode") == "guest":
         st.rerun()
 
     if guest_upload_method == "dart":
-        from dart_entry_ui import render_guest_dart_start
+        import importlib
+        import dart_entry_ui
+        if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-short-title-v1":
+            dart_entry_ui = importlib.reload(dart_entry_ui)
+        render_guest_dart_start = dart_entry_ui.render_guest_dart_start
         render_guest_dart_start()
         selected_guest = st.session_state.get("company_data") or {}
         selected_scope = st.session_state.get("company_id")

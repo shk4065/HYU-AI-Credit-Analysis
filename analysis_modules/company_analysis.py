@@ -41,7 +41,7 @@ except ImportError:  # AI 기능은 선택 사항
     OpenAI = None
 
 
-COMPANY_AI_VERSION = "2026-12-10-outage-v2"
+COMPANY_AI_VERSION = "2026-12-10-outage-v3"
 
 REQUIRED_ANALYSIS_KEYS = (
     "products_services", "business_model", "technology", "market", "growth_prospects"
@@ -441,6 +441,46 @@ def _native_gemini_completion(api_key, request):
     return SimpleNamespace(choices=[SimpleNamespace(finish_reason=reason, message=SimpleNamespace(content=text))])
 
 
+def _compact_recovery_source(text, budget=16000):
+    """Select verbatim, distributed excerpts for overload recovery only."""
+    if len(text) <= budget:
+        return text
+    groups = (
+        ("제품", "서비스", "사업 개요", "사업의 내용"),
+        ("매출", "수익", "판매", "계약", "고객"),
+        ("기술", "연구개발", "특허", "인증"),
+        ("시장", "경쟁", "산업"),
+        ("성장", "투자", "수주", "신규", "전망"),
+    )
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return text[:budget]
+    # Preserve original ordering and full lines where possible. Distribute
+    # the budget across topics rather than taking only the report's opening.
+    selected = set()
+    used = 0
+    per_group = budget // len(groups)
+    for terms in groups:
+        spent = 0
+        for i, line in enumerate(lines):
+            if i in selected or not any(term in line for term in terms):
+                continue
+            length = len(line) + 1
+            if length > per_group or spent + length > per_group or used + length > budget:
+                continue
+            selected.add(i)
+            used += length
+            spent += length
+    for i, line in enumerate(lines):
+        length = len(line) + 1
+        if i not in selected and used + length <= budget:
+            selected.add(i)
+            used += length
+    if not selected:
+        return text[:budget]
+    return "\n".join(lines[i] for i in sorted(selected))
+
+
 def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
@@ -484,14 +524,25 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
                 "JSON 속성을 모두 완성하세요. 입력 원문에서 확인되지 않은 사실은 "
                 "추측하지 마세요. 완전한 하나의 JSON 객체만 반환하세요."
             )
+        request_payload = payload
+        reduced = False
+        if transient_failures:
+            original_text = str(payload["raw_text"] or "")
+            excerpt = _compact_recovery_source(original_text)
+            if excerpt != original_text:
+                reduced = True
+                request_payload = {**payload, "raw_text": excerpt}
+                system_prompt += ("\n서버 장애 복구용으로 선별된 원문 일부만 제공되었습니다. "
+                                  "제공된 문장만 근거로 다섯 평가 항목을 간결히 작성하고 "
+                                  "근거가 부족한 부분은 확인되지 않음으로 표시하세요.")
         request = {
             "model": active_model,
             "temperature": 0,
-            "max_tokens": 12288,
+            "max_tokens": 8192 if reduced else 12288,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
+                {"role": "user", "content": json.dumps(request_payload, ensure_ascii=False)}
             ],
         }
         attempted_models.append(active_model)
@@ -526,6 +577,8 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
                 result["_gemini_model_used"] = active_model
                 result["_gemini_fallback_used"] = active_model != model
                 result["_gemini_transport"] = "native" if active_model != model else "openai-compatible"
+                result["_gemini_reduced_source"] = reduced
+                result["_gemini_source_chars"] = len(str(request_payload["raw_text"] or ""))
                 return result
             except GeminiResponseFormatError as exc:
                 failure = exc
@@ -559,6 +612,8 @@ def _merge_ai(base: dict, ai: dict) -> dict:
         base["gemini_model_used"] = ai["_gemini_model_used"]
         base["gemini_fallback_used"] = bool(ai.get("_gemini_fallback_used"))
         base["gemini_transport"] = ai.get("_gemini_transport", "openai-compatible")
+        base["gemini_reduced_source"] = bool(ai.get("_gemini_reduced_source"))
+        base["gemini_source_chars"] = ai.get("_gemini_source_chars", 0)
     return base
 
 def _is_test_metadata_risk(risk: dict) -> bool:

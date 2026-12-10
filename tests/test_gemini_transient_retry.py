@@ -20,7 +20,7 @@ def completion():
 
 
 class GeminiTransientRetryTests(unittest.TestCase):
-    def call_with(self, events, model="gemini-2.5-flash-lite"):
+    def call_with(self, events, model="gemini-2.5-flash-lite", raw_text="제품 사업"):
         calls = []
         def create(**kwargs):
             calls.append(kwargs)
@@ -38,7 +38,7 @@ class GeminiTransientRetryTests(unittest.TestCase):
              patch.object(ca.time, "sleep") as sleep, \
              patch.dict(ca.os.environ, {"GEMINI_API_KEY":"fake-test-key", "GEMINI_MODEL":model}):
             try:
-                result = ca._run_ai({"company_name":"테스트", "raw_text":"제품 사업"}, None)
+                result = ca._run_ai({"company_name":"테스트", "raw_text":raw_text}, None)
                 return result, calls, sleep.call_count, None
             except Exception as exc:
                 return None, calls, sleep.call_count, exc
@@ -116,6 +116,24 @@ class GeminiTransientRetryTests(unittest.TestCase):
         self.assertTrue(result["outage_limited"])
         self.assertTrue(result["field_inspection_questions"])
         self.assertEqual(result["risk_factors"], [])
+
+    def test_long_source_recovery_uses_bounded_verbatim_excerpts(self):
+        import json
+        source = "\n".join(f"{term} {i} 원문 근거 " + "내용 " * 80
+                           for term in ("제품", "매출", "기술", "시장", "성장") for i in range(100))
+        result, calls, delays, error = self.call_with(
+            [FakeHTTPError(503), FakeHTTPError(503), completion()],
+            "gemini-3.5-flash-lite", source)
+        self.assertIsNone(error)
+        texts = [json.loads(c["messages"][1]["content"])["raw_text"] for c in calls]
+        self.assertEqual(texts[0], source)
+        self.assertLessEqual(len(texts[1]), 16000)
+        self.assertEqual(texts[1], texts[2])
+        self.assertTrue(all(line in source.splitlines() for line in texts[1].splitlines()))
+        for term in ("제품", "매출", "기술", "시장", "성장"):
+            self.assertIn(term, texts[1])
+        self.assertTrue(result["_gemini_reduced_source"])
+        self.assertEqual(calls[-1]["max_tokens"], 8192)
 
     def test_429_never_retries(self):
         _, calls, delays, error = self.call_with([FakeHTTPError(429)])
