@@ -8,6 +8,7 @@ from datetime import date
 
 import streamlit as st
 from analysis_modules.dart_api import DartError, corporation_codes, search_corporations, fetch_annual_draft
+from analysis_modules.dart_directory_async import directory_status
 from analysis_modules.financial_integration import METRIC_FIELDS
 from analysis_modules.amount_display import compact_amount, exact_amount
 from ui_responsive import render_financial_amounts
@@ -74,13 +75,25 @@ def render_dart_import(scope, company_name, reload_fields):
         query = st.text_input("DART 기업 검색", value=str(company_name or ""),
                               key=search_key, help="공시대상 기업명으로 검색합니다.")
         if st.button("공시 기업 검색", key=f"dart_lookup_{scope}"):
-            try:
-                options = search_corporations(_directory(api_key), query)
+            st.session_state[f"dart_lookup_pending_{scope}"] = _name(query)
+            st.session_state.pop(f"dart_matches_{scope}", None)
+        if st.session_state.get(f"dart_lookup_pending_{scope}") == _name(query) and len(_name(query)) >= 2:
+            state, rows, note = directory_status(api_key)
+            if state == "ready":
+                options = search_corporations(rows, query)
                 st.session_state[f"dart_matches_{scope}"] = options
+                st.session_state.pop(f"dart_lookup_pending_{scope}", None)
                 if not options:
-                    st.info("일치하는 공시 기업이 없습니다. 이름을 바꾸거나 PDF 직접 업로드를 이용해 주세요.")
-            except DartError as error:
-                st.error(str(error))
+                    st.info("일치하는 공시 기업이 없습니다. 다른 회사명으로 검색하거나 문서를 업로드하세요.")
+                elif "이전에 확인한" in note:
+                    st.caption(note)
+            elif state == "loading":
+                st.info("DART 기업목록 확인 중입니다. 다른 화면도 사용할 수 있으며, 잠시 뒤 '검색 결과 확인'을 눌러 주세요.")
+                st.button("검색 결과 확인", key=f"dart_directory_poll_{scope}")
+            else:
+                st.session_state.pop(f"dart_lookup_pending_{scope}", None)
+                st.warning("DART 기업목록 조회 실패: " + note)
+                st.caption("다시 검색하거나 직접 자료 업로드를 이용할 수 있습니다.")
         matches = st.session_state.get(f"dart_matches_{scope}", [])
         if not matches:
             return
@@ -290,6 +303,7 @@ def render_guest_dart_start():
             for state in (
                 "guest_dart_matches", "guest_dart_search_query",
                 "guest_dart_pending_direct", "guest_dart_search_failure",
+                "guest_dart_lookup_pending",
             ):
                 st.session_state.pop(state, None)
             if len(normalized_query) < 2:
@@ -317,17 +331,31 @@ def render_guest_dart_start():
                         "query": normalized_query, "message": str(exc),
                     }
             else:
-                try:
-                    with st.spinner("DART 기업목록 확인 중입니다. 연결이 지연되면 대체 방법을 표시합니다..."):
-                        matches = search_corporations(_directory(api_key), query)
-                    st.session_state["guest_dart_matches"] = matches
-                    st.session_state["guest_dart_search_query"] = normalized_query
-                    if not matches:
-                        st.info("일치하는 공시 기업이 없습니다. 회사명 표기를 확인해 주세요.")
-                except DartError as exc:
-                    st.session_state["guest_dart_search_failure"] = {
-                        "query": normalized_query, "message": str(exc),
-                    }
+                # Never block the phone waiting for the entire DART ZIP.
+                st.session_state["guest_dart_lookup_pending"] = normalized_query
+
+        if st.session_state.get("guest_dart_lookup_pending") == normalized_query and normalized_query:
+            state, rows, note = directory_status(api_key)
+            if state == "ready":
+                matches = search_corporations(rows, query)
+                st.session_state["guest_dart_matches"] = matches
+                st.session_state["guest_dart_search_query"] = normalized_query
+                st.session_state.pop("guest_dart_lookup_pending", None)
+                if not matches:
+                    st.info("일치하는 공시 기업이 없습니다. 회사명 표기를 확인해 주세요.")
+                elif "이전에 확인한" in note:
+                    st.caption(note)
+            elif state == "loading":
+                st.info(
+                    "기업목록은 백그라운드에서 조회 중입니다. 이 화면에서 다른 기능을 "
+                    "이용할 수 있습니다. 잠시 뒤 '검색 결과 확인'을 눌러 주세요."
+                )
+                st.button("검색 결과 확인", key="guest_dart_directory_poll")
+            else:
+                st.session_state.pop("guest_dart_lookup_pending", None)
+                st.session_state["guest_dart_search_failure"] = {
+                    "query": normalized_query, "message": note,
+                }
 
         failure = st.session_state.get("guest_dart_search_failure") or {}
         if failure.get("query") == normalized_query:

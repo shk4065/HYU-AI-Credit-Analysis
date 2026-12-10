@@ -27,9 +27,16 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertNotIn("_directory(api_key)", fast)
 
     def test_other_company_search_remains_supported(self):
-        self.assertIn("search_corporations(_directory(api_key), query)", SRC)
+        self.assertIn("search_corporations(rows, query)", SRC)
+        self.assertIn("directory_status(api_key)", SRC)
         self.assertIn('st.selectbox("공시 법인 선택"', SRC)
         self.assertIn('st.button("선택한 기업으로 분석 시작 →"', SRC)
+
+    def test_company_directory_never_blocks_page_execution(self):
+        self.assertIn('st.session_state["guest_dart_lookup_pending"] = normalized_query', SRC)
+        self.assertIn('st.button("검색 결과 확인", key="guest_dart_directory_poll")', SRC)
+        self.assertIn('f"dart_directory_poll_{scope}"', SRC)
+        self.assertNotIn('search_corporations(_directory(api_key), query)', SRC)
 
     def test_no_employee_api_delays_transition(self):
         guest = SRC[SRC.index("def render_guest_dart_start():"):]
