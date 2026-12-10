@@ -49,6 +49,17 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn("source_text_fingerprint", ANALYSIS)
         self.assertIn("financial_context_fingerprint", ANALYSIS)
 
+    def test_completed_financial_metrics_remain_visible_in_company_stage(self):
+        tree = ast.parse(ANALYSIS)
+        branch = next(node for node in tree.body if isinstance(node, ast.If)
+                      and ast.unparse(node.test) == "financial_complete and analysis_stage == 'company'")
+        body = ast.get_source_segment(ANALYSIS, branch)
+        self.assertIn("render_financial_metrics_with_sector(financial_result, company_info, company_id)", body)
+        self.assertLess(body.index("render_financial_metrics_with_sector(financial_result"),
+                        body.index('st.subheader("② 기업분석")'))
+        self.assertIn("st.table(rows)", body)
+        self.assertNotIn("render_financial_entry(", body)
+
     def test_ai_request_is_user_triggered_and_review_reuse_is_safe(self):
         self.assertIn('needs_analysis = not company_result or force_analysis or not cached_result_current', ANALYSIS)
         self.assertIn('if needs_analysis and st.button(', ANALYSIS)

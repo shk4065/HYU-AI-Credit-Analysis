@@ -397,6 +397,22 @@ if financial_complete and analysis_stage == "company":
     ):
         st.session_state[analysis_stage_key] = "finance"
         st.rerun()
+    # Keep the completed B ratios and official benchmark visible even after
+    # financial_entry_ui automatically advances to C. Never re-run B or DART.
+    st.markdown("#### 📊 재무비율 분석 결과")
+    try:
+        from inline_benchmark_ui import render_financial_metrics_with_sector
+        render_financial_metrics_with_sector(financial_result, company_info, company_id)
+    except Exception:
+        # An optional comparison problem must not block C evidence retrieval.
+        from analysis_modules.bok_industry_benchmark import DISPLAY_NAMES, numeric
+        rows = []
+        for code, label in DISPLAY_NAMES.items():
+            value = numeric(financial_result["indicators"].get(code))
+            rows.append({"지표": label, "분석기업": f"{value:.2f}%" if value is not None else "미확인"})
+        st.table(rows)
+        st.caption("업종 평균은 현재 표시하지 못했습니다. 기업분석은 계속할 수 있습니다.")
+    st.divider()
     st.subheader("② 기업분석")
     st.caption("재무분석 완료 · 분석 자료를 선택한 뒤 기업분석을 실행하세요.")
 
