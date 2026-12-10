@@ -82,6 +82,15 @@ def render_dart_import(scope, company_name, reload_fields):
                     st.rerun()
                 except DartError as error:
                     st.warning(str(error))
+            st.info(
+                "공식 조회가 불가능해도 재무분석은 중단되지 않습니다. "
+                "아래 '재무비율 계산 및 금액 확인'에서 공시 원문을 확인한 금액을 "
+                "직접 입력할 수 있으며 PDF 파일은 필수가 아닙니다."
+            )
+            st.caption(
+                "직접 입력한 재무 수치는 공식 DART 자동 조회값이 아닙니다. "
+                "회계연도·연결/별도 기준과 원본 출처를 확인한 후 계산하세요."
+            )
             return
 
         search_key = f"dart_search_{scope}"

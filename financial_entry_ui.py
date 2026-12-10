@@ -154,6 +154,7 @@ def render_financial_entry(company_id, company_name):
     # Do not render/focus the calculation form before the user explicitly
     # applies the retrieved values. PDF and manual workflows are unchanged.
     selected_dart = st.session_state.get(f"dart_verified_corp_{scope}") or {}
+    pending_dart = st.session_state.get(f"dart_pending_corp_{scope}") or {}
     retrieved_dart = st.session_state.get(f"dart_draft_{scope}") or {}
     applied_dart = st.session_state.get(f"dart_applied_{scope}") or {}
     is_dart_first = bool(selected_dart and not source_file and not records and not existing_result)
@@ -172,6 +173,14 @@ def render_financial_entry(company_id, company_name):
         else:
             st.info("먼저 위의 DART 재무정보를 조회해 주세요. 조회 결과를 확인한 뒤 계산으로 진행할 수 있습니다.")
         return
+
+    if pending_dart and not selected_dart:
+        st.info(
+            "DART 기업개황 확인이 지연되고 있지만, 아래에서 공시 원문을 "
+            "직접 확인한 2개년 금액을 입력하여 재무비율을 계산할 수 있습니다. "
+            "PDF 업로드는 필수가 아닙니다."
+        )
+        st.caption("직접 입력은 공식 DART 자동 조회와 구별되며, 입력값의 출처·연도·금액은 이용자가 검증해야 합니다.")
 
     if st.session_state.pop(f"dart_apply_just_completed_{scope}", False):
         st.toast("✅ DART 조회 금액 반영 완료! 아래에서 재무비율을 계산하세요.", icon="✅")
@@ -237,7 +246,13 @@ def render_financial_entry(company_id, company_name):
                     "DART에서 가져온 재무 수치를 위 입력창에 반영할 수 있습니다. "
                     "PDF 없이도 재무분석을 실행할 수 있습니다."
                     if st.session_state.get(f"dart_matches_{scope}")
-                    else "DART 기업을 선택하거나 기업자료 업로드 화면에서 PDF를 등록해 주세요."
+                    else (
+                        "현재 DART 기업개황 연결이 지연되고 있습니다. "
+                        "직접 확인한 전기·당기 금액을 아래 입력칸에 수기로 입력할 수 있습니다. "
+                        "PDF 업로드 없이 진행할 수 있습니다."
+                        if pending_dart
+                        else "DART 기업을 선택하거나 기업자료 업로드 화면에서 PDF를 등록해 주세요."
+                    )
                 )
             )
 
