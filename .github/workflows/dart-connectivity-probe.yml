@@ -1,0 +1,26 @@
+name: Independent DART relay connectivity probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/dart-connectivity-probe.yml
+  workflow_dispatch:
+
+jobs:
+  check-upstream-from-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request keyless DART connectivity check from Supabase Korea region
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 18 \
+            "https://rdaswhxewkvadsvuwjdt.supabase.co/functions/v1/dart-connectivity-check" \
+            --output dart_probe.json
+          python - <<'PY'
+          import json
+          with open('dart_probe.json',encoding='utf-8') as f:
+              data=json.load(f)
+          print('Supabase to DART network connectivity:', data.get('network_reachable'))
+          print('Response status:', data.get('http_status'))
+          print('Diagnostic elapsed ms:', data.get('elapsed_ms'))
+          assert data.get('network_reachable') is True, 'Supabase cannot reach DART'
+          PY
