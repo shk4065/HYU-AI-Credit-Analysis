@@ -83,6 +83,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_dart_company_profile.py' -v
       - name: Test DART original business report parser without API key
         run: python -m unittest discover -s tests -p 'test_dart_disclosure.py' -v
+      - name: Ensure AI company-analysis controls render without automatic DART list requests
+        run: python -m unittest discover -s tests -p 'test_dart_analysis_controls.py' -v
       - name: Test guest DART financial-only C safety without network
         run: python -m unittest discover -s tests -p 'test_dart_financial_only_c.py' -v
       - name: Test financial amount formatting and DART reviewed-state provenance
