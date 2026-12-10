@@ -249,9 +249,8 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
         st.session_state[f"dart_verified_corp_{new_scope}"] = {
             "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
         }
-    else:
-        # Offline startup is expressly NOT an API-verified identity.
-        # The financial importer must re-verify before fetching figures.
+    elif re.fullmatch(r"\d{8}", str(selected.get("corp_code") or "")):
+        # Candidate code is NOT a verified DART identity.
         st.session_state[f"dart_pending_corp_{new_scope}"] = {
             "corp_name": selected["corp_name"], "corp_code": selected["corp_code"]
         }
@@ -288,21 +287,21 @@ def render_guest_dart_start():
         )
         normalized_query = _name(query)
         if st.button("DART 기업 찾기", key="guest_dart_search_button"):
-            st.session_state.pop("guest_dart_matches", None)
-            st.session_state.pop("guest_dart_search_query", None)
-            st.session_state.pop("guest_dart_pending_direct", None)
+            for state in (
+                "guest_dart_matches", "guest_dart_search_query",
+                "guest_dart_pending_direct", "guest_dart_search_failure",
+            ):
+                st.session_state.pop(state, None)
             if len(normalized_query) < 2:
                 st.warning("검색할 기업명을 두 글자 이상 입력해 주세요.")
                 return
-            # Exact popular names: verify via official company.json, not a
-            # hardcoded identity alone; no bulk corpCode.xml download needed.
             direct_code = next(
                 (v for k, v in _GUEST_DIRECT_CORPS.items()
                  if _name(k) == normalized_query), None
             )
             if direct_code:
                 try:
-                    with st.spinner("DART 기업개황을 확인하고 분석 화면으로 이동합니다..."):
+                    with st.spinner("공식 기업개황 확인 중입니다. 응답이 늦으면 다른 방법을 안내합니다..."):
                         verified = _guest_direct_match(query, api_key)
                     if verified:
                         selected, profile = verified
@@ -314,25 +313,68 @@ def render_guest_dart_start():
                         "corp_code": direct_code,
                         "query": normalized_query,
                     }
-                    st.warning(f"공식 DART 기업개황 조회 실패: {exc}")
-                    st.info(
-                        "공식 조회가 일시적으로 안 되는 경우에도 기업명만으로 체험을 시작할 수 있습니다. "
-                        "이 경우 기업 기본정보·재무자료는 아직 확인되지 않으며 "
-                        "공시 연결이 복구되면 공식 확인이 필요합니다."
-                    )
-            try:
-                with st.spinner(
-                    "DART 전체 기업목록을 확인 중입니다. 첫 검색은 다소 지연될 수 있습니다..."
-                ):
-                    matches = search_corporations(_directory(api_key), query)
-                st.session_state["guest_dart_matches"] = matches
-                st.session_state["guest_dart_search_query"] = normalized_query
-                if not matches:
-                    st.info("검색 결과가 없습니다. 회사명을 바꾸거나 파일 업로드로 시작해 주세요.")
-            except DartError as exc:
-                st.warning(f"DART 기업 검색을 완료하지 못했습니다: {exc}")
-                st.info("화면의 입력 내용은 그대로 유지됩니다. 다시 검색하거나 파일 업로드를 이용해 주세요.")
+                    st.session_state["guest_dart_search_failure"] = {
+                        "query": normalized_query, "message": str(exc),
+                    }
+            else:
+                try:
+                    with st.spinner("DART 기업목록 확인 중입니다. 연결이 지연되면 대체 방법을 표시합니다..."):
+                        matches = search_corporations(_directory(api_key), query)
+                    st.session_state["guest_dart_matches"] = matches
+                    st.session_state["guest_dart_search_query"] = normalized_query
+                    if not matches:
+                        st.info("일치하는 공시 기업이 없습니다. 회사명 표기를 확인해 주세요.")
+                except DartError as exc:
+                    st.session_state["guest_dart_search_failure"] = {
+                        "query": normalized_query, "message": str(exc),
+                    }
+
+        failure = st.session_state.get("guest_dart_search_failure") or {}
+        if failure.get("query") == normalized_query:
+            st.warning("DART 검색 연결 실패: " + failure.get("message", "외부 서비스 오류"))
+            st.info(
+                "검색어는 유지됩니다. 다시 검색하거나 입력한 기업명으로 자료 미확인 체험을 "
+                "시작할 수 있습니다. 공식 재무조회는 기업 확인 후 가능합니다."
+            )
+            if st.button(
+                "입력한 기업명으로 체험 시작 (공식 정보 미확인) →",
+                key="guest_dart_name_only_start",
+                use_container_width=True,
+            ):
+                _prepare_guest_company({
+                    "corp_name": str(query or "").strip(),
+                    "corp_code": "", "stock_code": "",
+                }, verified=False)
                 return
+            with st.expander("DART 기업 고유번호를 알고 있다면 직접 확인", expanded=False):
+                code = st.text_input(
+                    "DART 기업 고유번호 (8자리)",
+                    key="guest_dart_manual_code",
+                    placeholder="공식 DART에서 확인한 8자리 번호",
+                    max_chars=8,
+                )
+                if st.button("고유번호로 기업개황 확인", key="guest_dart_manual_verify"):
+                    if not re.fullmatch(r"\d{8}", str(code or "")):
+                        st.warning("8자리 공식 DART 기업 고유번호를 입력해 주세요.")
+                    else:
+                        try:
+                            raw = _json("company.json", api_key, corp_code=code)
+                            from analysis_modules.dart_company_profile import (
+                                normalized_corp_name, parse_company_overview,
+                            )
+                            official_name = str(raw.get("corp_name") or "").strip()
+                            if normalized_corp_name(official_name) != normalized_corp_name(query):
+                                raise DartError("검색한 기업명과 공식 법인명이 일치하지 않습니다.")
+                            selected = {
+                                "corp_name": official_name,
+                                "corp_code": code,
+                                "stock_code": str(raw.get("stock_code") or ""),
+                            }
+                            profile = parse_company_overview(raw, code, official_name)
+                            _prepare_guest_company(selected, profile)
+                            return
+                        except DartError as exc:
+                            st.warning("공식 고유번호 조회 실패: " + str(exc))
 
         pending = st.session_state.get("guest_dart_pending_direct") or {}
         if pending.get("query") == normalized_query:
