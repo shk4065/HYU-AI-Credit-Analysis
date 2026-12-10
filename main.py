@@ -176,8 +176,8 @@ st.markdown(
         box-sizing: border-box;
         width: 100%;
         height: auto !important;
-        min-height: 210px !important;
-        padding: 12px 10px !important;
+        min-height: 0 !important;
+        padding: 7px 8px !important;
         flex-shrink: 0 !important;
         max-height: none !important;
         color: var(--workflow-fg, #20252d);
@@ -185,8 +185,8 @@ st.markdown(
     }
     [data-testid="stMain"] .st-key-workflow_sticky_shell [data-testid="stVerticalBlock"],
     [data-testid="stMain"] .st-key-workflow_sticky_shell[data-testid="stVerticalBlock"] {
-        row-gap: 12px !important;
-        min-height: min-content !important;
+        row-gap: 6px !important;
+        min-height: 0 !important;
     }
     .st-key-workflow_sticky_shell [data-testid="stElementContainer"] {
         position: relative !important;
@@ -197,8 +197,8 @@ st.markdown(
     .workflow-nav-heading {
         display: block;
         box-sizing: border-box;
-        min-height: 76px;
-        padding-bottom: 12px;
+        min-height: 0;
+        padding-bottom: 3px;
         background: var(--workflow-bg, #ffffff);
         color: var(--workflow-fg, #20252d);
         line-height: 1.5;
@@ -214,9 +214,9 @@ st.markdown(
     .workflow-progress-top span { font-size: .78rem; }
     .workflow-company {
         display: block;
-        margin-top: 8px;
-        margin-bottom: 4px;
-        padding: 5px 8px;
+        margin-top: 3px;
+        margin-bottom: 0;
+        padding: 2px 6px;
         border-left: 3px solid #84292f;
         line-height: 1.5;
         overflow-wrap: anywhere;
@@ -228,12 +228,12 @@ st.markdown(
         width: 100% !important;
         max-width: 310px !important;
         margin: 0 auto !important;
-        padding: 4px 8px 8px !important;
-        min-height: 112px !important;
+        padding: 0 6px !important;
+        min-height: 0 !important;
     }
     [data-testid="stMain"] .st-key-workflow_stage_links[data-testid="stVerticalBlock"],
     [data-testid="stMain"] .st-key-workflow_stage_links [data-testid="stVerticalBlock"] {
-        row-gap: 12px !important;
+        row-gap: 6px !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
         display: grid !important;
@@ -241,21 +241,21 @@ st.markdown(
         align-items: stretch !important;
         justify-content: center !important;
         column-gap: 12px !important;
-        row-gap: 12px !important;
-        min-height: 46px !important;
+        row-gap: 6px !important;
+        min-height: 44px !important;
         height: auto !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] > * {
         width: 100% !important;
         min-width: 0 !important;
         max-width: none !important;
-        min-height: 46px !important;
+        min-height: 44px !important;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] {
         border: 1px solid rgba(125,132,145,.32);
         border-radius: 9px;
         background: var(--workflow-bg, #ffffff);
-        min-height: 46px;
+        min-height: 44px;
         width: 100% !important;
         max-width: 136px !important;
         margin: 0 auto !important;
@@ -263,7 +263,7 @@ st.markdown(
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] a {
         min-height: 44px;
-        padding: .5rem .25rem !important;
+        padding: .18rem .25rem !important;
         justify-content: center;
         align-items: center;
         box-sizing: border-box;
@@ -287,16 +287,16 @@ st.markdown(
         display: block;
         box-sizing: border-box;
         height: auto !important;
-        min-height: 88px;
-        margin: 4px 0 0;
+        min-height: 0;
+        margin: 0;
         padding: 0;
         background: var(--workflow-bg, #ffffff) !important;
     }
     .st-key-workflow_sticky_shell .workflow-detail {
         display: block;
         box-sizing: border-box;
-        min-height: 88px;
-        padding: 10px 8px 8px;
+        min-height: 0;
+        padding: 4px 4px 2px;
         border-top: 1px solid rgba(125,132,145,.23);
         background: var(--workflow-bg, #ffffff);
         color: var(--workflow-fg, #20252d);
@@ -308,14 +308,14 @@ st.markdown(
     .st-key-workflow_sticky_shell .workflow-detail strong {
         display: block;
         font-size: 1.12rem !important;
-        line-height: 1.5 !important;
+        line-height: 1.3 !important;
         font-weight: 700;
     }
     .st-key-workflow_sticky_shell .workflow-detail span {
         display: block;
-        margin-top: 6px;
+        margin-top: 2px;
         font-size: .98rem !important;
-        line-height: 1.5 !important;
+        line-height: 1.3 !important;
     }
     @media (max-width:340px) {
         .st-key-workflow_stage_links { padding-left: 0 !important; padding-right: 0 !important; }
@@ -325,6 +325,18 @@ st.markdown(
     @media (max-width:290px) {
         .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
             grid-template-columns: minmax(0, 1fr);
+        }
+    }
+    /* Cap the sticky panel itself, not the main page. For very short screens
+       or long company names, scrolling inside the panel keeps every link usable. */
+    @media (max-width:760px), (max-height:640px) {
+        [data-testid="stMain"] .st-key-workflow_sticky_shell {
+            max-height: 33vh !important;
+            max-height: 33dvh !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            overscroll-behavior-y: contain;
+            scrollbar-width: thin;
         }
     }
     /* Next-stage actions are obvious buttons instead of sidebar links. */
@@ -462,9 +474,7 @@ with st.container(key="workflow_sticky_shell", border=True):
     progress_heading = st.empty()
     with st.container(key="workflow_stage_links"):
         progress_links = []
-        for row_number in range(2):
-            if row_number:
-                st.markdown('<div aria-hidden="true" style="height:8px;"></div>', unsafe_allow_html=True)
+        for _ in range(2):
             progress_columns = st.columns(2, gap="small")
             progress_links.extend(column.empty() for column in progress_columns)
     progress_detail = st.empty()
