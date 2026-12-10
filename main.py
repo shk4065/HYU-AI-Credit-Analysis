@@ -462,7 +462,7 @@ global_style()
 
 import importlib
 import analysis_modules.dart_company_profile as dart_company_profile
-if getattr(dart_company_profile, "DART_PROFILE_VERSION", None) != "2026-12-10-identity-v2":
+if getattr(dart_company_profile, "DART_PROFILE_VERSION", None) != "2026-12-10-ksic-parent-v3":
     importlib.reload(dart_company_profile)
     import analysis_modules.dart_local_index as dart_local_index
     importlib.reload(dart_local_index)

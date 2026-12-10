@@ -15,7 +15,7 @@ from analysis_modules.report_exporter import (
     generate_hwpx_bytes,
 )
 from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields,
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields, display_industry_fields,
 )
 from supabase_client import get_supabase_client
 
@@ -95,7 +95,7 @@ elif missing_report_basics:
     st.caption("DART 법인 고유번호를 확인할 수 없는 상태입니다. 분석 화면의 '기업 기본정보 보기'에서 DART 재조회를 진행하거나 직접 수정해 주세요.")
 
 company_name = _display_basic(company_info.get("company_name"))
-industry_label = _display_basic(company_info.get("industry"))
+industry_label = _display_basic(display_industry_fields(company_info).get("industry"))
 establishment_label = _display_basic(company_info.get("establishment_date"))
 employee_label = _display_basic(company_info.get("employee_count"))
 

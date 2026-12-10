@@ -22,7 +22,7 @@ _KNOWN_KSIC_CLASS = {
 }
 
 
-DART_PROFILE_VERSION = "2026-12-10-identity-v2"
+DART_PROFILE_VERSION = "2026-12-10-ksic-parent-v3"
 # Verified crosswalk: 2025 annual report (KRX 20260318005480) legal
 # name, bundled DART/KRX crosswalk 2026-12-07, ticker 204320.
 # Never apply a general English-to-Korean transliteration or fuzzy match.
@@ -38,26 +38,60 @@ def normalized_corp_name(name):
 
 
 @lru_cache(maxsize=1)
-def _ksic_five_digit_labels():
-    path = Path(__file__).resolve().parents[1] / "data" / "ksic11_5digit.csv"
-    if not path.is_file():
-        return {}
-    with path.open("r", encoding="utf-8-sig", newline="") as file:
-        return {
-            row["코드"].strip(): row["분류명"].strip()
-            for row in csv.DictReader(file)
-            if re.fullmatch(r"\d{5}", row.get("코드", "").strip())
-        }
+def _ksic_labels():
+    """Exact KSIC revision 11 codes; never infer a child from a parent."""
+    directory = Path(__file__).resolve().parents[1] / "data"
+    labels = {}
+    for filename, pattern in (("ksic11_parent.csv", r"\d{3,4}"),
+                              ("ksic11_5digit.csv", r"\d{5}")):
+        path = directory / filename
+        if not path.is_file():
+            continue
+        with path.open("r", encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                code = row.get("코드", "").strip()
+                name = row.get("분류명", "").strip()
+                if re.fullmatch(pattern, code) and name:
+                    labels[code] = name
+    return labels
 
 
 def readable_industry(code):
     code = str(code or "").strip()
     if not re.fullmatch(r"\d{3,5}", code):
         return ""
-    name = _ksic_five_digit_labels().get(code) or _KNOWN_KSIC_CLASS.get(code)
+    name = _ksic_labels().get(code) or _KNOWN_KSIC_CLASS.get(code)
     if name:
         return f"{name} (업종코드 {code})"
     return f"DART 업종코드 {code}"
+
+
+def display_industry_fields(info):
+    """Read-only enrichment of blank/code-only labels; preserve manual names."""
+    result = dict(info or {})
+    code = str(result.get("industry_code") or "").strip()
+    fields = ("industry", "industry_name")
+    placeholders = {}
+    for field in fields:
+        value = str(result.get(field) or "").strip()
+        match = re.fullmatch(r"DART 업종코드\s+(\d{3,5})", value)
+        if match:
+            placeholders[field] = match.group(1)
+    codes = set(placeholders.values())
+    if code:
+        codes.add(code)
+    if len(codes) != 1:
+        return result
+    code = next(iter(codes))
+    name = _ksic_labels().get(code) or _KNOWN_KSIC_CLASS.get(code)
+    if not name:
+        return result
+    result["industry_code"] = code
+    for field in fields:
+        value = str(result.get(field) or "").strip()
+        if not value or field in placeholders:
+            result[field] = readable_industry(code)
+    return result
 
 
 def _date_string(raw):
@@ -321,4 +355,4 @@ def merge_missing_company_fields(current, incoming):
         merged["employee_target_year"] = incoming["employee_target_year"]
     if incoming.get("basic_unavailable"):
         merged["basic_unavailable"] = incoming["basic_unavailable"]
-    return merged
+    return display_industry_fields(merged)

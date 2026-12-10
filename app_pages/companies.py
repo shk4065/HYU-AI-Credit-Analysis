@@ -4,6 +4,7 @@ import hashlib
 import fitz
 
 from company_selector import load_company
+from analysis_modules.dart_company_profile import display_industry_fields
 from analysis_modules.company_pdf_profile import (
     extract_pdf_profile_suggestions, safe_apply_pdf_suggestions,
 )
@@ -51,13 +52,14 @@ if duplicate_count > 1:
     st.warning("같은 이름의 기업이 여러 건 있습니다. 아래 사업자등록번호와 기본정보를 확인해 주세요.")
 
 st.subheader("기업 기본정보")
+display_info = display_industry_fields(selected)
 left, right = st.columns(2)
 with left:
     st.write("**기업명**", selected.get("company_name") or "미입력")
-    st.write("**업종**", selected.get("industry") or "미입력")
+    st.write("**업종**", display_info.get("industry") or "미입력")
     st.write("**KSIC 산업분류**", (
-        f'{selected.get("industry_code")} · {selected.get("industry_name") or ""}'
-        if selected.get("industry_code") else "미선택"
+        f'{display_info.get("industry_code")} · {display_info.get("industry_name") or ""}'
+        if display_info.get("industry_code") else "미선택"
     ))
 with right:
     st.write("**사업자등록번호**", selected.get("business_registration_number") or "미입력")

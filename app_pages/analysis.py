@@ -212,7 +212,7 @@ if company_id and not is_guest:
 # The corporation identity must match the exact selection in this session.
 from datetime import date
 from analysis_modules.dart_company_profile import (
-    normalized_corp_name, fetch_company_basics, merge_missing_company_fields, verified_company_name_matches,
+    normalized_corp_name, fetch_company_basics, merge_missing_company_fields, verified_company_name_matches, display_industry_fields,
 )
 dart_verified = st.session_state.get(f"dart_verified_corp_{company_id}")
 dart_basics_scope = bool(
@@ -271,7 +271,7 @@ with st.expander("기업 기본정보 보기", expanded=False):
             icon="✏️",
         )
     if company_info:
-        st.write("**업종:**", company_info.get("industry") or (
+        st.write("**업종:**", display_industry_fields(company_info).get("industry") or (
             "DART 공시에서 확인되지 않음" if dart_basics_scope else "미입력"
         ))
         st.write("**설립일:**", company_info.get("establishment_date") or (

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_company_profile import (
     fetch_company_basics, merge_missing_company_fields,
-    parse_annual_employee, parse_company_overview, readable_industry,
+    parse_annual_employee, parse_company_overview, readable_industry, display_industry_fields, _ksic_labels,
 )
 
 CODE = "00447487"
@@ -72,6 +72,30 @@ class DartCompanyProfileTests(unittest.TestCase):
             parse_company_overview(dict(raw,stock_code=""),"12345678","이전상장명",expected_stock_code="123456")
         with self.assertRaises(DartError):
             parse_company_overview(dict(raw,stock_code=""),"12345678","새로운종목")
+
+    def test_all_parent_codes_are_loaded_without_guessing_child(self):
+        from collections import Counter
+        counts = Counter(map(len, _ksic_labels()))
+        self.assertEqual(counts[3], 234)
+        self.assertEqual(counts[4], 501)
+        self.assertEqual(readable_industry("661"), "금융 지원 서비스업 (업종코드 661)")
+        self.assertEqual(readable_industry("2611"), "전자집적회로 제조업 (업종코드 2611)")
+        self.assertIn("금융 지원 서비스업", readable_industry("66199"))
+        self.assertEqual(readable_industry("011"), "작물 재배업 (업종코드 011)")
+        self.assertEqual(readable_industry("9999"), "DART 업종코드 9999")
+
+    def test_existing_code_only_labels_enriched_read_only(self):
+        original = {"industry": "DART 업종코드 661", "industry_code": "661",
+                    "industry_name": "DART 업종코드 661", "company_name": "NHN KCP"}
+        shown = display_industry_fields(original)
+        self.assertEqual(shown["industry"], "금융 지원 서비스업 (업종코드 661)")
+        self.assertEqual(shown["industry_name"], shown["industry"])
+        self.assertEqual(original["industry"], "DART 업종코드 661")
+        self.assertEqual(merge_missing_company_fields(original, {})["industry"], shown["industry"])
+        self.assertEqual(display_industry_fields({"industry": "담당자 수동 업종", "industry_code": "661"})["industry"], "담당자 수동 업종")
+        conflict = {"industry": "DART 업종코드 661", "industry_code": "264"}
+        self.assertEqual(display_industry_fields(conflict), conflict)
+        self.assertEqual(display_industry_fields({"industry": "DART 업종코드 661"})["industry_code"], "661")
 
     def test_dart_three_digit_industry_is_valid(self):
         data = {"status": "000", "corp_name": NAME,
