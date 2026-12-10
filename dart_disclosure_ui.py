@@ -10,7 +10,7 @@ import streamlit as st
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import annual_filings, download_business_source
 
-DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v3"
+DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v4"
 
 
 def _normalized(name):
@@ -148,6 +148,7 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
             "같은 연도의 보고서를 선택해 주세요."
         )
 
+    st.link_button("DART 공시 원문 직접 열기", picked["url"], use_container_width=True)
     source_key = f"c_dart_primary_document_{scope}"
 
     def _load_selected_report():

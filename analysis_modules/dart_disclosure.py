@@ -205,7 +205,13 @@ def download_business_source(key, corp_code, filing, expected_year=None):
         )
     raw = fetch_disclosure("document", key, receipt=receipt)
     if raw is None:
-        raw = _get("document.xml", key, rcept_no=receipt)
+        try:
+            raw = _get("document.xml", key, rcept_no=receipt)
+        except DartError as exc:
+            raise DartError(
+                "공시 목록은 확인됐지만 원문 ZIP을 중계하거나 직접 내려받지 못했습니다. "
+                "공시 원문 링크에서 PDF를 확인할 수 있습니다. 직접 조회 오류: " + str(exc)
+            ) from None
     narrative = extract_business_section(raw)
     heading = f"출처: DART 사업보고서 ({filing['year']}년) · 접수번호 {receipt}"
     return {

@@ -14,10 +14,35 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _binary_document(receipt):
+    """Optional dedicated HTTPS relay; DART key stays on that server."""
+    if not re.fullmatch(r"[0-9]{14}", str(receipt or "")):
+        return None
+    try:
+        import streamlit as st
+        url = str(st.secrets.get("DART_DOCUMENT_RELAY_URL", "")).rstrip("/")
+        token = str(st.secrets.get("DART_DOCUMENT_RELAY_TOKEN", ""))
+        if not re.fullmatch(r"https://[a-z0-9-]+[.]onrender[.]com", url) or len(token) < 32:
+            return None
+        req = urllib.request.Request(
+            url + "/document/" + receipt,
+            headers={"Authorization": "Bearer " + token},
+        )
+        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=35) as response:
+            raw = response.read(25_000_001)
+        return raw if 0 < len(raw) <= 25_000_000 and raw.startswith(b"PK") else None
+    except Exception:
+        return None
+
+
 def fetch_disclosure(kind, key, **params):
     """Return decoded official data, or None so the original route can retry."""
     if kind not in ("list", "document") or not re.fullmatch(r"[A-Za-z0-9]{32,64}", key or ""):
         return None
+    if kind == "document":
+        binary = _binary_document(params.get("receipt"))
+        if binary is not None:
+            return binary
     try:
         import streamlit as st
 
