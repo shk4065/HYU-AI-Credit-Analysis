@@ -18,7 +18,8 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn('options = ["DART 사업보고서"]', SOURCE)
         self.assertIn('options.append("업로드 PDF")', SOURCE)
         self.assertIn('options.append("재무정보만")', SOURCE)
-        self.assertIn('key=f"c_dart_source_choice_v2_{scope}"', SOURCE)
+        self.assertIn('choice_key = f"c_dart_source_choice_v2_{scope}"', SOURCE)
+        self.assertIn("key=choice_key", SOURCE)
         self.assertIn('key=f"c_dart_annual_filing_v2_{scope}"', SOURCE)
         self.assertNotIn("**분석 자료 선택**", SOURCE)
         self.assertNotIn("사업내용을 가져오면 기업분석을 시작할 수 있습니다.", SOURCE)
@@ -49,12 +50,13 @@ class SimpleCFlowTests(unittest.TestCase):
         self.assertIn("financial_context_fingerprint", ANALYSIS)
 
     def test_ai_request_is_user_triggered_and_review_reuse_is_safe(self):
-        self.assertIn('if (not company_result or force_analysis) and st.button(', ANALYSIS)
+        self.assertIn('needs_analysis = not company_result or force_analysis or not cached_result_current', ANALYSIS)
+        self.assertIn('if needs_analysis and st.button(', ANALYSIS)
         self.assertIn("result = run_company_analysis(", ANALYSIS)
         self.assertIn("financial_context=financial_result if isinstance(financial_result, dict) else None", ANALYSIS)
         self.assertIn("AI가 사업보고서를 분석하고 있습니다.", ANALYSIS)
         self.assertIn('st.session_state["company_analysis_result"] = result', ANALYSIS)
-        self.assertIn('if company_result and not cached_result_current and not force_analysis:', ANALYSIS)
+        self.assertIn('if company_result and not cached_result_current:', ANALYSIS)
         self.assertIn('if financial_only_mode:', ANALYSIS)
 
 

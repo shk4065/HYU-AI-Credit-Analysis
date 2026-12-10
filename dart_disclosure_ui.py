@@ -59,10 +59,11 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
         options.append("업로드 PDF")
     if st.session_state.get("access_mode") == "guest" and financial_result:
         options.append("재무정보만")
+    choice_key = f"c_dart_source_choice_v2_{scope}"
     chosen = st.selectbox(
         "분석 자료",
         options, index=0,
-        key=f"c_dart_source_choice_v2_{scope}",
+        key=choice_key,
         help="기본은 DART 사업보고서입니다. 원문이 없으면 PDF 또는 재무정보만을 선택할 수 있습니다.",
     )
     if chosen == "업로드 PDF":
@@ -82,7 +83,24 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
     if stored.get("corp_code") != code:
         stored = {}
         st.session_state.pop(filings_key, None)
-    if not stored:
+    error_key = f"c_dart_list_error_{scope}"
+    previous_error = st.session_state.get(error_key)
+    if previous_error and previous_error[0] == code:
+        st.warning("이전 공시 조회 실패: " + previous_error[1])
+    with st.container():
+        for alternate, label in (
+            ("업로드 PDF", "업로드한 PDF로 기업분석"),
+            ("재무정보만", "재무정보만 분석 (사업·기술·시장 제외)"),
+        ):
+            if alternate in options:
+                st.button(
+                    label, key=f"{choice_key}_{alternate}",
+                    on_click=st.session_state.__setitem__,
+                    args=(choice_key, alternate), use_container_width=True,
+                )
+        if not has_pdf and "재무정보만" not in options:
+            st.caption("공시가 열리지 않으면 같은 기업의 공개 사업보고서 PDF를 업로드해 분석할 수 있습니다.")
+    if not stored and not previous_error:
         st.info("기업분석 자료 준비: 사업보고서 목록은 아직 조회하지 않았습니다.")
     if st.button("DART 사업보고서 목록 조회", key=f"c_dart_list_button_{scope}"):
         try:
@@ -90,9 +108,11 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
                 filings = _annual_index(key, code)
             st.session_state[filings_key] = {"corp_code": code, "filings": filings}
             stored = st.session_state[filings_key]
+            st.session_state.pop(error_key, None)
         except DartError as error:
+            st.session_state[error_key] = (code, str(error))
             st.warning("DART 사업보고서 목록 조회 실패: " + str(error))
-            st.info("분석 버튼은 아래에 표시됩니다. 원문 조회가 불가하면 PDF를 업로드하거나 재무정보만 모드를 선택하세요.")
+            st.info("위 대체 자료를 선택하거나 DART 조회를 다시 시도해 주세요.")
     if not stored:
         st.caption("사업보고서 목록 조회 후 원문을 선택해 가져오면 AI 기업분석을 실행할 수 있습니다.")
         return {"mode": "dart"}

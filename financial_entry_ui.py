@@ -410,8 +410,6 @@ def render_financial_entry(company_id, company_name):
 
             st.session_state["financial_data"] = payload
             st.session_state["financial_analysis_result"] = result
-            # Reopen the finance review stage after every new calculation.
-            st.session_state[f"show_company_analysis_{scope}"] = False
             # A completed B calculation is not independent verification of the
             # original filing. Track exact DART import/input matches for
             # provenance; public-facing UI must not claim manual verification.
@@ -425,5 +423,7 @@ def render_financial_entry(company_id, company_name):
                     "draft_fingerprint": fingerprint(applied_draft),
                     "b_fingerprint": fingerprint(result),
                 }
-            st.success("재무분석이 완료되었습니다.")
+            # The analyzer above rejects failed/empty results. Move only this
+            # company to step 2; loading a saved result does not move the page.
+            st.session_state[f"analysis_stage_sequential_{scope}"] = "company"
             st.rerun()

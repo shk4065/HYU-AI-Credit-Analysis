@@ -340,8 +340,7 @@ if analysis_stage == "finance":
             st.session_state[analysis_stage_key] = "company"
             st.rerun()
     financial_entry_ui.render_financial_entry(company_id, company_info.get("company_name", ""))
-    if financial_result:
-        st.success("재무분석이 완료되었습니다. 아래 결과를 확인한 뒤 기업분석으로 진행하세요.")
+    if financial_complete:
         st.markdown("#### 📊 재무비율 분석 결과")
         st.caption("재무 비교 화면 v2026.12.10-sector-search · 공식 업종 자동 비교 및 검색 변경")
         # Ratios and verified BOK sector means are displayed together after B
@@ -389,8 +388,8 @@ if analysis_stage == "finance":
 
     st.divider()
 
-# C controls require a completed B analysis and an explicit next-step action.
-# None of the DART, PDF or Gemini C paths run while B is incomplete.
+# C opens after a successful B calculation or an explicit next-step action.
+# Source retrieval and the Gemini call still require explicit consent.
 if financial_complete and analysis_stage == "company":
     if st.button(
         "← 재무분석 결과 다시 보기",
@@ -399,6 +398,7 @@ if financial_complete and analysis_stage == "company":
         st.session_state[analysis_stage_key] = "finance"
         st.rerun()
     st.subheader("② 기업분석")
+    st.caption("재무분석 완료 · 분석 자료를 선택한 뒤 기업분석을 실행하세요.")
 
     documents = company_data.get("documents", [])
     source_names = document_names(documents)
@@ -497,8 +497,8 @@ if financial_complete and analysis_stage == "company":
         company_result and st.session_state.get(f"c_force_analysis_{company_id}", False)
     )
 
-    if company_result and not cached_result_current and not force_analysis:
-        st.warning("분석 자료가 변경되었습니다. 새 결과가 필요하면 '다시 분석·AI 설정'에서 다시 분석을 선택해 주세요.")
+    if company_result and not cached_result_current:
+        st.warning("현재 표시된 결과는 이전 자료의 분석입니다. 새 자료로 분석하려면 아래 실행 버튼을 눌러 주세요.")
 
     can_run_c = bool(source_text.strip()) and source_matches_b
     if company_result and cached_result_current and not force_analysis:
@@ -512,9 +512,10 @@ if financial_complete and analysis_stage == "company":
 
     # The button is displayed only when a first analysis or an explicit new run
     # is needed; merely viewing a cached result is never an API call.
-    if not company_result or force_analysis:
+    needs_analysis = not company_result or force_analysis or not cached_result_current
+    if needs_analysis:
         st.caption("AI가 자료를 읽고 분석 결과를 만드는 동안 잠시 시간이 걸릴 수 있습니다. 실행 후 완료 안내가 나올 때까지 기다려 주세요.")
-    if (not company_result or force_analysis) and st.button(
+    if needs_analysis and st.button(
         "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
         use_container_width=True,
         help="사업보고서 원문 또는 업로드 문서가 준비돼야 실행할 수 있습니다." if not can_run_c else "준비한 원문으로 AI 기업분석을 실행합니다.",

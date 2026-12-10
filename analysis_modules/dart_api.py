@@ -72,8 +72,13 @@ def _get(endpoint, key, **params):
     # The lightweight company.json call should fail promptly when DART is down.
     # A failed overview must not hang a guest's initial company selection.
     # Bulk directory discovery is optional; limit mobile blocking time.
-    max_attempts = 1 if endpoint in ("company.json", "corpCode.xml") else 2
-    timeout = 9 if endpoint == "company.json" else 11 if endpoint == "corpCode.xml" else 25
+    # Interactive C lookups should fail promptly so the user can choose a
+    # different evidence source instead of waiting through two long retries.
+    interactive_timeouts = {
+        "company.json": 9, "corpCode.xml": 11, "list.json": 8, "document.xml": 15,
+    }
+    max_attempts = 1 if endpoint in interactive_timeouts else 2
+    timeout = interactive_timeouts.get(endpoint, 25)
     context = _dart_tls_context()
     for attempt in range(max_attempts):
         try:
