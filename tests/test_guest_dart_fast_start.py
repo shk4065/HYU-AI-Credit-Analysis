@@ -21,7 +21,7 @@ class GuestDartFastStartTests(unittest.TestCase):
         self.assertIn('parse_company_overview(raw, code, official_name)', SRC)
 
     def test_one_click_exact_search_navigates_without_full_corporation_zip(self):
-        fast = SRC[SRC.index("            if direct_code:"):SRC.index("            else:\n                try:", SRC.index("            if direct_code:"))]
+        fast = SRC[SRC.index("            if direct_code:"):SRC.index("            else:\n                # Never block", SRC.index("            if direct_code:"))]
         self.assertIn("_guest_direct_match(query, api_key)", fast)
         self.assertIn("_prepare_guest_company(selected, profile)", fast)
         self.assertNotIn("_directory(api_key)", fast)
