@@ -421,4 +421,4 @@ def render_guest_dart_start():
                     "기업개황 일부 정보는 불러오지 못했습니다. "
                     "분석 단계에서 다시 조회할 수 있습니다."
                 )
-            _prepare_guest_company(selected, profile)
+            _prepare_guest_company(selected, profile, verified=bool(profile))
