@@ -71,7 +71,7 @@ def constrain_financial_only_result(result, company_name, financial_result):
     Keep the caller's normal status/error handling; C's model must actually
     succeed before a guest financial-only analysis is published.
     """
-    if result.get("status") != "success" or result.get("analysis_mode") not in ("gemini", "openai"):
+    if result.get("status") != "success" or result.get("analysis_mode") not in ("gemini", "openai", "groq"):
         return result
     result["financial_only"] = True
     result["financial_only_notice"] = (

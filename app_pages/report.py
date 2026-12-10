@@ -175,11 +175,11 @@ if has_opinion:
     st.success("저장된 검토의견을 사용할 수 있습니다.")
     if not cached_opinion:
         st.warning("현재 입력자료와 저장된 의견 생성 당시 자료가 다릅니다. 내용을 확인한 뒤 필요할 때만 다시 생성하세요.")
-report_backup_key = str(st.secrets.get("OPENAI_BACKUP_API_KEY", "") or "").strip()
-report_backup_model = str(st.secrets.get("OPENAI_BACKUP_MODEL", "gpt-5.4-mini") or "gpt-5.4-mini").strip()
+report_backup_key = str(st.secrets.get("GROQ_API_KEY", "") or "").strip()
+report_backup_model = str(st.secrets.get("GROQ_BACKUP_MODEL", "openai/gpt-oss-120b") or "openai/gpt-oss-120b").strip()
 report_backup_consent = False
 if report_backup_key:
-    report_backup_consent = st.checkbox("Gemini 장애 시 검토자료·실사 기록의 OpenAI 예비 분석에 동의합니다.", value=False, key=f"report_backup_consent_{company_scope}")
+    report_backup_consent = st.checkbox("Gemini 장애 시 검토자료·실사 기록의 Groq 예비 분석에 동의합니다.", value=False, key=f"report_backup_consent_{company_scope}")
 force_opinion = st.checkbox("새 검토의견 작성하기 (AI 사용량 발생 가능)", value=False)
 if st.button("AI 종합 검토의견 생성", type="primary", disabled=bool(company_result.get("outage_limited"))):
     if has_opinion and not force_opinion:
@@ -328,7 +328,7 @@ AI 기업진단 지원 서비스
 {list_text(financial_result.get("additional_checks", []), "자동 생성된 확인사항 없음 — 추가 확인이 불필요하다는 의미는 아님")}
 
 3. 기업 사업 분석
-{("분석 엔진: OpenAI " + str(company_result.get("ai_model") or "") if company_result.get("analysis_mode") == "openai" else "")}
+{("분석 엔진: " + ("Groq " if company_result.get("analysis_mode") == "groq" else "OpenAI ") + str(company_result.get("ai_model") or "") if company_result.get("analysis_mode") in ("openai", "groq") else "")}
 {("※ AI 장애 복구용 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인해야 합니다." if company_result.get("ai_reduced_source") else "")}
 {("※ AI 기업분석 미완료 — 원문 키워드 기반 제한 분석이며 독립 검증이 필요합니다." if company_result.get("outage_limited") else "")}
 {("※ AI 장애 복구용 핵심 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인해야 합니다." if company_result.get("gemini_reduced_source") else "")}

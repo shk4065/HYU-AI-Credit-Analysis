@@ -29,8 +29,8 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(payload["raw_text"], "원문")
             self.assertEqual(payload["financial_analysis"]["indicators"]["current_ratio"], 120)
             merged = ca._merge_ai({"business_analysis":{}},result)
-            self.assertEqual(merged["analysis_mode"],"openai")
-            self.assertEqual(merged["ai_model"],"gpt-5.4-mini")
+            self.assertEqual(merged["analysis_mode"],"groq")
+            self.assertEqual(merged["ai_model"],"openai/gpt-oss-120b")
 
     def test_no_key_or_auth_error_no_backup(self):
         for status,key in [(503,""),(401,"test-key"),(403,"test-key"),(404,"test-key")]:
@@ -48,16 +48,18 @@ class BackupTests(unittest.TestCase):
             with self.assertRaises(ab.BackupUnavailable): ca._run_ai_with_backup({"raw_text":"원문"}, {}, "test-key")
             backup.assert_called_once()
 
-    def test_openai_fixed_endpoint_no_storage_or_sdk_retry(self):
+    def test_groq_fixed_endpoint_and_bounded_output_no_sdk_retry(self):
         import sys
         from types import ModuleType
         module=ModuleType("openai")
         module.OpenAI=MagicMock()
         with patch.dict(sys.modules,{"openai":module}):
-            ab.backup_completion("test-key", "gpt-5.4-mini", [{"role":"user","content":"JSON"}], json_mode=True)
-        self.assertEqual(module.OpenAI.call_args.kwargs["base_url"],"https://api.openai.com/v1")
+            ab.backup_completion("test-key", "openai/gpt-oss-120b", [{"role":"user","content":"JSON"}], json_mode=True)
+        self.assertEqual(module.OpenAI.call_args.kwargs["base_url"],"https://api.groq.com/openai/v1")
         self.assertEqual(module.OpenAI.call_args.kwargs["max_retries"],0)
-        self.assertFalse(module.OpenAI.return_value.chat.completions.create.call_args.kwargs["store"])
+        request = module.OpenAI.return_value.chat.completions.create.call_args.kwargs
+        self.assertLessEqual(request["max_completion_tokens"],2300)
+        self.assertEqual(request["reasoning_effort"],"low")
 
     def test_private_source_explicit_consent_and_result_wiring(self):
         root=Path(__file__).resolve().parents[1]
@@ -66,6 +68,6 @@ class BackupTests(unittest.TestCase):
         self.assertIn('or allow_private_backup else ""',analysis)
         self.assertIn('value=False, key=f"c_backup_consent_',analysis)
         self.assertIn('backup_key=report_backup_key if report_backup_consent else ""',report)
-        self.assertIn('get("analysis_mode") in ("gemini", "openai")', (root/"ui_progress.py").read_text())
+        self.assertIn('get("analysis_mode") in ("gemini", "openai", "groq")', (root/"ui_progress.py").read_text())
 
 if __name__=="__main__": unittest.main()

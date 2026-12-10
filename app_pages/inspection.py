@@ -102,7 +102,7 @@ if not questions:
     st.warning("기업분석 질문이 없습니다. 기업분석 결과를 먼저 저장해 주세요. 예시 질문을 실제 실사 기록으로 저장하지 않습니다.")
     st.stop()
 
-if company_result.get("analysis_mode") not in ("gemini", "openai"):
+if company_result.get("analysis_mode") not in ("gemini", "openai", "groq"):
     st.warning("현재 질문은 생성형 AI 분석이 아닌 규칙 기반 결과일 수 있습니다. 원문 확인 후 사용하세요.")
 else:
     st.caption(f"확인할 질문 {len(questions)}개")

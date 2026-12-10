@@ -1,6 +1,7 @@
 """Opt-in independent provider; never transmit secrets or private data by default."""
-DEFAULT_BACKUP_MODEL = "gpt-5.4-mini"
-BACKUP_MODELS = frozenset({DEFAULT_BACKUP_MODEL, "gpt-5.4-mini-2026-03-17"})
+DEFAULT_BACKUP_MODEL = "openai/gpt-oss-120b"
+BACKUP_MODELS = frozenset({DEFAULT_BACKUP_MODEL, "openai/gpt-oss-20b"})
+BACKUP_VERSION = "2026-12-10-groq-free-v1"
 
 
 def backup_model(value):
@@ -20,10 +21,11 @@ def backup_completion(key, model, messages, *, json_mode=False, max_tokens=8192)
     if not isinstance(key, str) or not key.strip():
         raise ValueError("예비 AI API 키 미설정")
     from openai import OpenAI
-    client = OpenAI(api_key=key.strip(), base_url="https://api.openai.com/v1",
+    client = OpenAI(api_key=key.strip(), base_url="https://api.groq.com/openai/v1",
                     timeout=60, max_retries=0)
-    request = {"model": backup_model(model), "messages": messages, "store": False,
-               "max_completion_tokens": max_tokens}
+    request = {"model": backup_model(model), "messages": messages, "max_completion_tokens": min(max_tokens, 2300),
+               "temperature": 0.2, "reasoning_effort": "low",
+               "extra_body": {"include_reasoning": False}}
     if json_mode:
         request["response_format"] = {"type": "json_object"}
     return client.chat.completions.create(**request)

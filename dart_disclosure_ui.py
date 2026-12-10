@@ -12,7 +12,7 @@ import streamlit as st
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import annual_filings, download_business_source
 
-DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v5"
+DISCLOSURE_UI_VERSION = "2026-12-10-official-disclosure-v6"
 
 
 def _normalized(name):
@@ -273,7 +273,7 @@ def render_compact_dart_source(scope, company_name, financial_result, has_pdf,
     prior = company_result or {}
     fin_hash = hashlib.sha256(json.dumps(financial_result, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
     already_done = bool(source and prior.get("status") == "success"
-                        and prior.get("analysis_mode") in ("gemini", "openai")
+                        and prior.get("analysis_mode") in ("gemini", "openai", "groq")
                         and prior.get("financial_context_fingerprint") == fin_hash
                         and prior.get("source_document_name") == source.get("source_name")
                         and prior.get("source_text_fingerprint") == source_fingerprint(
