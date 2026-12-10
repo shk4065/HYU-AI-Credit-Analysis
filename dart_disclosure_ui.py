@@ -18,12 +18,8 @@ def _normalized(name):
 
 def _verified_dart_corp(scope, company_name):
     info = st.session_state.get(f"dart_verified_corp_{scope}")
-    if not isinstance(info, dict):
-        # Existing guest sessions created before this integration already
-        # retain one vetted selection in dart_matches_<guest-id>.
-        choices = st.session_state.get(f"dart_matches_{scope}") or []
-        if len(choices) == 1:
-            info = choices[0]
+    # A local company directory candidate is not a live verified entity.
+    # Do not infer verified identity from exactly one search result.
     if not isinstance(info, dict):
         return None
     if _normalized(info.get("corp_name")) != _normalized(company_name):
@@ -77,13 +73,32 @@ def render_dart_primary_source(scope, company_name, financial_result, has_pdf):
 
     years = financial_result.get("financial_years", []) if isinstance(financial_result, dict) else []
     expected_year = int(years[-1]) if len(years) >= 2 else None
-    try:
-        filings = _annual_index(key, code)
-    except DartError as error:
-        st.warning("DART 사업보고서 목록 조회 실패: " + str(error))
+
+    # Rendering this page must not make a blocking network request. The
+    # disclosure list API and XML ZIP are optional, explicit user actions.
+    # A slow DART host previously kept the ② AI analysis button invisible.
+    filings_key = f"c_dart_filings_{scope}"
+    stored = st.session_state.get(filings_key) or {}
+    if stored.get("corp_code") != code:
+        stored = {}
+        st.session_state.pop(filings_key, None)
+    if not stored:
+        st.info("기업분석 자료 준비: 사업보고서 목록은 아직 조회하지 않았습니다.")
+    if st.button("DART 사업보고서 목록 조회", key=f"c_dart_list_button_{scope}"):
+        try:
+            with st.spinner("사업보고서 목록 확인 중입니다. DART 응답이 느릴 수 있습니다..."):
+                filings = _annual_index(key, code)
+            st.session_state[filings_key] = {"corp_code": code, "filings": filings}
+            stored = st.session_state[filings_key]
+        except DartError as error:
+            st.warning("DART 사업보고서 목록 조회 실패: " + str(error))
+            st.info("분석 버튼은 아래에 표시됩니다. 원문 조회가 불가하면 PDF를 업로드하거나 재무정보만 모드를 선택하세요.")
+    if not stored:
+        st.caption("사업보고서 목록 조회 후 원문을 선택해 가져오면 AI 기업분석을 실행할 수 있습니다.")
         return {"mode": "dart"}
+    filings = stored.get("filings") or []
     if not filings:
-        st.info("최근 5년간 이 기업의 사업보고서를 찾지 못했습니다. PDF 분석을 이용해 주세요.")
+        st.info("최근 5년간 이 기업의 사업보고서를 찾지 못했습니다. 다른 자료를 이용해 주세요.")
         return {"mode": "dart"}
     # Keep the list legible. Every option remains unambiguously tied to the
     # official receipt, and the full receipt is exposed under source details.

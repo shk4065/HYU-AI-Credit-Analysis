@@ -462,6 +462,8 @@ if company_result and cached_result_current and not force_analysis:
     st.caption("② 기업분석 완료 · 아래 결과를 확인하세요")
 if not source_text.strip() and source_mode == "limited":
     st.caption("먼저 재무분석을 완료하면 AI 분석을 실행할 수 있습니다.")
+elif not source_text.strip() and source_mode == "dart":
+    st.info("기업분석 시작 전 위에서 'DART 사업보고서 목록 조회' 후 '① 사업내용 가져오기'를 실행해 주세요. 원문 조회 중에는 분석 실행 버튼이 화면에서 사라지지 않습니다.")
 elif not source_text.strip() and source_mode == "pdf":
     st.caption("PDF 자료를 준비한 뒤 분석을 실행해 주세요.")
 
@@ -472,6 +474,7 @@ if not company_result or force_analysis:
 if (not company_result or force_analysis) and st.button(
     "② AI 기업분석 실행", type="primary", disabled=not can_run_c,
     use_container_width=True,
+    help="사업보고서 원문 또는 업로드 문서가 준비돼야 실행할 수 있습니다." if not can_run_c else "준비한 원문으로 AI 기업분석을 실행합니다.",
 ):
     try:
         # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
