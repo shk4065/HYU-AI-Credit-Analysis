@@ -10,6 +10,8 @@ import streamlit as st
 from analysis_modules.dart_api import DartError
 from analysis_modules.dart_disclosure import annual_filings, download_business_source
 
+DISCLOSURE_UI_VERSION = "2026-12-10-demo-source-v2"
+
 
 def _normalized(name):
     name = re.sub(r"주식회사|㈜|\(주\)", "", str(name or ""), flags=re.I)

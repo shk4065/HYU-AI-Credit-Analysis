@@ -10,7 +10,7 @@ import re
 
 import streamlit as st
 
-FINANCIAL_UI_VERSION = "2026-12-01-mobile-finance-v7"
+FINANCIAL_UI_VERSION = "2026-12-10-demo-handoff-v8"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,

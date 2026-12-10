@@ -14,7 +14,7 @@ import analysis_modules.financial_autofill as financial_autofill
 import financial_entry_ui
 # Reload only on a version mismatch. Reloading on every Streamlit widget
 # rerun could interfere with concurrent app sessions.
-if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-01-mobile-finance-v7":
+if getattr(financial_entry_ui, "FINANCIAL_UI_VERSION", None) != "2026-12-10-demo-handoff-v8":
     importlib.reload(financial_autofill)
     importlib.reload(financial_entry_ui)
     # Refresh the DART results renderer after live deployment too.
@@ -405,7 +405,11 @@ if financial_complete and analysis_stage == "company":
     financial_pdf = st.session_state.get(f"b_fin_{company_id}_source_file")
 
     # Present the DART source BEFORE any PDF source selection.
-    from dart_disclosure_ui import render_dart_primary_source
+    import dart_disclosure_ui
+    # Community Cloud can update page code while imported modules stay loaded.
+    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-demo-source-v2":
+        importlib.reload(dart_disclosure_ui)
+    render_dart_primary_source = dart_disclosure_ui.render_dart_primary_source
     from analysis_modules.dart_financial_only_c import (
         financial_only_source, constrain_financial_only_result,
     )
