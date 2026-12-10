@@ -26,6 +26,11 @@ def select_company():
     st.session_state["company_data"] = {"company_id": "test-company", "company_info": {"company_name": "삼성전자"}}
     st.session_state["dart_verified_corp_test-company"] = {"corp_code": "12345678"}
 st.button("테스트 기업 선택", on_click=select_company)
+
+def apply_test_draft():
+    st.session_state["dart_applied_test-company"] = {"draft_fingerprint": "fixture"}
+
+st.button("테스트 금액 반영", on_click=apply_test_draft)
 # Run exactly the production banner construction and refresh code, without
 # running production page bodies or performing DART, AI or DB calls.
 tail = source[source.index("page = st.navigation(pages)"):]

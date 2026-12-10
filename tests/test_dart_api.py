@@ -153,6 +153,52 @@ class DartFinancialImportTests(unittest.TestCase):
         self.assertNotIn("revenue", draft["values"])
         self.assertEqual(draft["values"]["total_equity"]["current"], "260")
 
+    def test_current_totals_prefer_standard_id_and_exact_alias(self):
+        draft = make_draft({"status": "000", "list": [
+            row("ifrs-full_CurrentAssets", "유동자산", "400", "500"),
+            row("custom_CurrentAssets", "유동자산", "99", "98"),
+            row("custom_CurrentLiabilities", "유동부채합계", "200", "250"),
+            row("ifrs-full_NoncurrentLiabilities", "유동부채", "123", "124"),
+        ]}, 2025, "CFS", CODE)
+        self.assertEqual(draft["values"]["current_assets"], {"previous": "400", "current": "500"})
+        self.assertEqual(draft["values"]["current_liabilities"]["current"], "250")
+
+    def test_current_conflicts_are_resolved_only_by_exact_balance_identity(self):
+        rows = [
+            row("ifrs-full_CurrentAssets", "유동자산", "400", "500"),
+            row("ifrs-full_CurrentAssets", "유동자산", "401", "501"),
+            row("ifrs-full_Assets", "자산총계", "900", "1000"),
+            row("ifrs-full_NoncurrentAssets", "비유동자산", "500", "500"),
+            row("ifrs-full_Liabilities", "부채총계", "300", "400"),
+            row("ifrs-full_NoncurrentLiabilities", "비유동부채", "100", "150"),
+        ]
+        draft = make_draft({"status": "000", "list": rows}, 2025, "CFS", CODE)
+        self.assertEqual(draft["values"]["current_assets"]["current"], "500")
+        self.assertEqual(draft["values"]["current_liabilities"]["current"], "250")
+        self.assertIn("차감 계산", draft["sources"]["current_liabilities"]["page"])
+        self.assertEqual(draft["diagnostic"]["derived_fields"], ["current_liabilities"])
+        self.assertIn("유동부채", " ".join(draft["warnings"]))
+        self.assertNotIn("current_liabilities", " ".join(draft["warnings"]))
+        rows[2]["thstrm_amount"] = "1003"
+        rejected = make_draft({"status": "000", "list": rows}, 2025, "CFS", CODE)
+        self.assertNotIn("current_assets", rejected["values"])
+        self.assertIn("current_assets", rejected["diagnostic"]["ambiguous_fields"])
+
+    def test_current_totals_do_not_mix_filings_or_bases(self):
+        rows = [
+            row("ifrs-full_Assets", "자산총계", "900", "1000", rcept_no="20260301000001"),
+            row("ifrs-full_NoncurrentAssets", "비유동자산", "500", "500", rcept_no="20260301000002"),
+            row("ifrs-full_Liabilities", "부채총계", "300", "400"),
+            row("ifrs-full_NoncurrentLiabilities", "비유동부채", "100", "150", fs_div="OFS"),
+            row("ifrs-full_Equity", "자본총계", "600", "600"),
+        ]
+        draft = make_draft({"status": "000", "list": rows}, 2025, "CFS", CODE)
+        self.assertNotIn("current_assets", draft["values"])
+        self.assertNotIn("current_liabilities", draft["values"])
+
+    def test_numeric_zero_is_not_missing(self):
+        self.assertEqual(_amount(0), 0)
+
     def test_missing_and_other_company_not_accepted(self):
         with self.assertRaises(DartError):
             make_draft({"status": "000", "list": [

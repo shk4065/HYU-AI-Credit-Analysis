@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-chevron-v1"
+PROGRESS_UI_VERSION = "2026-12-10-chevron-v2"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -160,8 +160,10 @@ def render_workflow_progress(state, page_title, target=None):
     detail = ""
     if current == 1:
         index, label, next_label = analysis_substep(state, result)
-        detail = ('<div class="workflow-detail" role="status"><strong>세부 ' + str(index)
-                  + '/7 · ' + escape(label) + '</strong><span>' + escape(next_label) + '</span></div>')
+        current_label = f"세부 {index}/7 · {label}"
+        detail = ('<div class="workflow-detail" role="status"><strong title="' + escape(current_label)
+                  + '">' + escape(current_label) + '</strong><span title="' + escape(next_label)
+                  + '">' + escape(next_label) + '</span></div>')
     company_name = result.get("company_name") or "미선택"
     company_line = ('<div class="workflow-company"><span>분석 기업</span><strong>'
                     + escape(company_name) + '</strong></div>')

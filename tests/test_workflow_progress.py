@@ -134,7 +134,7 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("flex-wrap: nowrap !important", main)
         self.assertIn("min-height: 56px !important", main)
         self.assertIn("min-height: 50px !important", main)
-        self.assertIn("min-height: 51px !important", main)
+        self.assertIn("min-height: 30px !important", main)
         self.assertIn("line-height: 1.35 !important", main)
 
     def test_native_slots_keep_labels_together_and_refresh_independently(self):
@@ -171,9 +171,9 @@ class WorkflowProgressTests(unittest.TestCase):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn(".workflow-detail strong", main)
         self.assertIn("overflow-y: auto !important", main)
-        self.assertIn("font-size: 1.06rem !important", main)
-        self.assertIn("font-size: .95rem !important", main)
-        self.assertIn("margin-top: 2px", main)
+        self.assertIn("font-size: clamp(.70rem, 3.25vw, .96rem) !important", main)
+        self.assertIn("font-size: clamp(.60rem, 2.8vw, .78rem) !important", main)
+        self.assertIn("text-align: right", main)
 
     def test_chevron_colors_follow_stage_state(self):
         visual = self.module.stage_visual_state

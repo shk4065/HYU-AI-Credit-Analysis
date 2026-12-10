@@ -17,12 +17,15 @@ with sync_playwright() as pw:
         shell = page.locator(".st-key-workflow_sticky_shell")
         shell.wait_for(timeout=30000)
         page.locator(".workflow-company").get_by_text("미선택").wait_for(timeout=15000)
-        for stage in ("initial", "analysis"):
+        for stage in ("initial", "analysis", "calculation"):
             if stage == "analysis":
                 page.get_by_role("button", name="테스트 기업 선택").click()
                 page.locator(".workflow-company").get_by_text("삼성전자").wait_for(timeout=15000)
                 shell.get_by_role("link", name="재무·기업", exact=True).click(timeout=15000)
                 page.locator(".workflow-detail").wait_for(timeout=15000)
+            if stage == "calculation":
+                page.get_by_role("button", name="테스트 금액 반영").click()
+                page.locator(".workflow-detail").get_by_text("세부 3/7 · 재무비율 계산", exact=True).wait_for(timeout=15000)
             page.wait_for_timeout(700)
             data = shell.evaluate("""el => {
                 const rect = e => {const r=e.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
@@ -31,6 +34,7 @@ with sync_playwright() as pw:
                 const detail=el.querySelector('.workflow-detail');
                 return {shell:rect(el), head:rect(head), tiles:tiles.map(rect),
                     detail:detail?rect(detail):null,
+                    detailParts:detail?[...detail.children].map(e=>({rect:rect(e),font:parseFloat(getComputedStyle(e).fontSize),color:getComputedStyle(e).color,text:e.innerText,scroll:e.scrollWidth,client:e.clientWidth})):[],
                     scrollHeight:el.scrollHeight, clientHeight:el.clientHeight,
                     ancestry:[head,tiles[0],tiles[2],detail].filter(Boolean).map(n=>{let a=[];for(let e=n;e&&e!==el;e=e.parentElement){const c=getComputedStyle(e);a.push({tag:e.tagName,test:e.getAttribute("data-testid"),cls:e.className,rect:rect(e),height:c.height,minHeight:c.minHeight,position:c.position,display:c.display,flex:c.flex,margin:c.margin,gap:c.gap});}return a;}),
                     text:[...tiles].map(t=>{const p=[...t.querySelectorAll("p")].find(p=>p.getBoundingClientRect().width>0)||t;const range=document.createRange();range.selectNodeContents(p);const tr=range.getBoundingClientRect();return {text:p.innerText,width:t.getBoundingClientRect().width,scroll:tr.width,color:getComputedStyle(t).backgroundColor}})};
@@ -48,10 +52,17 @@ with sync_playwright() as pw:
             assert [t["color"] for t in data["text"]] == expected, data
             if data["detail"]:
                 assert max(t["bottom"] for t in data["tiles"]) <= data["detail"]["y"]+1, data
+                left,right=data["detailParts"]
+                assert abs(left["rect"]["y"]-right["rect"]["y"]) <= 5, data
+                assert left["rect"]["right"] <= right["rect"]["x"]+1, data
+                assert left["font"] > right["font"] and left["color"] != right["color"], data
+                assert abs(right["rect"]["right"]-data["detail"]["right"]) <= 3, data
+                if stage=="calculation":
+                    assert all(p["scroll"] <= p["client"]+1 for p in data["detailParts"]), data
             assert data["shell"]["h"] <= h*.33+4, data
             assert all(0 < t["scroll"] <= t["width"]-8 for t in data["text"]), data
             assert all("\\u00a0" not in t["text"] for t in data["text"]), data
-            if stage=="analysis":
+            if stage=="calculation":
                 page.evaluate("""() => {const m=document.querySelector('[data-testid="stMain"]'); if(m)m.scrollTop=600; window.scrollTo(0,600);}""")
                 page.wait_for_timeout(400)
                 page.screenshot(path=str(out / f"{w}x{h}-scroll.png"))

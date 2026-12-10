@@ -23,9 +23,21 @@ FIELDS = {
     "operating_profit": ({"dart_OperatingIncomeLoss", "ifrs-full_ProfitLossFromOperatingActivities"}, {"영업이익(손실)", "영업이익", "영업손익", "영업손실"}),
     "total_liabilities": ({"ifrs-full_Liabilities", "ifrs_Liabilities"}, {"부채총계"}),
     "total_equity": ({"ifrs-full_Equity", "ifrs_Equity"}, {"자본총계"}),
-    "current_assets": ({"ifrs-full_CurrentAssets", "ifrs_CurrentAssets"}, {"유동자산"}),
-    "current_liabilities": ({"ifrs-full_CurrentLiabilities", "ifrs_CurrentLiabilities"}, {"유동부채"}),
+    "current_assets": ({"ifrs-full_CurrentAssets", "ifrs_CurrentAssets"}, {"유동자산", "유동자산합계", "유동자산총계", "유동자산(계)"}),
+    "current_liabilities": ({"ifrs-full_CurrentLiabilities", "ifrs_CurrentLiabilities"}, {"유동부채", "유동부채합계", "유동부채총계", "유동부채(계)"}),
 }
+
+FIELD_LABELS = {
+    "revenue": "매출액", "operating_profit": "영업이익", "total_liabilities": "부채총계",
+    "total_equity": "자본총계", "current_assets": "유동자산", "current_liabilities": "유동부채",
+}
+# Supporting balance-sheet totals used only for exact arithmetic cross-checks.
+_BALANCE_SUPPORT = {
+    "total_assets": ({"ifrs-full_Assets", "ifrs_Assets"}, {"자산총계", "자산합계"}),
+    "noncurrent_assets": ({"ifrs-full_NoncurrentAssets", "ifrs_NoncurrentAssets"}, {"비유동자산", "비유동자산합계"}),
+    "noncurrent_liabilities": ({"ifrs-full_NoncurrentLiabilities", "ifrs_NoncurrentLiabilities"}, {"비유동부채", "비유동부채합계"}),
+}
+_CURRENT_FIELDS = {"current_assets", "current_liabilities"}
 
 
 class DartError(ValueError):
@@ -191,7 +203,7 @@ def search_corporations(rows, query):
 
 
 def _amount(value):
-    s = re.sub(r"[,\s]", "", str(value or ""))
+    s = re.sub(r"[,\s]", "", str(value if value is not None else ""))
     if not s or s in ("-", "—"):
         return None
     if re.fullmatch(r"\(-?\d+\)", s):
@@ -201,23 +213,47 @@ def _amount(value):
     return int(s)
 
 
-def _account_key(row):
-    """Match strictly by financial-statement section and standard IDs/names.
-
-    Some issuers use different XBRL IDs for the same displayed major
-    account; exact Korean labels are accepted as a conservative fallback.
-    """
+def _account_match(row, fields=FIELDS):
+    """Prefer an exact official XBRL ID to an exact Korean account name."""
     section = row.get("sj_div")
     if section not in ("BS", "IS", "CIS"):
-        return None
+        return None, 0
     ident = str(row.get("account_id", "")).strip()
     name = re.sub(r"\s+", "", str(row.get("account_nm", "")))
-    expected = ("total_liabilities", "total_equity", "current_assets", "current_liabilities") if section == "BS" else ("revenue", "operating_profit")
+    expected = (
+        [field for field in fields if field not in ("revenue", "operating_profit")]
+        if section == "BS" else [field for field in fields if field in ("revenue", "operating_profit")]
+    )
     for field in expected:
-        ids, names = FIELDS[field]
-        if ident in ids or name in {re.sub(r"\s+", "", item) for item in names}:
-            return field
-    return None
+        if ident in fields[field][0]:
+            return field, 2
+    # A known standard ID for a different metric must not be reclassified by a name.
+    if any(ident in ids for ids, _ in {**FIELDS, **_BALANCE_SUPPORT}.values()):
+        return None, 0
+    for field in expected:
+        if name in {re.sub(r"\s+", "", item) for item in fields[field][1]}:
+            return field, 1
+    return None, 0
+
+
+def _account_key(row):
+    return _account_match(row)[0]
+
+
+def _best_candidates(candidates):
+    """Return distinct amount pairs at the best evidence rank; never pick by order."""
+    if not candidates:
+        return {}
+    best_rank = max(rank for rank, _, _ in candidates)
+    return {pair: name for rank, pair, name in candidates if rank == best_rank}
+
+
+def _balance_difference(total, noncurrent):
+    if total is None or noncurrent is None:
+        return None
+    if any(t < n or n < 0 for t, n in zip(total, noncurrent)):
+        return None
+    return tuple(t - n for t, n in zip(total, noncurrent))
 
 
 def _diagnose_rows(rows, basis, corp_code):
@@ -251,24 +287,78 @@ def make_draft(payload, year, basis, expected_corp_code):
     diagnostic = _diagnose_rows(rows, basis, expected_corp_code)
     values = {}
     sources = {}
+    candidates = {}
+    support = {}
     ambiguous = set()
+    derived = set()
+    # Keep receipt number separate for arithmetic; never mix distinct filings.
+    receipts = set()
     for row in rows:
         if row.get("corp_code") != expected_corp_code or row.get("fs_div") not in (None, "", basis):
             continue
-        field = _account_key(row)
-        if not field:
+        if str(row.get("bsns_year") or year) != str(year) or str(row.get("reprt_code") or "11011") != "11011":
             continue
         pair = (_amount(row.get("frmtrm_amount")), _amount(row.get("thstrm_amount")))
         if None in pair:
             continue
-        if field in values and values[field] != pair:
-            ambiguous.add(field)
+        field, rank = _account_match(row)
+        if field:
+            candidates.setdefault(field, []).append((rank, pair, str(row.get("account_nm", ""))))
+        aux, aux_rank = _account_match(row, _BALANCE_SUPPORT)
+        if aux:
+            support.setdefault(aux, []).append((aux_rank, pair, str(row.get("account_nm", ""))))
+        if (field or aux) and row.get("rcept_no"):
+            receipts.add(str(row["rcept_no"]))
+    for field, found in candidates.items():
+        # Preserve the existing conflict protection for all other metrics.
+        best = _best_candidates(found) if field in _CURRENT_FIELDS else {pair: name for _, pair, name in found}
+        if len(best) == 1:
+            pair, name = next(iter(best.items()))
+            values[field], sources[field] = pair, name
         else:
-            values[field] = pair
-            sources[field] = str(row.get("account_nm", ""))
-    for field in ambiguous:
-        values.pop(field, None)
-        sources.pop(field, None)
+            ambiguous.add(field)
+    # When current totals are missing/conflicting, the same filing's verified
+    # totals minus noncurrent totals can provide an exact independent check.
+    # Never use this if receipt identifiers conflict or supporting rows conflict.
+    if len(receipts) <= 1:
+        aux_values = {}
+        for field, found in support.items():
+            best = _best_candidates(found)
+            if len(best) == 1:
+                aux_values[field] = next(iter(best))
+        for field, total, noncurrent, source_name in (
+            ("current_assets", aux_values.get("total_assets"), aux_values.get("noncurrent_assets"), "자산총계 − 비유동자산"),
+            ("current_liabilities", values.get("total_liabilities"), aux_values.get("noncurrent_liabilities"), "부채총계 − 비유동부채"),
+        ):
+            if field in values:
+                continue
+            difference = _balance_difference(total, noncurrent)
+            if difference is None:
+                continue
+            best = _best_candidates(candidates.get(field, []))
+            if field in ambiguous and difference not in best:
+                continue
+            values[field] = difference
+            if difference in best:
+                sources[field] = best[difference] + " (합계 대조)"
+            else:
+                sources[field] = source_name + " (공시 금액 차감 계산)"
+                derived.add(field)
+            ambiguous.discard(field)
+    missing = set(FIELDS) - set(values) - ambiguous
+    warnings = []
+    if missing:
+        warnings.append("공시 금액 미확인: " + ", ".join(FIELD_LABELS[field] for field in sorted(missing))
+                        + " · 해당 계정의 전기·당기 금액을 공시 원문에서 확인해 주세요.")
+    if ambiguous:
+        warnings.append("중복 계정의 금액 불일치: " + ", ".join(FIELD_LABELS[field] for field in sorted(ambiguous))
+                        + " · 임의 반영하지 않았습니다.")
+    if derived:
+        warnings.append("공시 합계로 계산한 금액: " + ", ".join(FIELD_LABELS[field] for field in sorted(derived))
+                        + " · 총계와 비유동 금액의 차이이며 원본을 확인해 주세요.")
+    diagnostic["missing_fields"] = sorted(missing)
+    diagnostic["ambiguous_fields"] = sorted(ambiguous)
+    diagnostic["derived_fields"] = sorted(derived)
     if not values:
         if not rows:
             reason = "DART가 금액 행을 제공하지 않았습니다. 다른 회계연도를 선택해 주세요."
@@ -289,7 +379,7 @@ def make_draft(payload, year, basis, expected_corp_code):
         "basis": "연결" if basis == "CFS" else "별도",
         "values": {k: {"previous": str(v[0]), "current": str(v[1])} for k, v in values.items()},
         "sources": {k: {"file": "Open DART API", "page": name} for k, name in sources.items()},
-        "warnings": [f"미확인 또는 중복 계정: {', '.join(sorted(set(FIELDS) - set(values)))}"] if len(values) != len(FIELDS) else [],
+        "warnings": warnings,
         "origin": "opendart",
         "corp_code": expected_corp_code,
         "report_code": "11011",

@@ -22,7 +22,9 @@ jobs:
           for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8501/_stcore/health; then break; fi; sleep 1; done
           python tests/mobile_progress_browser.py
       - name: Unit tests
-        run: python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_workflow_progress.py' -v
+          python -m unittest discover -s tests -p 'test_dart_api.py' -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:

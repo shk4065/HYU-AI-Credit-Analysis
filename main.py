@@ -310,15 +310,40 @@ st.markdown(
         --stage-bg: #e1e5eb; --stage-fg: #344054;
     }
     .workflow-detail {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
         padding: 5px 2px 0;
         border-top: 1px solid rgba(125,132,145,.23);
         color: var(--workflow-fg, #20252d);
-        word-break: keep-all;
-        overflow-wrap: anywhere;
+        min-width: 0;
     }
-    .workflow-detail strong, .workflow-detail span { display: block; line-height: 1.35; }
-    .workflow-detail strong { font-size: 1.06rem !important; }
-    .workflow-detail span { font-size: .95rem !important; margin-top: 2px; }
+    .workflow-detail strong, .workflow-detail span {
+        display: block;
+        min-width: 0;
+        white-space: nowrap;
+        line-height: 1.4;
+    }
+    .workflow-detail strong {
+        flex: 0 0 auto;
+        max-width: 65%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: clamp(.70rem, 3.25vw, .96rem) !important;
+    }
+    .workflow-detail span {
+        flex: 1 1 auto;
+        text-align: right;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: clamp(.60rem, 2.8vw, .78rem) !important;
+        color: #667085;
+    }
+    @media (prefers-color-scheme: dark) {
+        .workflow-detail span { color: #b7c0ce; }
+    }
     /* Actual Chromium geometry exposed negative margins in Streamlit. */
     .st-key-workflow_sticky_shell [data-testid="stMarkdownContainer"] {
         margin-bottom: 0 !important;
@@ -337,7 +362,7 @@ st.markdown(
     .st-key-workflow_sticky_shell [data-testid="stElementContainer"]:has(.workflow-nav-detail),
     .st-key-workflow_sticky_shell [data-testid="stLayoutWrapper"]:has(> [data-testid="stElementContainer"] .workflow-nav-detail) {
         height: auto !important;
-        min-height: 51px !important;
+        min-height: 30px !important;
         flex-shrink: 0 !important;
     }
     .st-key-workflow_stage_links [data-testid="stHorizontalBlock"],
@@ -500,7 +525,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-chevron-v1":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-chevron-v2":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:
