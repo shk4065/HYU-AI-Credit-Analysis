@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v6"
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v7"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -159,37 +159,38 @@ def render_workflow_progress(state, page_title, target=None):
     company_line = ('<div class="workflow-company"><span>분석 기업</span><strong>'
                     + escape(company_name) + '</strong></div>')
     if target is not None:
-        # Native page links do not create input widgets or reset the browser
-        # session like an ordinary HTML hyperlink. Re-render the same slot
-        # after page actions, without duplicate widget keys.
-        with target.container():
-            st.markdown(
-                '<section class="workflow-progress workflow-nav-heading" aria-label="기업진단 진행 현황">'
-                '<div class="workflow-progress-top"><strong>진행 현황</strong>'
-                f'<span>진행 기록 {completed}/3 · 보고서 완료는 다운로드 후 확인</span></div>'
-                + company_line + '</section>',
+        # A permanent placeholder for each element prevents transient overlap
+        # when the before/after-page status refresh updates the sticky banner.
+        target["heading"].markdown(
+            '<section class="workflow-progress workflow-nav-heading" aria-label="기업진단 진행 현황">'
+            '<div class="workflow-progress-top"><strong>진행 현황</strong>'
+            f'<span>진행 기록 {completed}/3</span></div>'
+            + company_line + '</section>',
+            unsafe_allow_html=True,
+        )
+        short_labels = ("기업자료", "재무·기업", "현장실사", "보고서")
+        for idx, (_, label, _) in enumerate(STEPS):
+            status = "진행 중" if statuses[idx] == "대기" and idx == current else statuses[idx]
+            if idx == 3 and not result["inspection"] and idx != current:
+                status = "대기"
+            enabled = stage_link_enabled(idx, current, result)
+            # Nonbreaking spaces keep the Korean status and the complete
+            # navigation label on a single line, including in mobile cards.
+            label_text = (short_labels[idx] + " · " + status).replace(" ", "\\u00a0")
+            target["links"][idx].page_link(
+                STAGE_ROUTES[idx],
+                label=label_text,
+                use_container_width=True,
+                disabled=not enabled,
+                help="이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요.",
+            )
+        if detail:
+            target["detail"].markdown(
+                '<section class="workflow-progress workflow-nav-detail">' + detail + '</section>',
                 unsafe_allow_html=True,
             )
-            with st.container(key="workflow_stage_links"):
-                columns = st.columns(4, gap="small")
-                short_labels = ("기업자료", "재무·기업", "현장실사", "보고서")
-                for idx, (_, label, _) in enumerate(STEPS):
-                    status = "진행 중" if statuses[idx] == "대기" and idx == current else statuses[idx]
-                    if idx == 3 and not result["inspection"] and idx != current:
-                        status = "대기"
-                    enabled = stage_link_enabled(idx, current, result)
-                    with columns[idx]:
-                        st.page_link(
-                            STAGE_ROUTES[idx],
-                            label=f"**{short_labels[idx]}** · {status}",
-                            use_container_width=True,
-                            disabled=not enabled,
-                            help="이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요.",
-                        )
-            # Always occupy the same final element position on both renders.
-            # Do not repeat the current page name when the active tile already shows it.
-            st.markdown('<section class="workflow-progress workflow-nav-detail">' + detail + '</section>',
-                        unsafe_allow_html=True)
+        else:
+            target["detail"].empty()
         return
     render = st
     render.markdown(

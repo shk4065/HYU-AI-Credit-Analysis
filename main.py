@@ -173,34 +173,46 @@ st.markdown(
         background: var(--workflow-bg, #ffffff) !important;
         opacity: 1 !important;
     }
+    /* Independent permanent slots: the heading and each link are replaced
+       individually, never by inserting a new container into the old one. */
     .st-key-workflow_sticky_shell {
         border: 1px solid rgba(125,132,145,.23);
-        border-radius: 14px;
-        padding: .55rem .65rem;
-        color: var(--workflow-fg, #20252d);
+        border-radius: 12px;
+        padding: .6rem;
+        box-sizing: border-box;
         height: auto !important;
         max-height: none !important;
         overflow: visible !important;
-        box-sizing: border-box;
+        color: var(--workflow-fg, #20252d);
     }
     [data-testid="stMain"] .st-key-workflow_sticky_shell [data-testid="stVerticalBlock"] {
-        row-gap: .5rem !important;
+        row-gap: .6rem !important;
         height: auto !important;
-        min-height: 0;
         max-height: none !important;
+    }
+    .st-key-workflow_sticky_shell [data-testid="stElementContainer"] {
+        position: relative !important;
+        flex-shrink: 0 !important;
+        min-width: 0;
+        height: auto !important;
+        max-height: none !important;
+        background: var(--workflow-bg, #ffffff) !important;
     }
     .st-key-workflow_sticky_shell .workflow-progress {
         display: block;
+        position: static;
         border: 0; padding: 0; margin: 0;
         height: auto;
         line-height: 1.5;
     }
     .st-key-workflow_sticky_shell .workflow-company {
-        margin: .25rem 0 .2rem;
+        display: block;
+        margin: .25rem 0 0;
         padding: .25rem .4rem;
+        min-height: 1.6rem;
         line-height: 1.5;
-        flex-wrap: wrap;
     }
+    .st-key-workflow_sticky_shell .workflow-company span { margin-right: .45rem; }
     .st-key-workflow_sticky_shell .workflow-nav-detail .workflow-detail {
         margin: 0;
         padding: .3rem .1rem 0;
@@ -225,25 +237,28 @@ st.markdown(
         border-radius: 9px;
         background: var(--workflow-bg, #ffffff);
         height: auto !important;
-        min-height: 50px;
+        min-height: 44px;
         box-sizing: border-box;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] a {
         height: auto !important;
+        min-height: 44px;
         max-height: none !important;
-        min-height: 50px;
         width: 100%;
-        padding: .38rem .28rem !important;
+        padding: .35rem .2rem !important;
         justify-content: center;
         align-items: center;
-        white-space: normal !important;
         box-sizing: border-box;
     }
-    .st-key-workflow_stage_links [data-testid="stPageLink"] a p {
-        font-size: .85rem !important; line-height: 1.45 !important;
+    .st-key-workflow_stage_links [data-testid="stPageLink"] a svg { display: none; }
+    .st-key-workflow_stage_links [data-testid="stPageLink"] p,
+    .st-key-workflow_stage_links [data-testid="stPageLink"] span {
+        font-size: .82rem !important;
+        line-height: 1.45 !important;
         margin: 0 !important;
-        white-space: normal !important;
-        overflow-wrap: anywhere;
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
+        word-break: keep-all !important;
         text-align: center;
     }
     .st-key-workflow_stage_links [data-testid="stPageLink"] a[aria-current="page"] {
@@ -251,13 +266,18 @@ st.markdown(
         box-shadow: inset 0 0 0 1px #84292f;
     }
     @media (max-width:760px) {
-        .st-key-workflow_sticky_shell { padding: .4rem .45rem; }
-        .st-key-workflow_stage_links [data-testid="stPageLink"] a p { font-size: .78rem !important; }
-        .st-key-workflow_stage_links [data-testid="stPageLink"] a svg { display: none; }
-    }
-    @media (max-width:340px) {
+        .st-key-workflow_sticky_shell { padding: .45rem; }
         .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
             grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .st-key-workflow_stage_links [data-testid="stPageLink"] p,
+        .st-key-workflow_stage_links [data-testid="stPageLink"] span {
+            font-size: .8rem !important;
+        }
+    }
+    @media (max-width:300px) {
+        .st-key-workflow_stage_links [data-testid="stHorizontalBlock"] {
+            grid-template-columns: minmax(0, 1fr);
         }
     }
     .workflow-detail {
@@ -466,20 +486,25 @@ page = st.navigation(pages)
 # Community Cloud can retain old imported modules after a GitHub update.
 # Progress is presentation-only: a failed renderer must never stop the app.
 with st.container(key="workflow_sticky_shell"):
-    progress_slot = st.empty()
+    progress_heading = st.empty()
+    with st.container(key="workflow_stage_links"):
+        progress_columns = st.columns(4, gap="small")
+        progress_links = [column.empty() for column in progress_columns]
+    progress_detail = st.empty()
+progress_slot = {"heading": progress_heading, "links": progress_links, "detail": progress_detail}
 page_title = getattr(page, "title", "")
 
 def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v6":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v7":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:
         # Fall back to a plain current-page indicator, without blocking navigation.
         try:
-            progress_slot.caption("현재 단계: " + page_title)
+            progress_heading.caption("현재 단계: " + page_title)
         except Exception:
             pass
 

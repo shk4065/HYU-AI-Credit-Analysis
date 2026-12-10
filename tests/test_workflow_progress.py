@@ -135,6 +135,23 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn("height: auto !important", main)
         self.assertIn("line-height: 1.45 !important", main)
 
+    def test_native_slots_keep_labels_together_and_refresh_independently(self):
+        from unittest.mock import MagicMock
+        slots = {"heading": MagicMock(), "links": [MagicMock() for _ in range(4)], "detail": MagicMock()}
+        self.module.render_workflow_progress({}, "기업자료 업로드", target=slots)
+        first = slots["links"][0].page_link.call_args
+        self.assertEqual(first.kwargs["label"], "기업자료\u00a0·\u00a0진행\u00a0중")
+        self.assertIn("미선택", slots["heading"].markdown.call_args.args[0])
+        slots["detail"].empty.assert_called_once()
+        self.module.render_workflow_progress(self.base_state(), "분석 결과", target=slots)
+        self.assertIn("공개테스트기업", slots["heading"].markdown.call_args.args[0])
+        self.assertEqual(slots["links"][0].page_link.call_count, 2)
+        self.assertIn("세부", slots["detail"].markdown.call_args.args[0])
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn('progress_links = [column.empty() for column in progress_columns]', main)
+        self.assertIn("white-space: nowrap !important", main)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", main)
+
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
         enabled = self.module.stage_link_enabled
@@ -160,12 +177,12 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertIn('.st-key-workflow_sticky_shell', main)
         self.assertIn('st.container(key="workflow_sticky_shell")', main)
         source = (ROOT / "ui_progress.py").read_text(encoding="utf-8")
-        self.assertIn('st.page_link(', source)
+        self.assertIn('.page_link(', source)
         self.assertIn('disabled=not enabled', source)
         self.assertIn("target=progress_slot", main)
         self.assertIn("importlib.reload(ui_progress)", main)
         self.assertIn('PROGRESS_UI_VERSION', main)
-        self.assertIn('progress_slot.caption("현재 단계: " + page_title)', main)
+        self.assertIn('progress_heading.caption("현재 단계: " + page_title)', main)
         self.assertEqual(main.count("\n_safe_workflow_progress()"), 2)
         self.assertLess(main.index("page.run()"), main.rindex("_safe_workflow_progress()"))
 
