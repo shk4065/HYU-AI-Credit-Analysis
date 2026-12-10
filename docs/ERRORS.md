@@ -523,3 +523,12 @@ A 수정: analysis_modules/bok_industry_benchmark.py가 다수 통계표의 응�
 | NHN KCP DART 업종코드 661만 표시 | 3/4자리 분류명 부족 | KSIC 제11차 상위 코드 735개 추가 및 read-only 라벨 변환 | [Actions 48527622324](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48527622324) 148개, 운영 화면 미확인 |
 
 최종 기능 커밋 [`485df3b2`](https://github.com/shk4065/HYU-AI-Credit-Analysis/commit/485df3b2). 실제 사용자 확인/정적·모의 검사/브라우저 fixture를 구분한다. DART·Gemini·Groq 외부 서비스 및 배포 환경은 모든 오류가 재발하지 않는다고 보장할 수 없다. [A 상세 일지](personal-work/A_김서현/2026-12-10.md)에 각 실패한 시도와 설계 판단, 보안·비용 제한, 후속 검증 사항을 기록.
+
+---
+
+## 2026-12-10 — 한성기업 연결재무제표 조회 오류 및 별도 기준 자동 대체
+
+- **실사용 제보:** 한성기업(주), DART 고유번호 00161860, 종목코드 003680, 2025년 연결(CFS) 선택 시 '해당 조건의 공시 데이터가 없습니다.' 표시. 공식 [사업보고서 XBRL](https://opendart.fss.or.kr/xbrl/viewer/main.do?rcpNo=20260318001070)(2026-03-18)의 별도 재무제표 항목을 확인. 연결재무제표 제출 대상이 아닌 회사가 존재하므로 데이터 없음이 반드시 서버 장애는 아님.
+- **설계 고민:** 기업별 예외를 추가하지 않고 공식 013(데이터 없음)에 해당하는 응답에서만 동일 기업·동일 연도의 OFS를 한 차례 재조회하도록 일반화. CFS 성공, 인증 오류·타임아웃·금액 계정 모호성 또는 사용자가 직접 OFS를 선택한 경우는 전환하지 않음. 다른 회계연도 및 연결/별도 금액 혼합 금지.
+- **수정:** `analysis_modules/dart_financial_basis.py` 및 `dart_entry_ui.py`에 자동 대체와 실제 기준 표시, 다음 rerun에서 OFS 선택값 전환을 적용. 기업·당기·전기·기준을 검증하고 금액 반영 및 사용자 확인은 그대로 유지. `financial_entry_ui.py`에서 기존 조회값의 기업·회계연도·기준 일치도 확인. 기존 저장 분석 결과·DB·API 인증키 변경 없음. 두 기준 모두 조회 불가 시 자료 확인 안내.
+- **검증:** CFS 없음→OFS 성공, 정상 CFS 유지, 비013 오류와 OFS 직접 선택 시 무전환, 두 기준 부재 및 잘못된 기업/연도/기준 차단, UI 전환·확인 조건의 4개 회귀검사 추가. [기능 커밋](https://github.com/shk4065/HYU-AI-Credit-Analysis/commit/7f7dfa8aa960e505b2e704b079cbd73c37316baa), [Actions 48549479032](https://github.com/shk4065/HYU-AI-Credit-Analysis/actions/runs/48549479032) **152개 단위 테스트 및 모바일 브라우저 검사 통과**, 운영 브랜치 반영. 실제 한성기업의 운영 API 조회 및 변경 UI는 직접 확인하지 못함.
