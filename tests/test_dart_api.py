@@ -61,6 +61,16 @@ class DartFinancialImportTests(unittest.TestCase):
             self.assertEqual(opening.call_count, 1)
             self.assertEqual(opening.call_args.kwargs["timeout"], 9)
 
+    def test_bulk_corporation_list_timeout_is_single_bounded_attempt(self):
+        import urllib.error
+        from analysis_modules.dart_api import _get
+        with patch("analysis_modules.dart_api.urllib.request.urlopen",
+                   side_effect=urllib.error.URLError(TimeoutError("timed out"))) as opening:
+            with self.assertRaisesRegex(DartError, "시간이 초과"):
+                _get("corpCode.xml", "dummy")
+            self.assertEqual(opening.call_count, 1)
+            self.assertEqual(opening.call_args.kwargs["timeout"], 11)
+
     def test_company_search_exact_first(self):
         choices = [{"corp_name": "루닛헬스", "corp_code": "11111111", "stock_code": ""},
                    {"corp_name": "루닛", "corp_code": CODE, "stock_code": "328130"}]
