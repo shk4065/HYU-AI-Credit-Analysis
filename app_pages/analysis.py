@@ -407,7 +407,9 @@ if financial_complete and analysis_stage == "company":
     # Present the DART source BEFORE any PDF source selection.
     import dart_disclosure_ui
     # Community Cloud can update page code while imported modules stay loaded.
-    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-demo-source-v2":
+    if getattr(dart_disclosure_ui, "DISCLOSURE_UI_VERSION", None) != "2026-12-10-official-disclosure-v3":
+        from analysis_modules import dart_disclosure
+        importlib.reload(dart_disclosure)
         importlib.reload(dart_disclosure_ui)
     render_dart_primary_source = dart_disclosure_ui.render_dart_primary_source
     from analysis_modules.dart_financial_only_c import (

@@ -13,6 +13,7 @@ from datetime import date
 from html.parser import HTMLParser
 
 from analysis_modules.dart_api import DartError, _get, _json
+from analysis_modules.dart_disclosure_relay import fetch_disclosure
 
 MAX_ARCHIVE_BYTES = 25_000_000
 MAX_MEMBER_BYTES = 38_000_000
@@ -32,12 +33,16 @@ def annual_filings(key, corp_code, today=None):
     if not CORP.fullmatch(str(corp_code)):
         raise DartError("DART 기업 고유번호가 올바르지 않습니다.")
     today = today or date.today()
-    result = _json(
-        "list.json", key, corp_code=str(corp_code),
-        bgn_de=f"{today.year - 5}0101", end_de=today.strftime("%Y%m%d"),
-        pblntf_ty="A", pblntf_detail_ty="A001", last_reprt_at="N",
-        sort="date", sort_mth="desc", page_no="1", page_count="100",
-    )
+    begin, end = f"{today.year - 5}0101", today.strftime("%Y%m%d")
+    result = fetch_disclosure("list", key, corp_code=str(corp_code), **{"from": begin, "to": end})
+    if result is None:
+        result = _json(
+            "list.json", key, corp_code=str(corp_code), bgn_de=begin, end_de=end,
+            pblntf_ty="A", pblntf_detail_ty="A001", last_reprt_at="N",
+            sort="date", sort_mth="desc", page_no="1", page_count="100",
+        )
+    elif str(result.get("status")) not in ("000", "013"):
+        raise DartError(f"Open DART 공시검색 요청이 거부되었습니다. (상태 {str(result.get('status'))[:3]})")
     filings = []
     for row in result.get("list") or []:
         number = str(row.get("rcept_no") or "")
@@ -198,7 +203,10 @@ def download_business_source(key, corp_code, filing, expected_year=None):
             "B 재무분석 회계연도와 사업보고서 연도가 다릅니다. "
             "동일 연도의 공시를 선택해 주세요."
         )
-    narrative = extract_business_section(_get("document.xml", key, rcept_no=receipt))
+    raw = fetch_disclosure("document", key, receipt=receipt)
+    if raw is None:
+        raw = _get("document.xml", key, rcept_no=receipt)
+    narrative = extract_business_section(raw)
     heading = f"출처: DART 사업보고서 ({filing['year']}년) · 접수번호 {receipt}"
     return {
         "source_text": f"{heading}\n{narrative}",

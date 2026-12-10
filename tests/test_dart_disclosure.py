@@ -82,6 +82,31 @@ class DisclosureTests(unittest.TestCase):
         self.assertIn("DART 사업보고서", source["source_text"])
         self.assertIn("사업 개요", source["source_text"])
 
+    def test_official_relay_supplies_list_and_original_zip_without_direct_calls(self):
+        payload = {"status": "000", "list": [
+            {"corp_code": CORP, "rcept_no": RECEIPT,
+             "rcept_dt": "20260331", "report_nm": "사업보고서(2025.12)", "rm": ""},
+        ]}
+        archive = zip_content(self.report)
+        with patch("analysis_modules.dart_disclosure.fetch_disclosure",
+                   side_effect=[payload, archive]) as relay, patch(
+                   "analysis_modules.dart_disclosure._get") as direct_doc, patch(
+                   "analysis_modules.dart_disclosure._json") as direct_list:
+            filings = annual_filings("dummy", CORP, today=date(2026, 11, 30))
+            source = download_business_source("dummy", CORP, filings[0], expected_year=2025)
+        direct_doc.assert_not_called()
+        direct_list.assert_not_called()
+        self.assertEqual(relay.call_args_list[0].kwargs["corp_code"], CORP)
+        self.assertEqual(relay.call_args_list[1].kwargs["receipt"], RECEIPT)
+        self.assertIn("사업 개요", source["source_text"])
+
+    def test_relay_no_filings_does_not_requery_direct(self):
+        with patch("analysis_modules.dart_disclosure.fetch_disclosure",
+                   return_value={"status": "013"}), patch(
+                   "analysis_modules.dart_disclosure._json") as direct:
+            self.assertEqual(annual_filings("dummy", CORP), [])
+        direct.assert_not_called()
+
     def test_missing_business_section_does_not_become_invented_context(self):
         bogus = zip_content("<DOCUMENT><BODY>목차만 있습니다.</BODY></DOCUMENT>")
         with self.assertRaisesRegex(DartError, "사업내용"):
