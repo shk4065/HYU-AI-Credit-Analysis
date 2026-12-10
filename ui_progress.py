@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-sticky-v5"
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v6"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -155,8 +155,6 @@ def render_workflow_progress(state, page_title, target=None):
         index, label, next_label = analysis_substep(state, result)
         detail = ('<div class="workflow-detail" role="status"><strong>세부 ' + str(index)
                   + '/7 · ' + escape(label) + '</strong><span>' + escape(next_label) + '</span></div>')
-    elif not result["ready"]:
-        detail = '<div class="workflow-detail">현재: 기업자료 준비</div>'
     company_name = result.get("company_name") or "미선택"
     company_line = ('<div class="workflow-company"><span>분석 기업</span><strong>'
                     + escape(company_name) + '</strong></div>')
@@ -174,6 +172,7 @@ def render_workflow_progress(state, page_title, target=None):
             )
             with st.container(key="workflow_stage_links"):
                 columns = st.columns(4, gap="small")
+                short_labels = ("기업자료", "재무·기업", "현장실사", "보고서")
                 for idx, (_, label, _) in enumerate(STEPS):
                     status = "진행 중" if statuses[idx] == "대기" and idx == current else statuses[idx]
                     if idx == 3 and not result["inspection"] and idx != current:
@@ -182,14 +181,15 @@ def render_workflow_progress(state, page_title, target=None):
                     with columns[idx]:
                         st.page_link(
                             STAGE_ROUTES[idx],
-                            label=f"**{label}** · {status}",
+                            label=f"**{short_labels[idx]}** · {status}",
                             use_container_width=True,
                             disabled=not enabled,
                             help="이 단계로 이동" if enabled else "앞 단계를 먼저 완료해 주세요.",
                         )
-            if detail:
-                st.markdown('<section class="workflow-progress workflow-nav-detail">' + detail + '</section>',
-                            unsafe_allow_html=True)
+            # Always occupy the same final element position on both renders.
+            # Do not repeat the current page name when the active tile already shows it.
+            st.markdown('<section class="workflow-progress workflow-nav-detail">' + detail + '</section>',
+                        unsafe_allow_html=True)
         return
     render = st
     render.markdown(

@@ -127,6 +127,14 @@ class WorkflowProgressTests(unittest.TestCase):
         fin["indicators"]["a"] = 2
         self.assertEqual(current()[0], 6)
 
+    def test_compact_progress_avoids_repeated_current_stage_and_height_clipping(self):
+        self.module.render_workflow_progress({}, "기업자료 업로드")
+        self.assertNotIn("현재: 기업자료 준비", self.markups[-1])
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr))", main)
+        self.assertIn("height: auto !important", main)
+        self.assertIn("line-height: 1.45 !important", main)
+
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
         enabled = self.module.stage_link_enabled
