@@ -10,7 +10,7 @@ import re
 
 import streamlit as st
 
-FINANCIAL_UI_VERSION = "2026-12-10-demo-handoff-v8"
+FINANCIAL_UI_VERSION = "2026-12-10-basis-scope-v9"
 from analysis_modules.financial_autofill import extract_financial_draft
 from analysis_modules.financial_integration import (
     METRIC_FIELDS,
@@ -161,6 +161,8 @@ def render_financial_entry(company_id, company_name):
     current_dart_draft = (
         retrieved_dart.get("draft") if
         retrieved_dart.get("corp_code") == selected_dart.get("corp_code")
+        and retrieved_dart.get("year") == st.session_state.get(f"dart_year_{scope}")
+        and retrieved_dart.get("basis") == ("OFS" if st.session_state.get(f"dart_basis_{scope}") == "별도(OFS)" else "CFS")
         else None
     )
     imported_current_dart = bool(

@@ -95,7 +95,7 @@ if st.session_state.get("access_mode") == "guest":
     if guest_upload_method == "dart":
         import importlib
         import dart_entry_ui
-        if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-identity-v3":
+        if getattr(dart_entry_ui, "GUEST_DART_UI_VERSION", None) != "2026-12-10-basis-fallback-v4":
             dart_entry_ui = importlib.reload(dart_entry_ui)
         render_guest_dart_start = dart_entry_ui.render_guest_dart_start
         render_guest_dart_start()

@@ -19,6 +19,54 @@ def row(account_id, name, prev, curr, **extra):
 
 class DartFinancialImportTests(unittest.TestCase):
 
+    def test_exact_no_data_cfs_retries_same_company_year_ofs(self):
+        from analysis_modules.dart_financial_basis import fetch_with_basis_fallback, NO_DATA
+        from unittest.mock import Mock, call
+        draft = {"corp_code":"00161860","current_year":2025,"previous_year":2024,"basis":"별도"}
+        fetch = Mock(side_effect=[DartError(NO_DATA), draft])
+        result, actual = fetch_with_basis_fallback("dummy","00161860",2025,"CFS",fetcher=fetch)
+        self.assertEqual((result, actual),(draft,"OFS"))
+        self.assertEqual(fetch.call_args_list,[call("dummy","00161860",2025,"CFS"),call("dummy","00161860",2025,"OFS")])
+
+    def test_no_fallback_on_success_or_non_013_or_explicit_ofs(self):
+        from analysis_modules.dart_financial_basis import fetch_with_basis_fallback, NO_DATA
+        from unittest.mock import Mock
+        draft = {"corp_code":CODE,"current_year":2025,"previous_year":2024,"basis":"연결"}
+        fetch = Mock(return_value=draft)
+        self.assertEqual(fetch_with_basis_fallback("dummy",CODE,2025,"CFS",fetcher=fetch),(draft,"CFS"))
+        fetch.assert_called_once()
+        for basis, message in (("CFS","DART 서버 연결 시간이 초과되었습니다."),("CFS","DART 인증키를 확인해 주세요."),("CFS","대상 계정의 전기·당기 금액이 없습니다."),("OFS",NO_DATA)):
+            with self.subTest(basis=basis,message=message):
+                fetch = Mock(side_effect=DartError(message))
+                with self.assertRaises(DartError):
+                    fetch_with_basis_fallback("dummy",CODE,2025,basis,fetcher=fetch)
+                fetch.assert_called_once()
+
+    def test_fallback_both_missing_or_mismatched_result_is_not_accepted(self):
+        from analysis_modules.dart_financial_basis import fetch_with_basis_fallback, NO_DATA
+        from unittest.mock import Mock
+        fetch = Mock(side_effect=[DartError(NO_DATA),DartError(NO_DATA)])
+        with self.assertRaisesRegex(DartError,"연결·별도"):
+            fetch_with_basis_fallback("dummy",CODE,2025,"CFS",fetcher=fetch)
+        self.assertEqual(fetch.call_count,2)
+        for field,value in (("corp_code","99999999"),("current_year",2024),("basis","연결")):
+            result={"corp_code":CODE,"current_year":2025,"previous_year":2024,"basis":"별도"}
+            result[field]=value
+            fetch=Mock(side_effect=[DartError(NO_DATA),result])
+            with self.assertRaisesRegex(DartError,"기준이 일치하지"):
+                fetch_with_basis_fallback("dummy",CODE,2025,"CFS",fetcher=fetch)
+
+    def test_ui_switches_basis_before_radio_and_preserves_confirmation(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+        source=(root/"dart_entry_ui.py").read_text()
+        self.assertLess(source.index('pending_switch = st.session_state.pop(switch_key'),source.index('basis = st.radio("재무제표 기준"'))
+        self.assertIn('"year": year, "basis": actual_basis',source)
+        self.assertIn('별도 기준임을 확인한 뒤 금액을 반영해 주세요.',source)
+        self.assertIn('reload_fields(scope, draft)',source)
+        fin=(root/"financial_entry_ui.py").read_text()
+        self.assertIn('retrieved_dart.get("basis") == ("OFS"',fin)
+
     def test_corporation_list_larger_than_http_limit(self):
         # ZIP is small, its uncompressed XML deliberately exceeds the fake
         # 250-byte HTTP limit. This previously failed before any search.

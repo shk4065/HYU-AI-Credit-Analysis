@@ -160,15 +160,30 @@ def render_dart_import(scope, company_name, reload_fields):
             st.session_state[f"dart_verified_corp_{scope}"] = verified_company_identity(selected)
         year = st.selectbox("사업보고서 회계연도", list(range(date.today().year - 1, 2014, -1)),
                             key=f"dart_year_{scope}")
+        # Change the radio only before it is created on the next rerun.
+        basis_key = f"dart_basis_{scope}"
+        switch_key = f"dart_basis_switch_{scope}"
+        notice_key = f"dart_basis_notice_{scope}"
+        selection = (selected["corp_code"], year)
+        pending_switch = st.session_state.pop(switch_key, None)
+        if pending_switch == selection:
+            st.session_state[basis_key] = "별도(OFS)"
         basis = st.radio("재무제표 기준", ["연결(CFS)", "별도(OFS)"], horizontal=True,
-                         key=f"dart_basis_{scope}")
+                         key=basis_key)
         fs_div = "CFS" if basis.startswith("연결") else "OFS"
         if st.button("DART 재무정보 조회", key=f"dart_fetch_{scope}"):
+            st.session_state.pop(notice_key, None)
             try:
-                draft = fetch_annual_draft(api_key, selected["corp_code"], year, fs_div)
+                from analysis_modules.dart_financial_basis import fetch_with_basis_fallback
+                with st.spinner("공식 DART 재무정보 확인 중..."):
+                    draft, actual_basis = fetch_with_basis_fallback(api_key, selected["corp_code"], year, fs_div)
                 st.session_state[f"dart_draft_{scope}"] = {
-                    "draft": draft, "corp_code": selected["corp_code"], "year": year, "basis": fs_div
+                    "draft": draft, "corp_code": selected["corp_code"], "year": year, "basis": actual_basis
                 }
+                if actual_basis != fs_div:
+                    st.session_state[switch_key] = selection
+                    st.session_state[notice_key] = selection
+                    st.rerun()
             except DartError as error:
                 st.session_state.pop(f"dart_draft_{scope}", None)
                 st.warning(str(error))
@@ -176,6 +191,8 @@ def render_dart_import(scope, company_name, reload_fields):
         if (current.get("corp_code") != selected["corp_code"] or
                 current.get("year") != year or current.get("basis") != fs_div):
             return
+        if fs_div == "OFS" and st.session_state.get(notice_key) == selection:
+            st.info("해당 연도의 연결재무제표 조회 자료가 없어 별도(OFS) 재무제표를 조회했습니다. 별도 기준임을 확인한 뒤 금액을 반영해 주세요.")
         draft = current.get("draft", {})
         applied = st.session_state.get(f"dart_applied_{scope}") or {}
         applied_current = applied.get("draft_fingerprint") == fingerprint(draft)
@@ -320,7 +337,7 @@ def _prepare_guest_company(selected, company_profile=None, *, verified=True):
     st.switch_page("app_pages/analysis.py")
 
 
-GUEST_DART_UI_VERSION = "2026-12-10-identity-v3"
+GUEST_DART_UI_VERSION = "2026-12-10-basis-fallback-v4"
 
 
 def render_guest_dart_start():
