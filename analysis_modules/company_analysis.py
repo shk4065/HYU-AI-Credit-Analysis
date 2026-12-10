@@ -452,7 +452,7 @@ def _compact_recovery_source(text, budget=16000):
         ("시장", "경쟁", "산업"),
         ("성장", "투자", "수주", "신규", "전망"),
     )
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         return text[:budget]
     # Preserve original ordering and full lines where possible. Distribute
