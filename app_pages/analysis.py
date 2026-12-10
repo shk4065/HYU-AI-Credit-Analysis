@@ -10,7 +10,7 @@ from analysis_modules.company_source import document_names, company_source_text,
 # Explicitly refresh these pure modules to avoid using stale imported functions.
 import importlib
 import analysis_modules.company_analysis as company_analysis
-if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-overload-failover-v1":
+if getattr(company_analysis, "COMPANY_AI_VERSION", None) != "2026-12-10-outage-v2":
     company_analysis = importlib.reload(company_analysis)
 run_company_analysis = company_analysis.run_company_analysis
 import analysis_modules.financial_autofill as financial_autofill
@@ -538,7 +538,10 @@ if financial_complete and analysis_stage == "company":
                          and company_result and company_result.get("analysis_mode") == "gemini"),
     }
     if company_result and cached_result_current and not force_analysis:
-        st.caption("② 기업분석 완료 · 아래 결과를 확인하세요")
+        if company_result.get("outage_limited"):
+            st.caption("② 원문 기반 제한 분석 · AI 분석 미완료")
+        else:
+            st.caption("② 기업분석 완료 · 아래 결과를 확인하세요")
     if not source_text.strip() and source_mode == "limited":
         st.caption("먼저 재무분석을 완료하면 AI 분석을 실행할 수 있습니다.")
     elif not source_text.strip() and source_mode == "dart":
@@ -550,6 +553,8 @@ if financial_complete and analysis_stage == "company":
     # The button is displayed only when a first analysis or an explicit new run
     # is needed; merely viewing a cached result is never an API call.
     needs_analysis = not company_result or force_analysis or not cached_result_current
+    if company_result and company_result.get("outage_limited"):
+        needs_analysis = True
     run_requested = bool(selected_evidence.get("run_requested"))
     if not selected_evidence.get("compact"):
         if needs_analysis and st.button(
@@ -558,6 +563,8 @@ if financial_complete and analysis_stage == "company":
             help="사업보고서 원문 또는 업로드 문서가 준비돼야 실행할 수 있습니다." if not can_run_c else "준비한 원문으로 AI 기업분석을 실행합니다.",
         ):
             run_requested = True
+    outage_key = f"c_outage_{company_id}"
+    outage_identity = (str(company_id), source_hash, financial_hash)
     if needs_analysis and run_requested and can_run_c and api_key_configured:
         try:
             # Streamlit Secrets에 API 키가 설정된 경우에만 환경변수로 전달합니다.
@@ -583,6 +590,7 @@ if financial_complete and analysis_stage == "company":
                 result["source_document_name"] = c_source_file
                 if result.get("analysis_mode") == "gemini":
                     st.session_state["company_analysis_result"] = result
+                    st.session_state.pop(outage_key, None)
                     company_result = result
                     # Return to view mode after an explicitly requested new run.
                     # The checkbox is rendered later in this rerun, so clearing
@@ -598,6 +606,8 @@ if financial_complete and analysis_stage == "company":
                         st.warning(message)
                     company_result = None
             else:
+                if result.get("ai_service_unavailable"):
+                    st.session_state[outage_key] = outage_identity
                 st.error("AI 분석이 완료되지 않았습니다. 아래 오류를 확인한 뒤 다시 시도해 주세요.")
                 for message in result.get("errors", []):
                     st.warning(message)
@@ -606,6 +616,30 @@ if financial_complete and analysis_stage == "company":
             st.error("기업분석 실행 중 오류가 발생했습니다.")
             st.exception(e)
 
+
+    # Explicit opt-in only. Do not replace a successful AI result or transfer
+    # evidence to another company; no additional network call or database write.
+    prior_result = st.session_state.get("company_analysis_result") or {}
+    if (st.session_state.get(outage_key) == outage_identity and can_run_c
+            and not financial_only_mode and company_id
+            and not (prior_result.get("status") == "success" and prior_result.get("analysis_mode") == "gemini")
+            and not prior_result.get("outage_limited")):
+        st.info("AI 서버 장애 중에도 원문에서 확인할 문장과 현장실사 질문을 정리할 수 있습니다. 생성형 AI 분석은 아니며 별도 검증이 필요합니다.")
+        if st.button("공시·문서 기반 제한 분석으로 계속", key=f"c_outage_continue_{company_id}",
+                     use_container_width=True):
+            limited = company_analysis.run_outage_limited_analysis(source_text)
+            if limited.get("status") == "success":
+                limited["company_scope"] = str(company_id)
+                limited["company_name"] = company_info.get("company_name")
+                limited["financial_context_fingerprint"] = financial_hash
+                limited["source_text_fingerprint"] = source_hash
+                limited["source_document_name"] = c_source_file
+                st.session_state["company_analysis_result"] = limited
+                company_result = limited
+                st.session_state[f"c_force_analysis_{company_id}"] = False
+                st.info("제한 분석을 준비했습니다. AI 분석은 미완료이며 현장실사·보고서 초안으로 계속할 수 있습니다.")
+            else:
+                st.warning("원문에서 제한 분석용 문장을 확보하지 못했습니다.")
 
     with st.expander("다시 분석·AI 설정", expanded=False):
         st.caption("서버 과부하 또는 응답 형식 오류 시 제한된 자동 복구를 수행합니다(한 번 실행 시 총 최대 3회 호출). 사용량이 늘어날 수 있습니다.")
@@ -654,7 +688,9 @@ if financial_complete and analysis_stage == "company":
         if company_result.get("financial_only"):
             st.warning(company_result.get("financial_only_notice", "재무정보 기반 제한 분석으로 사업내용 평가 불가"))
         
-        if company_result.get("analysis_mode") == "gemini":
+        if company_result.get("outage_limited"):
+            st.warning("AI 장애 대체 모드 · 원문 기반 제한 분석이며 생성형 AI 분석 결과가 아닙니다.")
+        elif company_result.get("analysis_mode") == "gemini":
             st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
             if company_result.get("gemini_model_used"):
                 st.caption("분석 모델: " + str(company_result["gemini_model_used"]))
@@ -679,7 +715,7 @@ if financial_complete and analysis_stage == "company":
             "growth_prospects": "📈 성장 가능성",
         }
         st.markdown("#### 기업 핵심 분석")
-        st.caption("선택한 공시·문서에 기반한 AI 요약입니다. 최종 사실확인은 공시 원문을 확인해 주세요.")
+        st.caption("원문 키워드 기반 확인 후보입니다. 생성형 AI 요약이 아닙니다." if company_result.get("outage_limited") else "선택한 공시·문서에 기반한 AI 요약입니다. 최종 사실확인은 공시 원문을 확인해 주세요.")
         if company_result.get("financial_only"):
             st.info("재무자료만 있어 사업 관련 다섯 항목은 평가할 수 없습니다. 아래 위험 신호와 질문을 확인해 주세요.")
         else:
@@ -708,7 +744,7 @@ if financial_complete and analysis_stage == "company":
         st.markdown("#### 분석 근거와 정보 범위")
         st.caption("분석 자료: " + str(company_result.get("source_document_name") or c_source_file or "원본 문서명 미기록"))
         st.caption(
-            f"AI가 근거로 분류한 사실 {len(safe_facts)}건 · "
+            f"자료 근거 후보 {len(safe_facts)}건 · "
             f"분석·추론 의견 {len(safe_opinions)}건 · "
             "정확성은 담당자가 원문과 별도 대조해야 합니다."
         )
@@ -807,7 +843,7 @@ if financial_complete and analysis_stage == "company":
                 st.caption(f"{spec['label']}: {spec['focus']}")
             st.caption("평가 기준은 기업의 확정된 강점·약점이 아닙니다.")
 
-        if st.button("기업분석 결과 Supabase에 저장", disabled=is_guest):
+        if st.button("기업분석 결과 Supabase에 저장", disabled=is_guest or bool(company_result.get("outage_limited"))):
             if not company_id:
                 st.warning("먼저 기업자료 업로드 화면에서 기업을 저장해 주세요.")
             else:

@@ -31,7 +31,10 @@ class GeminiTransientRetryTests(unittest.TestCase):
 
         fake = SimpleNamespace(chat=SimpleNamespace(
             completions=SimpleNamespace(create=create)))
-        with patch.object(ca, "OpenAI", return_value=fake), \
+        def native(key, request):
+            return create(**request)
+        with patch.object(ca, "_native_gemini_completion", side_effect=native), \
+             patch.object(ca, "OpenAI", return_value=fake), \
              patch.object(ca.time, "sleep") as sleep, \
              patch.dict(ca.os.environ, {"GEMINI_API_KEY":"fake-test-key", "GEMINI_MODEL":model}):
             try:
@@ -87,6 +90,32 @@ class GeminiTransientRetryTests(unittest.TestCase):
             "gemini-3.5-flash-lite")
         self.assertEqual(len(calls), 3)
         self.assertEqual(error.status_code, 503)
+
+    def test_native_route_uses_same_google_and_json_contract(self):
+        import json
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"thought": True, "text": "private reasoning"}, {"text": '{"business_analysis":{"products_services":"원문"}}'}]}}]
+        }).encode()
+        request = {"model": "gemini-3.1-flash-lite", "max_tokens": 12288,
+                   "messages": [{"content": "system"}, {"content": "same source"}]}
+        with patch.object(ca.urllib.request, "urlopen", return_value=response) as call:
+            result = ca._parse_gemini_completion(ca._native_gemini_completion("dummy", request))
+        req = call.call_args.args[0]
+        self.assertEqual(req.full_url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent")
+        self.assertEqual(json.loads(req.data)["contents"][0]["parts"][0]["text"], "same source")
+        self.assertEqual(result["business_analysis"]["products_services"], "원문")
+
+    def test_outage_limited_no_network_and_not_mislabeled(self):
+        with patch.object(ca, "_run_ai", side_effect=AssertionError("no AI request")):
+            result = ca.run_outage_limited_analysis("회사명: 테스트기업\n주요 제품은 센서 시스템입니다.\n제품 매출 및 고객 계약은 확인이 필요합니다.")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["analysis_mode"], "fallback")
+        self.assertTrue(result["outage_limited"])
+        self.assertTrue(result["field_inspection_questions"])
+        self.assertEqual(result["risk_factors"], [])
 
     def test_429_never_retries(self):
         _, calls, delays, error = self.call_with([FakeHTTPError(429)])

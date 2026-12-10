@@ -183,6 +183,19 @@ class WorkflowProgressTests(unittest.TestCase):
         self.assertEqual(visual(2, 3, "기록 있음"), "done")
         self.assertEqual(visual(3, 3, "확인 필요"), "active")
 
+    def test_limited_outage_does_not_mark_ai_complete_but_allows_inspection(self):
+        state = self.base_state()
+        state["financial_analysis_result"] = {"status": "success", "company_scope": "company-1"}
+        state["company_analysis_result"] = {"status": "success", "company_scope": "company-1",
+                                            "analysis_mode": "fallback", "outage_limited": True}
+        result = self.module.workflow_state(state)
+        self.assertFalse(result["company"])
+        self.assertTrue(result["limited_ready"])
+        self.assertEqual(result["statuses"][1], "일부 완료")
+        self.assertTrue(self.module.stage_link_enabled(2, 1, result))
+        state["company_analysis_result"]["company_scope"] = "other"
+        self.assertFalse(self.module.workflow_state(state).get("limited_ready"))
+
     def test_stage_links_allow_review_but_do_not_skip_prerequisites(self):
         result = self.module.workflow_state(self.base_state())
         enabled = self.module.stage_link_enabled

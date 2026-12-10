@@ -525,7 +525,7 @@ def _safe_workflow_progress():
     try:
         import importlib
         import ui_progress
-        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-chevron-v2":
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-chevron-v3":
             ui_progress = importlib.reload(ui_progress)
         ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
     except Exception:

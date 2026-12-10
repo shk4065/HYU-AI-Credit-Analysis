@@ -9,7 +9,7 @@ import json
 
 import streamlit as st
 
-PROGRESS_UI_VERSION = "2026-12-10-chevron-v2"
+PROGRESS_UI_VERSION = "2026-12-10-chevron-v3"
 
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
@@ -52,6 +52,8 @@ def workflow_state(state):
     c_result = _for_company(state, "company_analysis_result", scope)
     inspection = _for_company(state, "inspection_results", scope)
     financial_done = bool(fin and fin.get("status", "success") != "error")
+    limited_ready = bool(c_result.get("outage_limited") and c_result.get("status") == "success"
+                         and c_result.get("company_scope") == scope)
     company_done = bool(
         c_result and c_result.get("status", "success") != "error"
         and c_result.get("analysis_mode") == "gemini"
@@ -64,14 +66,14 @@ def workflow_state(state):
     status = (
         "완료",
         "완료" if financial_done and company_done else (
-            "일부 완료" if financial_done or company_done else "대기"
+            "일부 완료" if financial_done or company_done or limited_ready else "대기"
         ),
         "기록 있음" if inspection_done else "대기",
         "확인 필요",  # A displayed or edited report is not a completed download.
     )
     return {
         "ready": True, "company_name": str(info["company_name"]).strip(), "financial": financial_done,
-        "company": company_done, "inspection": inspection_done,
+        "company": company_done, "limited_ready": limited_ready, "inspection": inspection_done,
         "statuses": status,
     }
 
@@ -107,6 +109,8 @@ def analysis_substep(state, result):
     if context.get("financial_hash") == fin_hash:
         if context.get("complete") and c_result.get("status") == "success" and c_result.get("analysis_mode") == "gemini" and not state.get(f"c_force_analysis_{scope}"):
             return 7, "AI 기업분석 완료", "다음: 현장실사"
+        if result.get("limited_ready"):
+            return 7, "제한 분석 · AI 미완료", "다음: 현장실사"
         if context.get("source_ready"):
             return 7, "AI 기업분석 실행", "다음: 현장실사"
     choice = state.get(f"c_dart_source_choice_v2_{scope}", "")
@@ -133,7 +137,7 @@ def stage_link_enabled(index, current, result):
     if index < current or index == 1:
         return True
     if index == 2:
-        return bool(result["financial"] and result["company"])
+        return bool(result["financial"] and (result["company"] or result.get("limited_ready")))
     return bool(result["inspection"])
 
 

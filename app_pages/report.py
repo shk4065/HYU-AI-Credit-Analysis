@@ -119,6 +119,8 @@ if industry_label == "미입력" or establishment_label == "미입력":
 st.divider()
 
 st.subheader("② AI 종합 검토의견 초안")
+if company_result.get("outage_limited"):
+    st.warning("AI 기업분석 미완료 · 원문 기반 제한 분석 및 실사 자료를 이용한 수동 검토 초안입니다.")
 st.caption("분석 결과와 현장실사 기록을 바탕으로 초안을 작성합니다. 최종 판단은 이용자가 확인해 주세요.")
 company_id = st.session_state.get("company_id") or company_data.get("company_id")
 if not company_id:
@@ -174,7 +176,7 @@ if has_opinion:
     if not cached_opinion:
         st.warning("현재 입력자료와 저장된 의견 생성 당시 자료가 다릅니다. 내용을 확인한 뒤 필요할 때만 다시 생성하세요.")
 force_opinion = st.checkbox("새 검토의견 작성하기 (AI 사용량 발생 가능)", value=False)
-if st.button("AI 종합 검토의견 생성", type="primary"):
+if st.button("AI 종합 검토의견 생성", type="primary", disabled=bool(company_result.get("outage_limited"))):
     if has_opinion and not force_opinion:
         st.info("기존 의견을 재사용했습니다. Gemini API 호출 없음.")
     elif not company_result.get("business_analysis"):
@@ -320,6 +322,7 @@ AI 기업진단 지원 서비스
 {list_text(financial_result.get("additional_checks", []), "자동 생성된 확인사항 없음 — 추가 확인이 불필요하다는 의미는 아님")}
 
 3. 기업 사업 분석
+{("※ AI 기업분석 미완료 — 원문 키워드 기반 제한 분석이며 독립 검증이 필요합니다." if company_result.get("outage_limited") else "")}
 제품 및 서비스: {business.get("products_services", "분석 자료 없음")}
 사업모델: {business.get("business_model", "분석 자료 없음")}
 기술 경쟁력: {business.get("technology", "분석 자료 없음")}

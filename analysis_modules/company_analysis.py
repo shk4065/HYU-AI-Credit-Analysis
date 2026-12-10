@@ -19,6 +19,9 @@ import os
 import re
 import time
 import random
+import urllib.request
+import urllib.error
+from types import SimpleNamespace
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +41,7 @@ except ImportError:  # AI 기능은 선택 사항
     OpenAI = None
 
 
-COMPANY_AI_VERSION = "2026-12-10-overload-failover-v1"
+COMPANY_AI_VERSION = "2026-12-10-outage-v2"
 
 REQUIRED_ANALYSIS_KEYS = (
     "products_services", "business_model", "technology", "market", "growth_prospects"
@@ -394,6 +397,50 @@ def _parse_gemini_completion(response) -> dict:
     return parsed
 
 
+class GeminiNativeHTTPError(RuntimeError):
+    def __init__(self, status):
+        super().__init__("Gemini native HTTP error")
+        self.status_code = status
+
+
+def _native_gemini_completion(api_key, request):
+    """Same Google provider and same source, using its native generateContent API."""
+    model = request["model"].removeprefix("models/")
+    if not re.fullmatch(r"gemini-[A-Za-z0-9._-]+", model):
+        raise ValueError("잘못된 Gemini 모델")
+    payload = {
+        "systemInstruction": {"parts": [{"text": request["messages"][0]["content"]}]},
+        "contents": [{"role": "user", "parts": [{"text": request["messages"][1]["content"]}]}],
+        "generationConfig": {"temperature": 0, "maxOutputTokens": request["max_tokens"],
+                             "responseMimeType": "application/json"},
+    }
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            obj = json.loads(response.read(4_000_001))
+    except urllib.error.HTTPError as exc:
+        raise GeminiNativeHTTPError(exc.code) from None
+    candidates = obj.get("candidates") or []
+    if not candidates:
+        reason = str((obj.get("promptFeedback") or {}).get("blockReason") or "")
+        if reason:
+            return SimpleNamespace(choices=[SimpleNamespace(finish_reason="safety", message=SimpleNamespace(content=""))])
+        return SimpleNamespace(choices=[])
+    candidate = candidates[0]
+    reason = str(candidate.get("finishReason") or "").lower()
+    reason = {"max_tokens": "length", "safety": "safety", "recitation": "recitation",
+              "blocklist": "content_filter", "prohibited_content": "content_filter",
+              "spii": "content_filter"}.get(reason, reason)
+    text = "".join(part.get("text", "") for part in (candidate.get("content") or {}).get("parts", [])
+                   if isinstance(part.get("text"), str) and not part.get("thought"))
+    return SimpleNamespace(choices=[SimpleNamespace(finish_reason=reason, message=SimpleNamespace(content=text))])
+
+
 def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
     if OpenAI is None:
         raise RuntimeError("openai 패키지가 설치되지 않았습니다.")
@@ -449,7 +496,8 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
         }
         attempted_models.append(active_model)
         try:
-            response = client.chat.completions.create(**request)
+            response = (_native_gemini_completion(api_key, request) if active_model != model
+                        else client.chat.completions.create(**request))
         except json.JSONDecodeError:
             failure = GeminiResponseFormatError(
                 "Gemini API가 읽을 수 있는 JSON 응답을 보내지 않았습니다.", "server_json"
@@ -477,6 +525,7 @@ def _run_ai(company_data: dict, financial_context: dict | None = None) -> dict:
                 result = _parse_gemini_completion(response)
                 result["_gemini_model_used"] = active_model
                 result["_gemini_fallback_used"] = active_model != model
+                result["_gemini_transport"] = "native" if active_model != model else "openai-compatible"
                 return result
             except GeminiResponseFormatError as exc:
                 failure = exc
@@ -509,6 +558,7 @@ def _merge_ai(base: dict, ai: dict) -> dict:
     if ai.get("_gemini_model_used"):
         base["gemini_model_used"] = ai["_gemini_model_used"]
         base["gemini_fallback_used"] = bool(ai.get("_gemini_fallback_used"))
+        base["gemini_transport"] = ai.get("_gemini_transport", "openai-compatible")
     return base
 
 def _is_test_metadata_risk(risk: dict) -> bool:
@@ -602,7 +652,8 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
             elif status in (401, 403):
                 hint = "API 키와 프로젝트 접근 권한을 확인해 주세요."
             elif status in (500, 502, 503, 504):
-                hint = "AI 서버 과부하로 제한된 자동 복구도 실패했습니다. 공시 자료와 기존 결과는 보존됩니다. 다시 실행해 주세요."
+                result["ai_service_unavailable"] = True
+                hint = "AI 서버 장애로 자동 복구도 실패했습니다. 원문 자료를 유지하고 제한 분석을 선택할 수 있습니다."
             elif isinstance(exc, ValueError) and "Gemini 모델 설정값" in str(exc):
                 hint = str(exc)
             else:
@@ -619,6 +670,29 @@ def _analyze_company_data(company_data: dict, inspection_rows: list[dict] | None
     split_risk_and_verification(result)
     _finalize_questions(result, company_data, inspection_rows)
     return result
+
+def run_outage_limited_analysis(text: str) -> dict:
+    """Local, non-generative source extraction and review checklist only."""
+    if not isinstance(text, str) or not text.strip():
+        return _empty_result(error="분석할 원문이 없습니다.")
+    focused = _select_business_text(text)
+    if not focused.strip():
+        return _empty_result(error="사업 관련 원문을 확인하지 못했습니다.")
+    data = _text_to_records(focused)
+    result = _fallback_analysis(data)
+    # Keyword matches are review candidates, not verified risks or facts.
+    result["document_verifications"] = list(result.get("document_verifications") or []) + [
+        {**risk, "risk_type": "document_verification"}
+        for risk in result.get("risk_factors", []) if isinstance(risk, dict)
+    ]
+    result["risk_factors"] = []
+    result["outage_limited"] = True
+    result["analysis_mode"] = "fallback"
+    _separate_test_metadata(result, data)
+    split_risk_and_verification(result)
+    _finalize_questions(result, data, None)
+    return result
+
 
 def run_company_analysis(text: str, financial_context: dict | None = None) -> dict:
     """PDF 등에서 추출한 텍스트를 분석하는 기존 진입점."""
