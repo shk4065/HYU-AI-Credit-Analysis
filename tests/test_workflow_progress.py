@@ -116,8 +116,12 @@ class WorkflowProgressTests(unittest.TestCase):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("position: sticky !important", main)
         self.assertIn(':has(.workflow-progress)', main)
-        self.assertEqual(main.count("target=progress_slot"), 2)
-        self.assertLess(main.index("page.run()"), main.rindex("target=progress_slot"))
+        self.assertIn("target=progress_slot", main)
+        self.assertIn("importlib.reload(ui_progress)", main)
+        self.assertIn('PROGRESS_UI_VERSION', main)
+        self.assertIn('progress_slot.caption("현재 단계: " + page_title)', main)
+        self.assertEqual(main.count("\n_safe_workflow_progress()"), 2)
+        self.assertLess(main.index("page.run()"), main.rindex("_safe_workflow_progress()"))
 
     def test_inspection_save_failure_keeps_report_path_and_answers(self):
         source = (ROOT / "app_pages" / "inspection.py").read_text(encoding="utf-8")

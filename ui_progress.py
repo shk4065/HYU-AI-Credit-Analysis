@@ -9,6 +9,8 @@ import json
 
 import streamlit as st
 
+PROGRESS_UI_VERSION = "2026-12-10-sticky-v2"
+
 STEPS = (
     ("자료", "기업자료 준비", "기업자료 업로드"),
     ("분석", "재무·기업분석", "분석 결과"),

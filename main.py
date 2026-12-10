@@ -348,11 +348,26 @@ with st.sidebar:
     st.link_button("설문 참여하기 ↗", "https://docs.google.com/forms/d/e/1FAIpQLSdG0NE7hLhXaCvCUYt9lK03_gVVpl8g2ePHFdHeF7WpxAtgcA/viewform", use_container_width=True)
 
 page = st.navigation(pages)
-from ui_progress import render_workflow_progress
+# Community Cloud can retain old imported modules after a GitHub update.
+# Progress is presentation-only: a failed renderer must never stop the app.
 progress_slot = st.empty()
 page_title = getattr(page, "title", "")
-render_workflow_progress(st.session_state, page_title, target=progress_slot)
+
+def _safe_workflow_progress():
+    try:
+        import importlib
+        import ui_progress
+        if getattr(ui_progress, "PROGRESS_UI_VERSION", None) != "2026-12-10-sticky-v2":
+            ui_progress = importlib.reload(ui_progress)
+        ui_progress.render_workflow_progress(st.session_state, page_title, target=progress_slot)
+    except Exception:
+        # Fall back to a plain current-page indicator, without blocking navigation.
+        try:
+            progress_slot.caption("현재 단계: " + page_title)
+        except Exception:
+            pass
+
+_safe_workflow_progress()
 page.run()
-# Update the same sticky slot after in-page actions (DART list/document,
-# AI result, inspection save) that do not explicitly rerun Streamlit.
-render_workflow_progress(st.session_state, page_title, target=progress_slot)
+# Refresh the same slot after actions that do not explicitly rerun.
+_safe_workflow_progress()
