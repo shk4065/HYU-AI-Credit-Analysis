@@ -329,9 +329,8 @@ AI 기업진단 지원 서비스
 
 3. 기업 사업 분석
 {("분석 엔진: " + ("Groq " if company_result.get("analysis_mode") == "groq" else "OpenAI ") + str(company_result.get("ai_model") or "") if company_result.get("analysis_mode") in ("openai", "groq") else "")}
-{("※ AI 장애 복구용 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인해야 합니다." if company_result.get("ai_reduced_source") else "")}
+{("분석 범위: 핵심 원문 발췌 · 전체 공시 원문 별도 확인 필요" if (company_result.get("ai_reduced_source") or company_result.get("gemini_reduced_source")) else "")}
 {("※ AI 기업분석 미완료 — 원문 키워드 기반 제한 분석이며 독립 검증이 필요합니다." if company_result.get("outage_limited") else "")}
-{("※ AI 장애 복구용 핵심 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인해야 합니다." if company_result.get("gemini_reduced_source") else "")}
 제품 및 서비스: {business.get("products_services", "분석 자료 없음")}
 사업모델: {business.get("business_model", "분석 자료 없음")}
 기술 경쟁력: {business.get("technology", "분석 자료 없음")}

@@ -718,15 +718,14 @@ if financial_complete and analysis_stage == "company":
         if company_result.get("outage_limited"):
             st.warning("AI 장애 대체 모드 · 원문 기반 제한 분석이며 생성형 AI 분석 결과가 아닙니다.")
         elif company_result.get("analysis_mode") in ("gemini", "openai", "groq"):
-            st.caption("AI 기업분석 결과 · 공시·문서 내용의 사실확인이 필요합니다.")
-            if company_result.get("analysis_mode") in ("openai", "groq"):
-                st.caption("분석 모델: " + ("Groq " if company_result.get("analysis_mode") == "groq" else "OpenAI ") + str(company_result.get("ai_model") or ""))
-                if company_result.get("ai_reduced_source"):
-                    st.warning("장애 복구용 원문 발췌본으로 분석했습니다. 전체 공시를 별도 확인하세요.")
-            if company_result.get("gemini_model_used"):
-                st.caption("분석 모델: " + str(company_result["gemini_model_used"]))
-            if company_result.get("gemini_reduced_source"):
-                st.warning("서버 장애 복구용 핵심 원문 발췌본을 바탕으로 AI 분석했습니다. 전체 공시 검토를 대체하지 않으며 빠진 내용은 원문에서 확인해 주세요.")
+            mode = company_result.get("analysis_mode")
+            if mode in ("openai", "groq"):
+                model_label = ("Groq " if mode == "groq" else "OpenAI ") + str(company_result.get("ai_model") or "")
+            else:
+                model_label = str(company_result.get("gemini_model_used") or "Gemini")
+            reduced = bool(company_result.get("ai_reduced_source") or company_result.get("gemini_reduced_source"))
+            scope_label = "핵심 원문 발췌 분석" if reduced else "선택한 자료 기반 분석"
+            st.caption(f"분석 모델: {model_label} · {scope_label}")
         else:
             st.info("현재 결과는 키워드 기반 분석입니다. AI 해석 결과로 간주하지 마세요.")
         if company_result.get("errors"):
