@@ -194,135 +194,177 @@ def generate_docx_bytes(report_text: str, company_name: str = "기업") -> bytes
 
 
 def generate_pdf_bytes(report_text: str, company_name: str = "기업") -> bytes:
-    """Build high-readability Korean PDF with structured tables and visual hierarchy."""
+    """표지 헤더, 번호 배지, 재무비율 카드가 적용된 한글 PDF 보고서를 만든다."""
     report_text = _normalize_report_text(report_text)
     font_path = _find_korean_font()
     if not font_path:
         raise RuntimeError("한글 PDF 생성에 필요한 글꼴을 찾지 못했습니다. NanumGothic.ttf 배포 여부를 확인해 주세요.")
 
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.set_margins(left=15, top=15, right=15)
+    NAVY, BLUE, CYAN = (11, 31, 77), (29, 78, 216), (34, 211, 238)
+    INK, GRAY, PALE = (30, 41, 59), (100, 116, 139), (241, 245, 249)
+
+    class ReportPDF(FPDF):
+        def footer(self):
+            self.set_y(-12)
+            self.set_font("KoreanFont", "", 7.5)
+            self.set_text_color(*GRAY)
+            self.cell(0, 5, f"AI 기업진단 지원 서비스  ·  담당자 검토용 초안  ·  {self.page_no()} / {{nb}}", align="C")
+
+    pdf = ReportPDF()
     pdf.add_font("KoreanFont", "", font_path)
     pdf.add_font("KoreanFont", "B", font_path)
+    pdf.set_margins(left=16, top=16, right=16)
+    pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
+    width = pdf.w - 32
 
-    usable_w = pdf.w - pdf.l_margin - pdf.r_margin
-
-    def paragraph(
-        value: str,
-        *,
-        size: float = 9.5,
-        bold: bool = False,
-        line_height: float = 5.8,
-        color=(25, 25, 30),
-        indent: float = 0.0,
-    ):
-        pdf.set_x(pdf.l_margin + indent)
-        pdf.set_font("KoreanFont", "B" if bold else "", size)
+    def text(value, size=9.3, color=INK, indent=0, height=5.25):
+        pdf.set_font("KoreanFont", "", size)
         pdf.set_text_color(*color)
-        pdf.multi_cell(
-            w=usable_w - indent,
-            h=line_height,
-            text=value,
-            new_x="LMARGIN",
-            new_y="NEXT",
-            wrapmode="CHAR",
-        )
-        pdf.set_text_color(25, 25, 30)
+        pdf.set_x(16 + indent)
+        pdf.multi_cell(width - indent, height, value, new_x="LMARGIN", new_y="NEXT", wrapmode="CHAR")
 
-    def flush_pdf_kv_table(kv_rows: list[tuple[str, str]]):
-        if not kv_rows:
-            return
-        pdf.ln(1.5)
-        pdf.set_x(pdf.l_margin)
-        pdf.set_font("KoreanFont", "", 9.2)
-        with pdf.table(
-            col_widths=(48, usable_w - 48),
-            line_height=5.6,
-            padding=2.0,
-            borders_layout="ALL",
-        ) as table:
-            hdr = table.row()
-            pdf.set_font("KoreanFont", "B", 9.2)
-            pdf.set_fill_color(232, 238, 247)
-            pdf.set_text_color(20, 55, 115)
-            hdr.cell("구분 항목")
-            hdr.cell("분석 및 확인 내용")
+    def room(limit):
+        if pdf.get_y() > limit:
+            pdf.add_page()
 
-            pdf.set_font("KoreanFont", "", 9.2)
-            pdf.set_text_color(25, 25, 30)
-            for idx, (k, v) in enumerate(kv_rows):
-                row = table.row()
-                pdf.set_fill_color(248, 250, 252) if idx % 2 == 0 else pdf.set_fill_color(255, 255, 255)
-                row.cell(k)
-                row.cell(v)
-        pdf.set_x(pdf.l_margin)
+    date_match = re.search(r"^작성일:[ \t]*(.+)$", report_text, re.M)
+    date = date_match[1].strip() if date_match else ""
+
+    # 표지 헤더
+    pdf.set_fill_color(*NAVY)
+    pdf.rect(0, 0, pdf.w, 48, "F")
+    pdf.set_fill_color(*CYAN)
+    pdf.rect(0, 48, pdf.w, 1.6, "F")
+    pdf.set_text_color(*CYAN)
+    pdf.set_font("KoreanFont", "", 9)
+    pdf.set_xy(16, 11)
+    pdf.cell(0, 5, "AI CREDIT ANALYSIS REPORT")
+    name_size = 23
+    pdf.set_font("KoreanFont", "B", name_size)
+    while name_size > 10 and pdf.get_string_width(company_name) > width - 2:
+        name_size -= 1
+        pdf.set_font("KoreanFont", "B", name_size)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_xy(16, 19)
+    pdf.cell(0, 11, company_name)
+    pdf.set_font("KoreanFont", "", 10)
+    pdf.set_xy(16, 33)
+    pdf.cell(0, 6, "기업 검토보고서 초안" + (f"   |   {date}" if date else ""))
+    pdf.set_y(56)
+
+    def section(number, title):
+        room(245)
+        pdf.ln(3.5)
+        y = pdf.get_y()
+        pdf.set_fill_color(*BLUE)
+        pdf.rect(16, y, 9, 9, "F", round_corners=True, corner_radius=2)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("KoreanFont", "B", 11)
+        pdf.set_xy(16, y)
+        pdf.cell(9, 9, number.zfill(2), align="C")
+        pdf.set_text_color(*NAVY)
+        pdf.set_font("KoreanFont", "B", 13.5)
+        pdf.set_xy(28, y)
+        pdf.cell(0, 9, title)
+        pdf.set_draw_color(226, 232, 240)
+        pdf.line(16, y + 12, 16 + width, y + 12)
+        pdf.set_y(y + 15)
+
+    def subheading(value):
+        room(258)
         pdf.ln(2.5)
+        y = pdf.get_y()
+        pdf.set_fill_color(*CYAN)
+        pdf.rect(16, y + 1.2, 1.3, 4.6, "F")
+        text(value, 10.6, NAVY, 4, 7)
+        pdf.ln(0.8)
 
-    # 상단 제목 및 구분선
-    paragraph(
-        f"[{company_name}] AI 기업진단 검토보고서 초안",
-        size=15,
-        bold=True,
-        line_height=9,
-        color=(20, 55, 115),
-    )
-    pdf.set_draw_color(20, 55, 115)
-    pdf.set_line_width(0.5)
-    pdf.line(pdf.l_margin, pdf.get_y() + 1, pdf.w - pdf.r_margin, pdf.get_y() + 1)
-    pdf.ln(4)
+    ratios: list[tuple[str, str]] = []
 
-    section_prefixes = ("1. ", "2. ", "3. ", "4. ", "5. ", "6. ")
-    pending_kv: list[tuple[str, str]] = []
+    def flush_cards():
+        if not ratios:
+            return
+        room(245)
+        y = pdf.get_y() + 2
+        card_w = (width - 9) / 4
+        for i, (label, value) in enumerate(ratios):
+            x = 16 + i * (card_w + 3)
+            pdf.set_fill_color(*PALE)
+            pdf.rect(x, y, card_w, 25, "F", round_corners=True, corner_radius=3)
+            pdf.set_xy(x, y + 4)
+            pdf.set_font("KoreanFont", "", 8.5)
+            pdf.set_text_color(*GRAY)
+            pdf.cell(card_w, 5, label, align="C")
+            size = 17
+            pdf.set_font("KoreanFont", "B", size)
+            while size > 6 and pdf.get_string_width(value) > card_w - 4:
+                size -= 0.5
+                pdf.set_font("KoreanFont", "B", size)
+            pdf.set_xy(x, y + 11)
+            pdf.set_text_color(*BLUE)
+            pdf.cell(card_w, 9, value, align="C")
+        pdf.set_y(y + 29)
+        ratios.clear()
 
+    ratio_keys = ("매출액 증가율", "영업이익률", "부채비율", "유동비율")
+    info_keys = ("업종", "설립일", "직원 수", "직원 수 기준일")
+    current = None
     for raw_line in report_text.splitlines():
         line = raw_line.strip()
         if not line:
-            if not pending_kv:
-                pdf.ln(2.0)
             continue
-        if line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안") or line.startswith(f"[{company_name}] AI 기업진단"):
+        match = re.match(r"^([1-6])\. (기업 기본정보|재무 분석 결과|기업 사업 분석|현장실사 준비 및 결과|종합 검토 의견)$", line)
+        if match:
+            flush_cards()
+            current = match[1]
+            section(match[1], match[2])
             continue
-
-        # 표 대상 키-값 항목 수집
-        kv_matched = False
-        if ":" in line and not line.startswith(("1.", "2.", "3.", "4.", "5.", "6.", "※")):
-            k_part, v_part = line.split(":", 1)
-            k_clean = k_part.strip()
-            if k_clean in _TABLE_KEYS:
-                pending_kv.append((k_clean, v_part.strip()))
-                kv_matched = True
-        if kv_matched:
+        if current is None and (
+            line in ("AI 기업진단 지원 서비스", "기업 검토보고서 초안")
+            or line.startswith(("작성일:", "기업명:", f"[{company_name}] AI 기업진단"))
+        ):
             continue
 
-        if pending_kv:
-            flush_pdf_kv_table(pending_kv)
-            pending_kv.clear()
-
-        if any(line.startswith(p) for p in section_prefixes):
-            pdf.ln(3.5)
-            paragraph(line, size=12, bold=True, line_height=7.5, color=(20, 55, 115))
-            pdf.set_draw_color(205, 215, 230)
-            pdf.set_line_width(0.3)
-            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-            pdf.ln(1.5)
-        elif any(line.startswith(p) for p in _SUB_PREFIXES):
-            pdf.ln(2.0)
-            paragraph(line, size=10.5, bold=True, line_height=6.5, color=(45, 85, 150))
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if current == "2" and key in ratio_keys and value:
+            if len(ratios) == 4:
+                flush_cards()
+            ratios.append((key, value))
+            continue
+        flush_cards()
+        if current == "1" and key in info_keys and value:
+            room(270)
+            y = pdf.get_y()
+            pdf.set_font("KoreanFont", "", 8.8)
+            pdf.set_text_color(*GRAY)
+            pdf.set_xy(18, y)
+            pdf.cell(34, 7, key)
+            text(value, 9.3, INK, 38, 7)
+        elif line.startswith(_SUB_PREFIXES):
+            subheading(line)
         elif line in _EVAL_CATEGORIES:
-            pdf.ln(1.8)
-            paragraph(f"▪ {line}", size=10, bold=True, line_height=6.2, color=(30, 64, 125))
+            room(250)
+            pdf.ln(2)
+            pdf.set_fill_color(*PALE)
+            pdf.rect(16, pdf.get_y(), width, 7.5, "F", round_corners=True, corner_radius=2)
+            text(line, 10, BLUE, 4, 7.5)
+            pdf.ln(0.8)
         elif line.startswith("※"):
-            pdf.ln(1.0)
-            paragraph(line, size=8.5, line_height=5.0, color=(105, 110, 120))
-        elif line in _EVAL_CATEGORIES or ":" in line and len(line.split(":", 1)[0].strip()) <= 18 and not line.startswith(("1.", "2.", "3.")):
-            paragraph(f"• {line}", size=9.5, line_height=5.6, indent=2.0)
+            pdf.ln(1)
+            text(line, 8, GRAY, 0, 4.6)
+        elif line.startswith("- "):
+            pdf.ln(1)
+            text("●  " + line[2:], 9.5, NAVY, 3)
+        elif re.match(r"^\d+\. 질문:", line):
+            pdf.ln(2)
+            text(line, 9.3, NAVY, 3)
         else:
-            paragraph(line, size=9.5, line_height=5.8)
-
-    if pending_kv:
-        flush_pdf_kv_table(pending_kv)
+            text(line, 9.3, INK, 6 if raw_line.startswith("  ") else 1)
+            if len(line) > 150:
+                pdf.ln(1.2)
+    flush_cards()
 
     return bytes(pdf.output())
 
