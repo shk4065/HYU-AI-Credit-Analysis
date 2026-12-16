@@ -50,7 +50,7 @@ class GuestDemoGuardTests(unittest.TestCase):
         analysis = read("app_pages/analysis.py")
         self.assertIn("supabase = None if is_guest else get_supabase_client()", analysis)
         self.assertIn('st.button("재무분석 결과 Supabase에 저장", disabled=is_guest)', analysis)
-        self.assertIn('st.button("기업분석 결과 Supabase에 저장", disabled=is_guest)', analysis)
+        self.assertIn('st.button("기업분석 결과 Supabase에 저장", disabled=is_guest or bool(company_result.get("outage_limited")))', analysis)
 
     def test_guest_report_is_downloadable_but_not_db_saved(self):
         report = read("app_pages/report.py")
